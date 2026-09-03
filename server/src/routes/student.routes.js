@@ -4,8 +4,13 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie } from '../auth/cookies.js'
+import { authGuard } from '../middleware/authGuard.js'
 
 const router = Router()
+
+router.get('/me', authGuard, (req, res) => {
+  res.json({ role: req.user.role, username: req.user.username })
+})
 
 router.post(
   '/login',

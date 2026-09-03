@@ -2,8 +2,14 @@ import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie } from '../auth/cookies.js'
+import { authGuard } from '../middleware/authGuard.js'
+import { adminGuard } from '../middleware/adminGuard.js'
 
 const router = Router()
+
+router.get('/me', authGuard, adminGuard, (req, res) => {
+  res.json({ role: req.user.role })
+})
 
 router.post('/auth/login', (req, res) => {
   const { password } = req.body ?? {}
