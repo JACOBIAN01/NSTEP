@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
 import { signToken } from '../auth/jwt.js'
-import { setAuthCookie } from '../auth/cookies.js'
+import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
 
@@ -26,6 +26,11 @@ router.post('/auth/login', (req, res) => {
   setAuthCookie(res, token)
 
   res.json({ success: true, role: 'admin' })
+})
+
+router.post('/auth/logout', (req, res) => {
+  clearAuthCookie(res)
+  res.json({ success: true })
 })
 
 export default router

@@ -3,7 +3,7 @@ import { AppError } from '../utils/AppError.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { signToken } from '../auth/jwt.js'
-import { setAuthCookie } from '../auth/cookies.js'
+import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 
 const router = Router()
@@ -38,5 +38,10 @@ router.post(
     res.json({ success: true, role: 'student', studentName: student.studentName })
   }),
 )
+
+router.post('/logout', (req, res) => {
+  clearAuthCookie(res)
+  res.json({ success: true })
+})
 
 export default router
