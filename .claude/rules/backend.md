@@ -182,6 +182,7 @@ GET    /api/bookings/me
 POST   /api/admin/auth/login
 GET    /api/admin/slot-template
 PUT    /api/admin/slot-template
+POST   /api/admin/slots/release
 PATCH  /api/admin/slots/:id
 GET    /api/admin/bookings
 ```

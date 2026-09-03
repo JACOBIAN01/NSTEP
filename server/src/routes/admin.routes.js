@@ -5,7 +5,12 @@ import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
-import { getSlotHourTemplate, setSlotHourTemplate } from '../services/slotService.js'
+import {
+  getSlotHourTemplate,
+  setSlotHourTemplate,
+  releaseNextWeekends,
+  setSlotOpenState,
+} from '../services/slotService.js'
 
 const router = Router()
 
@@ -31,6 +36,33 @@ router.put(
     const { hourBlocks } = req.body ?? {}
     const saved = await setSlotHourTemplate(hourBlocks, req.user.role)
     res.json({ hourBlocks: saved })
+  }),
+)
+
+router.post(
+  '/slots/release',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const count = Number.isInteger(req.body?.count) ? req.body.count : 4
+    const weekNumbers = await releaseNextWeekends(count, req.user.role)
+    res.json({ weekNumbers })
+  }),
+)
+
+router.patch(
+  '/slots/:id',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { isOpenByAdmin } = req.body ?? {}
+
+    if (typeof isOpenByAdmin !== 'boolean') {
+      throw new AppError('isOpenByAdmin must be a boolean.', 400, 'VALIDATION_ERROR')
+    }
+
+    const slot = await setSlotOpenState(req.params.id, isOpenByAdmin)
+    res.json({ slot })
   }),
 )
 

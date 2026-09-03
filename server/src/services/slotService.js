@@ -1,5 +1,22 @@
 import { AdminConfig } from '../models/AdminConfig.js'
+import { Slot } from '../models/Slot.js'
 import { AppError } from '../utils/AppError.js'
+
+// First bookable Saturday on/after 12 Sept 2025 (business rule 3) — weekNumber 1's Saturday.
+const ANCHOR_SATURDAY = '2025-09-13'
+
+function addDays(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const date = new Date(Date.UTC(y, m - 1, d))
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+function weekendDatesFor(weekNumber) {
+  const saturday = addDays(ANCHOR_SATURDAY, (weekNumber - 1) * 7)
+  const sunday = addDays(saturday, 1)
+  return [saturday, sunday]
+}
 
 export async function getSlotHourTemplate() {
   const latest = await AdminConfig.findOne({ type: 'slot_hour_template' }).sort({ changedAt: -1 })
@@ -18,6 +35,52 @@ export async function setSlotHourTemplate(hourBlocks, changedBy) {
   })
 
   return config.data
+}
+
+export async function releaseNextWeekends(count, changedBy) {
+  const hourBlocks = await getSlotHourTemplate()
+
+  if (hourBlocks.length === 0) {
+    throw new AppError('Set the slot-hour template before releasing weekends.', 400, 'TEMPLATE_NOT_SET')
+  }
+
+  const releases = await AdminConfig.find({ type: 'weekend_release' })
+  const releasedWeekNumbers = releases.flatMap((r) => r.data?.weekNumbers ?? [])
+  const maxReleased = releasedWeekNumbers.length > 0 ? Math.max(...releasedWeekNumbers) : 0
+
+  const weekNumbersToRelease = Array.from({ length: count }, (_, i) => maxReleased + i + 1)
+
+  for (const weekNumber of weekNumbersToRelease) {
+    const [saturday, sunday] = weekendDatesFor(weekNumber)
+
+    for (const date of [saturday, sunday]) {
+      for (const { startHour, endHour } of hourBlocks) {
+        await Slot.findOneAndUpdate(
+          { date, startHour },
+          { $setOnInsert: { endHour, weekNumber }, $set: { isOpenByAdmin: true } },
+          { upsert: true },
+        )
+      }
+    }
+  }
+
+  await AdminConfig.create({
+    type: 'weekend_release',
+    data: { weekNumbers: weekNumbersToRelease },
+    changedBy,
+  })
+
+  return weekNumbersToRelease
+}
+
+export async function setSlotOpenState(slotId, isOpenByAdmin) {
+  const slot = await Slot.findByIdAndUpdate(slotId, { isOpenByAdmin }, { new: true })
+
+  if (!slot) {
+    throw new AppError('Slot not found.', 404, 'NOT_FOUND')
+  }
+
+  return slot
 }
 
 function validateHourBlocks(hourBlocks) {
