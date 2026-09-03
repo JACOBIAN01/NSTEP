@@ -44,7 +44,13 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 - Auth: JWT in httpOnly cookies, stateless — no in-memory session store (this is a serverless deployment)
 
 ## Commands
-(to be filled in during Phase 0 scaffold — `npm run dev`, `npm test`, etc.)
+- `cd client && npm run dev` — Vite dev server for the React client
+- `cd client && npm run build` — production client build
+- `cd server && npm run dev` — Express server with auto-restart (`node --watch`)
+- `cd server && npm start` — Express server, no watch
+- `npm run lint` (from `client/` or `server/`) — oxlint
+- `npx prettier --write .` (from repo root) — format
+- Tests: to be added in Phase 22-24
 
 ## Do NOT
 - Do NOT bundle multiple unrelated changes, or a large chunk of work, into a single commit — commit small, logical, meaningful units as you go.
