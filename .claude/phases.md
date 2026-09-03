@@ -26,7 +26,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 |---|---|---|---|
 | 9 | Done | Slot & AdminConfig models: Mongoose schemas for `slots` and `admin_config` with the indexes from data-model.md | Schemas match the doc, indexes confirmed via `db.collection.getIndexes()` |
 | 10 | Done | Slot-hour template CRUD: service + routes for admin to define/edit the hour-block template | Admin can GET/PUT the template via API |
-| 11 | Pending | Weekend/slot release logic: generate slot docs from the template for upcoming weekends, toggle `isOpenByAdmin` per date+hour | Admin can open "the next 4 weekends" and they appear as bookable-eligible |
+| 11 | Done | Weekend/slot release logic: generate slot docs from the template for upcoming weekends, toggle `isOpenByAdmin` per date+hour | Admin can open "the next 4 weekends" and they appear as bookable-eligible |
 | 12 | Pending | Admin UI: hour-template screen (add/remove hour blocks) | Changes persist and reflect in Phase 10's API |
 | 13 | Pending | Admin UI: slot grid + bookings view (toggle open/closed, see `bookedCount`/5, bookings list) | Usable end-to-end from the browser |
 
