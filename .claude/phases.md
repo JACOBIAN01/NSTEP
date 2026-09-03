@@ -1,6 +1,19 @@
 # Implementation Phases
 
-Each phase does exactly one thing and requires explicit go-ahead before code is written. Do not start a phase until the previous one's status is `Done`. Update the `Status` column (`Pending` / `In Progress` / `Done`) as work proceeds.
+Each phase does exactly one thing and requires explicit go-ahead before code is written. Do not start a phase until the previous one's status is `Done`. Update the `Status` column (`Pending` / `In Progress` / `Done`) as work proceeds — and keep the Progress Tracker below in sync with it on every status change.
+
+## Progress Tracker
+
+**11 / 24 done.** Current: **Phase 12** (Admin UI: hour-template screen) — In Progress.
+
+| Group | Done | In Progress | Pending |
+|---|---|---|---|
+| Scaffold (1-4) | 1, 2, 3, 4 | — | — |
+| Auth (5-8) | 5, 6, 7, 8 | — | — |
+| Admin slot management (9-13) | 9, 10, 11 | 12 | 13 |
+| Student booking (14-18) | — | — | 14, 15, 16, 17, 18 |
+| Google Sheets booking-log sync (19-21) | — | — | 19, 20, 21 |
+| Tests (22-24) | — | — | 22, 23, 24 |
 
 ## Scaffold
 
@@ -27,7 +40,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 | 9 | Done | Slot & AdminConfig models: Mongoose schemas for `slots` and `admin_config` with the indexes from data-model.md | Schemas match the doc, indexes confirmed via `db.collection.getIndexes()` |
 | 10 | Done | Slot-hour template CRUD: service + routes for admin to define/edit the hour-block template | Admin can GET/PUT the template via API |
 | 11 | Done | Weekend/slot release logic: generate slot docs from the template for upcoming weekends, toggle `isOpenByAdmin` per date+hour | Admin can open "the next 4 weekends" and they appear as bookable-eligible |
-| 12 | Pending | Admin UI: hour-template screen (add/remove hour blocks) | Changes persist and reflect in Phase 10's API |
+| 12 | In Progress | Admin UI: hour-template screen (add/remove hour blocks) | Changes persist and reflect in Phase 10's API |
 | 13 | Pending | Admin UI: slot grid + bookings view (toggle open/closed, see `bookedCount`/5, bookings list) | Usable end-to-end from the browser |
 
 ## Student booking
