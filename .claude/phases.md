@@ -17,7 +17,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 |---|---|---|---|
 | 5 | Done | Admin login: env-var password check, JWT issuance (`role: admin`), httpOnly cookie | Admin can log in via API and receives a valid cookie |
 | 6 | Done | Student login: Sheets credential lookup (`sheetsSyncService.verifyCredentials`), JWT issuance (`role: student`), httpOnly cookie | A student row in the sheet can log in; wrong password is rejected |
-| 7 | Pending | Auth middleware: `authGuard` (valid JWT required) and `adminGuard` (role check), JWT verify/expiry handling | Protected route returns 401 with no cookie, 403 for wrong role |
+| 7 | Done | Auth middleware: `authGuard` (valid JWT required) and `adminGuard` (role check), JWT verify/expiry handling | Protected route returns 401 with no cookie, 403 for wrong role |
 | 8 | Pending | Logout: clear-cookie endpoint for both roles | Cookie cleared; subsequent protected call is rejected |
 
 ## Admin slot management
