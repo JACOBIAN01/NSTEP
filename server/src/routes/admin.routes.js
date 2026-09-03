@@ -4,12 +4,35 @@ import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
+import { getSlotHourTemplate, setSlotHourTemplate } from '../services/slotService.js'
 
 const router = Router()
 
 router.get('/me', authGuard, adminGuard, (req, res) => {
   res.json({ role: req.user.role })
 })
+
+router.get(
+  '/slot-template',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const hourBlocks = await getSlotHourTemplate()
+    res.json({ hourBlocks })
+  }),
+)
+
+router.put(
+  '/slot-template',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { hourBlocks } = req.body ?? {}
+    const saved = await setSlotHourTemplate(hourBlocks, req.user.role)
+    res.json({ hourBlocks: saved })
+  }),
+)
 
 router.post('/auth/login', (req, res) => {
   const { password } = req.body ?? {}
