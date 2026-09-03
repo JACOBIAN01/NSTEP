@@ -1,0 +1,366 @@
+# Database Engineering Rules
+
+## Purpose
+
+These rules define database development standards for the Student Slot Booking System.
+
+The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001](../../docs/architecture-decision-record//0001-mongodb-and-google-sheets-hybrid-datastore.md)). These rules must preserve data integrity, support the documented business rules, and keep that split clean and unambiguous.
+
+---
+
+## 1. Database Responsibility
+
+**MongoDB** stores application-owned, transactional data:
+
+- Slots
+- Bookings
+- Admin config (slot-hour template, weekend release log)
+- Sync failure records (`sync_failures`)
+
+**Google Sheets** stores admin-managed, low-write-volume data:
+
+- Student credentials (`Credentials` tab) — source of truth, read live, never cached
+- A mirrored, append-only copy of bookings (`BookingLog` tab) — for admin visibility only, never authoritative
+
+Do not store student credentials in MongoDB. Do not treat the `BookingLog` sheet as authoritative for anything — MongoDB `bookings` is the sole source of truth for booking data.
+
+---
+
+## 2. Before Changing the Data Model
+
+Before modifying a schema, collection, or sheet tab:
+
+1. Inspect the existing model in [docs/data-model.md](../../docs/data-model.md).
+2. Search for all usages.
+3. Identify related API endpoints.
+4. Identify affected frontend consumers.
+5. Check existing data relationships.
+6. Consider migration or compatibility requirements for existing slot/booking documents.
+7. Make the smallest necessary change, and update `docs/data-model.md` to match.
+
+Do not change database structures casually.
+
+---
+
+## 3. Data Model
+
+Keep relationships clear and understandable:
+
+```text
+Slot
+  ↓
+Booking (references slotId, studentUsername)
+```
+
+Additional collections may be introduced only when justified by a business requirement (e.g. `sync_failures` exists specifically to make the Sheets sync safely retriable).
+
+Avoid unnecessary collections.
+
+---
+
+## 4. Booking Traceability
+
+A booking must always be traceable to the correct slot and the correct student.
+
+The database model should make it possible to determine:
+
+```text
+Which student made this booking?
+Which slot does this booking belong to?
+Is this slot currently open for booking?
+```
+
+`studentUsername` on a `Booking` is not a foreign key into MongoDB (students live in the Google Sheet) — it is the identity string verified at login time via the Sheet.
+
+---
+
+## 5. Data Integrity
+
+Database constraints and application logic must work together to protect the core business rules:
+
+* A slot's `bookedCount` must never exceed 5.
+* A slot is not bookable unless `isOpenByAdmin: true`.
+* A student cannot book the same slot twice.
+* `bookedCount` must always stay consistent with the actual number of `Booking` documents for that slot (see rule 6 on atomic operations).
+
+---
+
+## 6. Booking Uniqueness
+
+`(slotId, studentUsername)` is the primary uniqueness constraint for a booking.
+
+A duplicate booking attempt (double-click, retry, concurrent request) must not create a second `Booking` document for the same student on the same slot.
+
+Prefer a database-level unique index over an application-level check alone:
+
+```text
+Bookings.createIndex({ slotId: 1, studentUsername: 1 }, { unique: true })
+```
+
+---
+
+## 7. Historical Booking Records
+
+A committed booking is the record of a student's slot reservation and the basis for the admin's bookings view.
+
+Normal application operations must never allow:
+
+* A booking to be silently edited or deleted outside an explicit admin action
+* `bookedAt` to be changed after the fact
+* A slot's `bookedCount` to drift from its actual `Booking` document count
+
+Any admin correction (e.g. removing a student from a slot) must be an explicit, auditable operation — not an implicit side effect of another write.
+
+---
+
+## 8. External Data (Google Sheets)
+
+Student credentials originate from, and are owned by, the Google Sheet — the application never writes back to the `Credentials` tab.
+
+The `BookingLog` sheet tab is the one place the application pushes its own data outward, purely for admin visibility — it is a mirror, not a second source of truth.
+
+Clearly distinguish:
+
+```text
+Sheets-owned data      → Credentials (read-only from the app's perspective)
+Application-owned data → Slots, Bookings, AdminConfig (MongoDB, read/write)
+Application-pushed mirror → BookingLog (write-only from the app's perspective, best-effort)
+```
+
+Do not create a MongoDB copy of the Credentials sheet "for convenience" — this was an explicit decision (see rule 1 and the ADR), not an oversight.
+
+---
+
+## 9. Timestamps
+
+Use consistent timestamps:
+
+```text
+createdAt   (slots, admin_config)
+bookedAt    (bookings)
+changedAt   (admin_config edits)
+resolvedAt  (sync_failures, null until retried successfully)
+```
+
+All timestamps represent IST (Asia/Kolkata) wall-clock meaning even if stored as UTC `Date` — be explicit about this in any date-formatting code.
+
+Do not manually construct timestamps when Mongoose/MongoDB can reliably manage them.
+
+---
+
+## 10. Null and Optional Data
+
+Use optional fields intentionally.
+
+Do not store meaningless placeholder values such as `""`, `"N/A"`, or `"unknown"` when a field should be absent or `null` — e.g. `sync_failures.resolvedAt` should be `null` until resolved, never an empty string.
+
+---
+
+## 11. Schema Validation
+
+Validate important data before persistence:
+
+* `date` is a valid Saturday or Sunday on/after 12 September 2025
+* `startHour`/`endHour` form exactly a 1-hour block
+* `studentUsername` is non-empty and matches the format used in the Credentials sheet
+* `slotId` is a valid ObjectId referencing an existing slot
+
+Database-level schema validation (Mongoose schema types/required fields) should be used alongside application-level validation, not instead of it.
+
+---
+
+## 12. Slot Lifecycle / Status
+
+A slot's effective status is derived, not stored as a separate free-text field:
+
+```text
+Not yet generated   → no slot document exists for that date+hour
+Closed              → isOpenByAdmin: false
+Open                → isOpenByAdmin: true, bookedCount < 5
+Full                → isOpenByAdmin: true, bookedCount === 5
+```
+
+Do not introduce an additional `status` string field that duplicates what `isOpenByAdmin` + `bookedCount` already express — that would let the two go out of sync.
+
+---
+
+## 13. Weekend Release Model
+
+The "next 4 weekends, then rolling release" rule is implemented via the `admin_config` release-log document (`type: 'weekend_release'`), not by hardcoding a date range in application code.
+
+Do not introduce multiple representations of the same release state.
+
+---
+
+## 14. Indexes
+
+Add indexes that support real query patterns:
+
+```text
+slots:     (date, startHour) unique
+bookings:  (slotId, studentUsername) unique
+sync_failures: resolvedAt (for the retry job's query)
+```
+
+Only create indexes with a meaningful query or uniqueness purpose. Avoid excessive indexes.
+
+---
+
+## 15. Query Design
+
+Database queries should:
+
+* Request only required data where practical (e.g. project the fields the admin bookings view actually needs)
+* Use the indexes above
+* Avoid unnecessary repeated queries
+* Respect ownership (a student's "my bookings" query must always filter by their own `studentUsername`)
+* Avoid fetching large unbounded result sets — paginate the admin bookings view once volume grows
+
+Do not optimize prematurely.
+
+---
+
+## 16. Relationships
+
+Maintain the clear relationship chain:
+
+```text
+Google Sheet Credentials row (studentUsername)
+  ↓
+Booking (slotId, studentUsername)
+  ↓
+Slot (date, startHour, endHour)
+```
+
+A booking should always be traceable to the correct slot and student. Do not create ambiguous relationships (e.g. never store a booking without a valid `slotId`).
+
+---
+
+## 17. Atomic Operations
+
+The booking write is the one place a MongoDB transaction is required: the capacity-gated `Slot.findOneAndUpdate` (checking `bookedCount < 5` and `isOpenByAdmin: true`, then `$inc`) and the `Booking.create` insert must commit or abort together.
+
+```text
+session.startTransaction()
+  Slot.findOneAndUpdate({ _id, isOpenByAdmin: true, bookedCount: { $lt: 5 } }, { $inc: { bookedCount: 1 } })
+  Booking.create({ slotId, studentUsername, bookedAt })
+session.commitTransaction()
+```
+
+Do not use transactions for independent, single-document operations (e.g. toggling `isOpenByAdmin` alone) without a clear reason.
+
+---
+
+## 18. Updates
+
+Updates should modify only the fields that are intentionally changing.
+
+Be particularly careful with `bookedCount` — it must only ever change via the atomic increment inside the booking transaction (or an explicit, audited admin correction), never as a side effect of an unrelated update.
+
+---
+
+## 19. Deletes
+
+Deletion must be treated carefully.
+
+Never allow a normal student booking flow to delete:
+
+* Booking records
+* Slot documents that have existing bookings
+* Admin release-log entries
+
+If a booking-cancellation feature is ever added, it must decrement `bookedCount` atomically in the same transaction as the deletion — never as two separate writes. This is not in scope for v1 (see [.claude/product-requirements.md](../product-requirements.md)).
+
+---
+
+## 20. Migrations and Existing Data
+
+When changing an existing schema (e.g. adding a field to `slots`):
+
+1. Identify existing slot/booking documents affected.
+2. Determine whether old records remain compatible (e.g. a new optional field defaults sensibly for existing rows).
+3. Plan any required backfill.
+4. Avoid silently breaking existing bookings.
+5. Verify the booking flow still works against pre-existing data.
+
+Do not assume the database contains only newly created data once the system has been live for a weekend or two.
+
+---
+
+## 21. Sensitive Data
+
+Do not store sensitive information unless required.
+
+* Student passwords are never stored in MongoDB — they exist only in the Google Sheet, read live (see rule 1).
+* The JWT secret and Google service-account key are environment configuration, never database fields.
+* Do not store more student personal information than the product needs (username, name — nothing else).
+
+---
+
+## 22. Database Errors
+
+Database errors should be handled at the backend boundary (see [backend.md](backend.md)).
+
+Do not expose raw MongoDB errors (e.g. duplicate-key error text) to users — translate them into application-level errors like `ALREADY_BOOKED`.
+
+Log useful diagnostic information without exposing secrets.
+
+---
+
+## 23. Performance
+
+Prefer simple and predictable database operations.
+
+Avoid:
+
+* N+1 queries (e.g. fetching bookings per slot in a loop instead of one aggregated query)
+* Unnecessary full-collection scans
+* Repeated identical queries
+* Unbounded large result sets
+
+Use pagination where datasets can reasonably become large (the admin bookings view, over a full semester).
+
+---
+
+## 24. Database Configuration
+
+Database connection configuration must come from environment variables.
+
+```text
+MONGODB_URI
+```
+
+Never hardcode connection strings, and never commit real credentials for the Mongo instance or the Google service account.
+
+---
+
+## 25. Testing
+
+Database-related tests should prioritize:
+
+* Booking creation under the capacity cap
+* Concurrency: parallel booking attempts on one slot never exceed 5, and never create a duplicate `(slotId, studentUsername)` pair
+* Rejection of bookings on unopened slots
+* `bookedCount` staying consistent with actual `Booking` document counts after concurrent writes
+* Invalid input handling
+* Database failure handling (connection loss mid-transaction)
+
+Test important constraints rather than every trivial database operation.
+
+---
+
+## 26. Completion Checklist
+
+Before completing database work, verify:
+
+* The data model remains consistent with [docs/data-model.md](../../docs/data-model.md).
+* The MongoDB/Sheets split is respected (no credential caching, no Sheets writes for anything but the booking-log mirror).
+* Important business rules (capacity cap, admin-open check, no double-booking) are enforced.
+* Duplicate bookings cannot be created.
+* `bookedCount` stays consistent with `Booking` documents.
+* Required indexes exist.
+* Queries are appropriate and respect booking ownership.
+* Sensitive data (credentials, secrets) is protected and never duplicated into MongoDB.
+* Existing data is not unnecessarily broken.
+* Relevant tests/checks pass.
+* No unnecessary database complexity was introduced.
