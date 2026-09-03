@@ -9,7 +9,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 | 1 | Done | Repo & tooling scaffold: `client/` (Vite+React+Tailwind) and `server/` (Express) package.json's, folder structure, `.env.example`, lint/format config | `npm install` succeeds in both, nothing wired yet |
 | 2 | Done | MongoDB connection: `server/src/config/db.js` singleton using `MONGODB_URI` | Server boots and logs a successful Mongo connection |
 | 3 | Done | Google Sheets client: `server/src/config/sheetsClient.js` singleton using service-account env vars | A one-off script reads a test row from the Credentials sheet |
-| 4 | Pending | Vercel serverless entrypoint: wrap the Express app for a single Vercel function; `vercel.json` routes to it and the static client build | `vercel dev` serves both the client and a health-check API route |
+| 4 | Done | Vercel serverless entrypoint: wrap the Express app for a single Vercel function; `vercel.json` routes to it and the static client build | `vercel dev` serves both the client and a health-check API route |
 
 ## Auth
 
