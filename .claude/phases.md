@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**18 / 25 done.** Current: **Phase 19** (Student UI: book action) — Pending. This finishes the Student booking group.
+**19 / 25 done.** Current: **Phase 20** (Async booking-log append) — Pending. Student booking group complete.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count is now 25.
 
@@ -13,7 +13,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Scaffold (1-4) | 1, 2, 3, 4 | — | — |
 | Auth (5-8) | 5, 6, 7, 8 | — | — |
 | Admin slot management (9-13) | 9, 10, 11, 12, 13 | — | — |
-| Student booking (14-19) | 14, 15, 16, 17, 18 | — | 19 |
+| Student booking (14-19) | 14, 15, 16, 17, 18, 19 | — | — |
 | Google Sheets booking-log sync (20-22) | — | — | 20, 21, 22 |
 | Tests (23-25) | — | — | 23, 24, 25 |
 
@@ -54,7 +54,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | 16 | Done | Booking API route: `POST /api/bookings` wired to Phase 15, typed error responses | Correct status codes/messages for success, full, not-open, already-booked |
 | 17 | Done | Admin UI: bookings view (`GET /api/admin/bookings` + a list screen — student, slot date/hour, booked-at) | Shows real bookings created via Phase 16, end-to-end from the browser |
 | 18 | Done | Student UI: slot list view with live capacity and FULL state | Renders real data from Phase 14 |
-| 19 | Pending | Student UI: book action with success/error feedback | A student can book a slot end-to-end through the browser |
+| 19 | Done | Student UI: book action with success/error feedback | A student can book a slot end-to-end through the browser |
 
 ## Google Sheets booking-log sync
 
