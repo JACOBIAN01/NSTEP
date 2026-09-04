@@ -4,16 +4,18 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**12 / 24 done.** Current: **Phase 13** (Admin UI: slot grid + bookings view) — Pending.
+**12 / 25 done.** Current: **Phase 13** (Admin UI: slot grid) — Pending.
+
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count is now 25.
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
 | Scaffold (1-4) | 1, 2, 3, 4 | — | — |
 | Auth (5-8) | 5, 6, 7, 8 | — | — |
 | Admin slot management (9-13) | 9, 10, 11, 12 | — | 13 |
-| Student booking (14-18) | — | — | 14, 15, 16, 17, 18 |
-| Google Sheets booking-log sync (19-21) | — | — | 19, 20, 21 |
-| Tests (22-24) | — | — | 22, 23, 24 |
+| Student booking (14-19) | — | — | 14, 15, 16, 17, 18, 19 |
+| Google Sheets booking-log sync (20-22) | — | — | 20, 21, 22 |
+| Tests (23-25) | — | — | 23, 24, 25 |
 
 ## Scaffold
 
@@ -41,7 +43,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 | 10 | Done | Slot-hour template CRUD: service + routes for admin to define/edit the hour-block template | Admin can GET/PUT the template via API |
 | 11 | Done | Weekend/slot release logic: generate slot docs from the template for upcoming weekends, toggle `isOpenByAdmin` per date+hour | Admin can open "the next 4 weekends" and they appear as bookable-eligible |
 | 12 | Done | Admin UI: hour-template screen (add/remove hour blocks) | Changes persist and reflect in Phase 10's API |
-| 13 | Pending | Admin UI: slot grid + bookings view (toggle open/closed, see `bookedCount`/5, bookings list) | Usable end-to-end from the browser |
+| 13 | Pending | Admin UI: slot grid (new `GET /api/admin/slots` list endpoint + a screen to toggle open/closed and see `bookedCount`/5 per slot) | Usable end-to-end from the browser |
 
 ## Student booking
 
@@ -50,21 +52,22 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 | 14 | Pending | List-open-slots endpoint: slots where `isOpenByAdmin: true`, grouped by date, with `bookedCount` | Correct output against seeded data |
 | 15 | Pending | Atomic booking transaction: `bookingService.bookSlot` — capacity-gated `findOneAndUpdate` + `Booking.create` in a transaction, join-existing-slot behavior, FULL/NOT_OPEN rejection | Manually hitting the same slot from two terminals simultaneously never exceeds 5 |
 | 16 | Pending | Booking API route: `POST /api/bookings` wired to Phase 15, typed error responses | Correct status codes/messages for success, full, not-open, already-booked |
-| 17 | Pending | Student UI: slot list view with live capacity and FULL state | Renders real data from Phase 14 |
-| 18 | Pending | Student UI: book action with success/error feedback | A student can book a slot end-to-end through the browser |
+| 17 | Pending | Admin UI: bookings view (`GET /api/admin/bookings` + a list screen — student, slot date/hour, booked-at) | Shows real bookings created via Phase 16, end-to-end from the browser |
+| 18 | Pending | Student UI: slot list view with live capacity and FULL state | Renders real data from Phase 14 |
+| 19 | Pending | Student UI: book action with success/error feedback | A student can book a slot end-to-end through the browser |
 
 ## Google Sheets booking-log sync
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 19 | Pending | Async booking-log append: `sheetsSyncService.appendBookingLog`, fired after transaction commit, never blocking the response | A booking appears in the BookingLog tab within seconds |
-| 20 | Pending | `sync_failures` recording: failed appends written to Mongo instead of thrown | A simulated Sheets failure doesn't affect the booking response, and a failure row is recorded |
-| 21 | Pending | Retry job: scheduled job (Vercel Cron) draining `sync_failures` | A previously failed sync succeeds on retry and is marked resolved |
+| 20 | Pending | Async booking-log append: `sheetsSyncService.appendBookingLog`, fired after transaction commit, never blocking the response | A booking appears in the BookingLog tab within seconds |
+| 21 | Pending | `sync_failures` recording: failed appends written to Mongo instead of thrown | A simulated Sheets failure doesn't affect the booking response, and a failure row is recorded |
+| 22 | Pending | Retry job: scheduled job (Vercel Cron) draining `sync_failures` | A previously failed sync succeeds on retry and is marked resolved |
 
 ## Tests
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 22 | Pending | Unit tests: booking rules (empty slot, join under-capacity, reject full, reject unopened, reject double-booking) | Tests pass in isolation |
-| 23 | Pending | Concurrency test: parallel requests hammering one slot, asserting `bookedCount` never exceeds 5 and no duplicate student rows | Passes reliably across multiple runs |
-| 24 | Pending | Integration tests: auth, admin, and booking API routes against a test DB | Suite green |
+| 23 | Pending | Unit tests: booking rules (empty slot, join under-capacity, reject full, reject unopened, reject double-booking) | Tests pass in isolation |
+| 24 | Pending | Concurrency test: parallel requests hammering one slot, asserting `bookedCount` never exceeds 5 and no duplicate student rows | Passes reliably across multiple runs |
+| 25 | Pending | Integration tests: auth, admin, and booking API routes against a test DB | Suite green |
