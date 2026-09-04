@@ -84,8 +84,10 @@ export async function setSlotOpenState(slotId, isOpenByAdmin) {
 }
 
 function validateHourBlocks(hourBlocks) {
-  if (!Array.isArray(hourBlocks) || hourBlocks.length === 0) {
-    throw new AppError('hourBlocks must be a non-empty array.', 400, 'VALIDATION_ERROR')
+  // An empty array is valid — it means "no hours configured yet" (or cleared back to
+  // that state). releaseNextWeekends separately rejects releasing with an empty template.
+  if (!Array.isArray(hourBlocks)) {
+    throw new AppError('hourBlocks must be an array.', 400, 'VALIDATION_ERROR')
   }
 
   const seenStartHours = new Set()

@@ -1,8 +1,24 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AdminLogin } from './pages/AdminLogin'
+import { AdminSlotTemplate } from './pages/AdminSlotTemplate'
+import { RequireAdmin } from './components/RequireAdmin'
+
 function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white">
-      <p className="text-[#5B6B7A]">Student Slot Booking System — client scaffold.</p>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/admin/login" replace />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route
+          path="/admin/slot-template"
+          element={
+            <RequireAdmin>
+              <AdminSlotTemplate />
+            </RequireAdmin>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
   )
 }
 
