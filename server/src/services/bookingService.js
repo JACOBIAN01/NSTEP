@@ -49,3 +49,7 @@ export async function bookSlot(slotId, studentUsername) {
     await session.endSession()
   }
 }
+
+export async function listMyBookings(studentUsername) {
+  return Booking.find({ studentUsername }).populate('slotId', 'date startHour endHour').sort({ bookedAt: -1 })
+}

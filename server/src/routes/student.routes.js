@@ -3,6 +3,7 @@ import { AppError } from '../utils/AppError.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { listOpenSlots } from '../services/slotService.js'
+import { bookSlot, listMyBookings } from '../services/bookingService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
@@ -51,6 +52,47 @@ router.get(
   asyncHandler(async (req, res) => {
     const slots = await listOpenSlots()
     res.json({ slots })
+  }),
+)
+
+router.post(
+  '/bookings',
+  authGuard,
+  asyncHandler(async (req, res) => {
+    if (req.user.role !== 'student') {
+      throw new AppError('Only students can book slots.', 403, 'FORBIDDEN')
+    }
+
+    const { slotId } = req.body ?? {}
+
+    if (typeof slotId !== 'string' || slotId.length === 0) {
+      throw new AppError('slotId is required.', 400, 'VALIDATION_ERROR')
+    }
+
+    const booking = await bookSlot(slotId, req.user.username)
+
+    res.status(201).json({
+      success: true,
+      booking: { id: booking._id, slotId: booking.slotId, bookedAt: booking.bookedAt },
+    })
+  }),
+)
+
+router.get(
+  '/bookings/me',
+  authGuard,
+  asyncHandler(async (req, res) => {
+    const bookings = await listMyBookings(req.user.username)
+
+    res.json({
+      bookings: bookings.map((b) => ({
+        id: b._id,
+        bookedAt: b.bookedAt,
+        slot: b.slotId
+          ? { id: b.slotId._id, date: b.slotId.date, startHour: b.slotId.startHour, endHour: b.slotId.endHour }
+          : null,
+      })),
+    })
   }),
 )
 
