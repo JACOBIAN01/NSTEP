@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**12 / 25 done.** Current: **Phase 13** (Admin UI: slot grid) — Pending.
+**13 / 25 done.** Current: **Phase 14** (List-open-slots endpoint) — Pending. This finishes the Admin slot management group.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count is now 25.
 
@@ -12,7 +12,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 |---|---|---|---|
 | Scaffold (1-4) | 1, 2, 3, 4 | — | — |
 | Auth (5-8) | 5, 6, 7, 8 | — | — |
-| Admin slot management (9-13) | 9, 10, 11, 12 | — | 13 |
+| Admin slot management (9-13) | 9, 10, 11, 12, 13 | — | — |
 | Student booking (14-19) | — | — | 14, 15, 16, 17, 18, 19 |
 | Google Sheets booking-log sync (20-22) | — | — | 20, 21, 22 |
 | Tests (23-25) | — | — | 23, 24, 25 |
@@ -43,7 +43,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | 10 | Done | Slot-hour template CRUD: service + routes for admin to define/edit the hour-block template | Admin can GET/PUT the template via API |
 | 11 | Done | Weekend/slot release logic: generate slot docs from the template for upcoming weekends, toggle `isOpenByAdmin` per date+hour | Admin can open "the next 4 weekends" and they appear as bookable-eligible |
 | 12 | Done | Admin UI: hour-template screen (add/remove hour blocks) | Changes persist and reflect in Phase 10's API |
-| 13 | Pending | Admin UI: slot grid (new `GET /api/admin/slots` list endpoint + a screen to toggle open/closed and see `bookedCount`/5 per slot) | Usable end-to-end from the browser |
+| 13 | Done | Admin UI: slot grid (new `GET /api/admin/slots` list endpoint + a screen to toggle open/closed and see `bookedCount`/5 per slot) | Usable end-to-end from the browser |
 
 ## Student booking
 
