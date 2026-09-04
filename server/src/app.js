@@ -14,7 +14,7 @@ app.get('/api/health', (req, res) => {
 })
 
 app.use('/api/admin', adminRoutes)
-app.use('/api/auth', studentRoutes)
+app.use('/api', studentRoutes)
 
 app.use(errorHandler)
 

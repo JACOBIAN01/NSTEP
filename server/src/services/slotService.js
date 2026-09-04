@@ -77,6 +77,27 @@ export async function listSlots() {
   return Slot.find().sort({ date: 1, startHour: 1 })
 }
 
+export async function listOpenSlots() {
+  const slots = await Slot.find({ isOpenByAdmin: true }).sort({ date: 1, startHour: 1 })
+
+  const byDate = new Map()
+
+  for (const slot of slots) {
+    if (!byDate.has(slot.date)) {
+      byDate.set(slot.date, [])
+    }
+
+    byDate.get(slot.date).push({
+      id: slot._id,
+      startHour: slot.startHour,
+      endHour: slot.endHour,
+      bookedCount: slot.bookedCount,
+    })
+  }
+
+  return Array.from(byDate, ([date, slots]) => ({ date, slots }))
+}
+
 export async function setSlotOpenState(slotId, isOpenByAdmin) {
   const slot = await Slot.findByIdAndUpdate(slotId, { isOpenByAdmin }, { new: true })
 

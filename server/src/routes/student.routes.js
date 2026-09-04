@@ -2,18 +2,19 @@ import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
+import { listOpenSlots } from '../services/slotService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 
 const router = Router()
 
-router.get('/me', authGuard, (req, res) => {
+router.get('/auth/me', authGuard, (req, res) => {
   res.json({ role: req.user.role, username: req.user.username })
 })
 
 router.post(
-  '/login',
+  '/auth/login',
   asyncHandler(async (req, res) => {
     const { username, password } = req.body ?? {}
 
@@ -39,9 +40,18 @@ router.post(
   }),
 )
 
-router.post('/logout', (req, res) => {
+router.post('/auth/logout', (req, res) => {
   clearAuthCookie(res)
   res.json({ success: true })
 })
+
+router.get(
+  '/slots',
+  authGuard,
+  asyncHandler(async (req, res) => {
+    const slots = await listOpenSlots()
+    res.json({ slots })
+  }),
+)
 
 export default router
