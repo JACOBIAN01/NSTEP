@@ -10,6 +10,7 @@ import {
   setSlotHourTemplate,
   releaseNextWeekends,
   setSlotOpenState,
+  listSlots,
 } from '../services/slotService.js'
 
 const router = Router()
@@ -36,6 +37,16 @@ router.put(
     const { hourBlocks } = req.body ?? {}
     const saved = await setSlotHourTemplate(hourBlocks, req.user.role)
     res.json({ hourBlocks: saved })
+  }),
+)
+
+router.get(
+  '/slots',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const slots = await listSlots()
+    res.json({ slots })
   }),
 )
 

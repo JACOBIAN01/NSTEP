@@ -73,6 +73,10 @@ export async function releaseNextWeekends(count, changedBy) {
   return weekNumbersToRelease
 }
 
+export async function listSlots() {
+  return Slot.find().sort({ date: 1, startHour: 1 })
+}
+
 export async function setSlotOpenState(slotId, isOpenByAdmin) {
   const slot = await Slot.findByIdAndUpdate(slotId, { isOpenByAdmin }, { new: true })
 

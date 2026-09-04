@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AdminLogin } from './pages/AdminLogin'
 import { AdminSlotTemplate } from './pages/AdminSlotTemplate'
+import { AdminSlotGrid } from './pages/AdminSlotGrid'
 import { RequireAdmin } from './components/RequireAdmin'
 
 function App() {
@@ -14,6 +15,14 @@ function App() {
           element={
             <RequireAdmin>
               <AdminSlotTemplate />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/slots"
+          element={
+            <RequireAdmin>
+              <AdminSlotGrid />
             </RequireAdmin>
           }
         />

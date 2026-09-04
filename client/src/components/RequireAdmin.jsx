@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { api } from '../lib/api'
+import { AdminNav } from './AdminNav'
 
 export function RequireAdmin({ children }) {
   const [status, setStatus] = useState('checking') // checking | authorized | unauthorized
@@ -20,5 +21,10 @@ export function RequireAdmin({ children }) {
     return <Navigate to="/admin/login" replace />
   }
 
-  return children
+  return (
+    <>
+      <AdminNav />
+      {children}
+    </>
+  )
 }
