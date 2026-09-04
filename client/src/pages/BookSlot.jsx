@@ -10,14 +10,36 @@ export function BookSlot() {
   const [dateGroups, setDateGroups] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [bookingSlotId, setBookingSlotId] = useState(null)
+
+  async function loadSlots() {
+    try {
+      const data = await api.get('/slots')
+      setDateGroups(data.slots)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
   useEffect(() => {
-    api
-      .get('/slots')
-      .then((data) => setDateGroups(data.slots))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
+    loadSlots().finally(() => setLoading(false))
   }, [])
+
+  async function handleBook(slot) {
+    setBookingSlotId(slot.id)
+    setError('')
+    setMessage('')
+    try {
+      await api.post('/bookings', { slotId: slot.id })
+      setMessage(`Slot booked: ${slot.startHour}:00 - ${slot.endHour}:00`)
+      await loadSlots()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBookingSlotId(null)
+    }
+  }
 
   if (loading) {
     return <p className="p-6 text-[#5B6B7A]">Loading slots...</p>
@@ -27,6 +49,7 @@ export function BookSlot() {
     <main className="mx-auto max-w-2xl p-6">
       <h1 className="mb-4 text-xl font-semibold text-[#172B4D]">Book a Slot</h1>
 
+      {message && <p className="mb-4 text-sm text-green-700">{message}</p>}
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       {dateGroups.length === 0 ? (
@@ -41,13 +64,24 @@ export function BookSlot() {
               <ul className="divide-y divide-[#D9E2EC] rounded border border-[#D9E2EC]">
                 {group.slots.map((slot) => {
                   const status = statusFor(slot)
+                  const isFull = slot.bookedCount >= 5
+                  const isBooking = bookingSlotId === slot.id
+
                   return (
-                    <li key={slot.id} className="flex items-center justify-between px-4 py-3">
+                    <li key={slot.id} className="flex items-center justify-between gap-4 px-4 py-3">
                       <span>
                         {slot.startHour}:00 - {slot.endHour}:00
                       </span>
                       <span className="text-sm text-[#5B6B7A]">{slot.bookedCount}/5</span>
                       <span className={`text-sm font-medium ${status.className}`}>{status.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleBook(slot)}
+                        disabled={isFull || isBooking}
+                        className="rounded bg-[#174473] px-3 py-1 text-sm text-white hover:bg-[#2B78BC] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isBooking ? 'Booking...' : isFull ? 'Full' : 'Book'}
+                      </button>
                     </li>
                   )
                 })}
