@@ -4,7 +4,7 @@
 
 These rules define database development standards for the Student Slot Booking System.
 
-The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001](../../docs/architecture-decision-record//0001-mongodb-and-google-sheets-hybrid-datastore.md)). These rules must preserve data integrity, support the documented business rules, and keep that split clean and unambiguous.
+The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001](../../docs/architecture-decision-record/0001-mongodb-and-google-sheets-hybrid-datastore.md)). These rules must preserve data integrity, support the documented business rules, and keep that split clean and unambiguous.
 
 ---
 
