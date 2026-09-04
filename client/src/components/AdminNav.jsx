@@ -12,6 +12,9 @@ export function AdminNav() {
       <NavLink to="/admin/slots" className={linkClass}>
         Open/Close Slots
       </NavLink>
+      <NavLink to="/admin/bookings" className={linkClass}>
+        Bookings
+      </NavLink>
     </nav>
   )
 }

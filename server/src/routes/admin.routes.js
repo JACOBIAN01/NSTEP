@@ -12,6 +12,7 @@ import {
   setSlotOpenState,
   listSlots,
 } from '../services/slotService.js'
+import { listAllBookings } from '../services/bookingService.js'
 
 const router = Router()
 
@@ -74,6 +75,26 @@ router.patch(
 
     const slot = await setSlotOpenState(req.params.id, isOpenByAdmin)
     res.json({ slot })
+  }),
+)
+
+router.get(
+  '/bookings',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const bookings = await listAllBookings()
+
+    res.json({
+      bookings: bookings.map((b) => ({
+        id: b._id,
+        studentUsername: b.studentUsername,
+        bookedAt: b.bookedAt,
+        slot: b.slotId
+          ? { id: b.slotId._id, date: b.slotId.date, startHour: b.slotId.startHour, endHour: b.slotId.endHour }
+          : null,
+      })),
+    })
   }),
 )
 
