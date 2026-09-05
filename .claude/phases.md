@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**25 / 27 done.** Current: **Phase 26** (logout UI) — Pending.
+**26 / 27 done.** Current: **Phase 27** (student My Bookings view) — Pending.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them).
 
@@ -16,7 +16,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Student booking (14-19) | 14, 15, 16, 17, 18, 19 | — | — |
 | Google Sheets booking-log sync (20-22) | 20, 21, 22 | — | — |
 | Tests (23-25) | 23, 24, 25 | — | — |
-| Post-launch UX gaps (26-27) | — | — | 26, 27 |
+| Post-launch UX gaps (26-27) | 26 | — | 27 |
 
 ## Scaffold
 
@@ -77,5 +77,5 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 26 | Pending | Logout UI: a Logout action in both the admin nav and a new student nav, calling the already-built `/auth/logout` endpoints | Clicking Logout clears the session and redirects to the matching login page; a subsequent protected call is rejected |
+| 26 | Done | Logout UI: a Logout action in both the admin nav and a new student nav, calling the already-built `/auth/logout` endpoints | Clicking Logout clears the session and redirects to the matching login page; a subsequent protected call is rejected |
 | 27 | Pending | Student UI: My Bookings view (`GET /bookings/me`, already built) — a new page + route + nav link | A student can navigate to My Bookings and see their own booked slots (date, hour, booked-at), with loading/empty/error states |
