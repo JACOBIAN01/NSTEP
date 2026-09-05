@@ -1,17 +1,7 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import dotenv from 'dotenv'
 import mongoose from 'mongoose'
-
-dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.env') })
-
-// These are unit tests for booking rules, not Sheets sync — point the async
-// booking-log append at a spreadsheet id that can't exist, so it always fails
-// fast and never reaches the real BookingLog tab (Phase 21 already guarantees
-// this can never affect the booking response).
-process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'unit-test-nonexistent-spreadsheet'
+import { connectTestDb, disconnectTestDb, createSlot as createSlotWith } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
@@ -19,11 +9,7 @@ const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
 const { AppError } = await import('../../src/utils/AppError.js')
 
-const TEST_DB_NAME = 'nstep_test'
-
-before(async () => {
-  await mongoose.connect(process.env.MONGODB_URI, { dbName: TEST_DB_NAME })
-})
+before(connectTestDb)
 
 beforeEach(async () => {
   await Slot.deleteMany({})
@@ -32,25 +18,14 @@ beforeEach(async () => {
 })
 
 after(async () => {
-  // Let any still-in-flight fire-and-forget sync attempts from the last test settle
-  // before disconnecting, so they don't log against a closed connection.
-  await new Promise((resolve) => setTimeout(resolve, 500))
   await Slot.deleteMany({})
   await Booking.deleteMany({})
   await SyncFailure.deleteMany({})
-  await mongoose.disconnect()
+  await disconnectTestDb()
 })
 
 function createSlot(overrides = {}) {
-  return Slot.create({
-    date: '2025-09-13',
-    startHour: 10,
-    endHour: 11,
-    weekNumber: 1,
-    isOpenByAdmin: true,
-    bookedCount: 0,
-    ...overrides,
-  })
+  return createSlotWith(Slot, overrides)
 }
 
 function assertAppError(err, code, statusCode) {
