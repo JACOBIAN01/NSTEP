@@ -5,6 +5,14 @@ import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog } from './sheetsSyncService.js'
 
+// session.withTransaction() retries the whole transaction on a write conflict
+// (TransientTransactionError) and, left to its own default, keeps retrying
+// silently for up to 2 minutes before giving up. Under real contention (many
+// students hitting one popular slot at once) that turns a "losing" request
+// into a multi-minute hang instead of a fast, clear rejection. Bounding it
+// here makes contention fail fast with a typed error instead.
+const BOOKING_TRANSACTION_TIMEOUT_MS = 5000
+
 export async function bookSlot(slotId, studentUsername) {
   if (!mongoose.isValidObjectId(slotId)) {
     throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
@@ -47,7 +55,16 @@ export async function bookSlot(slotId, studentUsername) {
         }
         throw err
       }
-    })
+    }, { timeoutMS: BOOKING_TRANSACTION_TIMEOUT_MS })
+  } catch (err) {
+    if (err.name === 'MongoOperationTimeoutError') {
+      throw new AppError(
+        'This slot is receiving a lot of requests right now. Please try again in a moment.',
+        503,
+        'BOOKING_CONTENTION_TIMEOUT',
+      )
+    }
+    throw err
   } finally {
     await session.endSession()
   }
