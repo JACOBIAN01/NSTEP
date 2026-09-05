@@ -20,6 +20,9 @@ export function StudentNav() {
       <NavLink to="/book" className={linkClass}>
         Book a Slot
       </NavLink>
+      <NavLink to="/my-bookings" className={linkClass}>
+        My Bookings
+      </NavLink>
       <button
         type="button"
         onClick={handleLogout}

@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { StudentLogin } from './pages/StudentLogin'
 import { BookSlot } from './pages/BookSlot'
+import { MyBookings } from './pages/MyBookings'
 import { AdminLogin } from './pages/AdminLogin'
 import { AdminSlotTemplate } from './pages/AdminSlotTemplate'
 import { AdminSlotGrid } from './pages/AdminSlotGrid'
@@ -19,6 +20,14 @@ function App() {
           element={
             <RequireStudent>
               <BookSlot />
+            </RequireStudent>
+          }
+        />
+        <Route
+          path="/my-bookings"
+          element={
+            <RequireStudent>
+              <MyBookings />
             </RequireStudent>
           }
         />
