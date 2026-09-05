@@ -1,6 +1,6 @@
 # NSTEP
 
-A weekend slot-booking system built for real concurrency. An administrator pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when more than 100 students attempt to book the same slot simultaneously.
+A slot-booking system built for real concurrency. An administrator pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when more than 100 students attempt to book the same slot simultaneously.
 
 No self-signup. No client-trusted state. No bookings lost if a third-party API becomes unavailable.
 
@@ -19,7 +19,7 @@ No self-signup. No client-trusted state. No bookings lost if a third-party API b
 
 ## Why this exists
 
-Slot release produces a surge in demand rather than a gradual trickle. When the administrator opens a weekend, every student competes for one of five seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
+Slot release produces a surge in demand rather than a gradual trickle. When the administrator opens a new batch of slots, every student competes for one of five seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
 
 ## Engineering highlights
 
