@@ -50,8 +50,8 @@ Full request/response bodies and error codes for every route: [api-spec.md](api-
 ```
 client/                  # React + Tailwind SPA (Vite)
   src/
-    pages/                # StudentLogin, BookSlot, AdminLogin, AdminSlotTemplate, AdminSlotGrid, AdminBookings
-    components/           # RequireStudent, RequireAdmin, AdminNav
+    pages/                # StudentLogin, BookSlot, MyBookings, AdminLogin, AdminSlotTemplate, AdminSlotGrid, AdminBookings
+    components/           # RequireStudent, RequireAdmin, StudentNav, AdminNav
     lib/                  # api.js (fetch wrapper)
 server/                  # Node + Express API
   src/
