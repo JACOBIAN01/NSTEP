@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { api } from '../lib/api'
+import { StudentNav } from './StudentNav'
 
 export function RequireStudent({ children }) {
   const [status, setStatus] = useState('checking') // checking | authorized | unauthorized
@@ -20,5 +21,10 @@ export function RequireStudent({ children }) {
     return <Navigate to="/login" replace />
   }
 
-  return children
+  return (
+    <>
+      <StudentNav />
+      {children}
+    </>
+  )
 }
