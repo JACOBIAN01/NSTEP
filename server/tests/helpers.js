@@ -5,13 +5,26 @@ import mongoose from 'mongoose'
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.env') })
 
-// These are tests of application logic, not Sheets sync — point the async
-// booking-log append at a spreadsheet id that can't exist, so it always fails
-// fast and never reaches the real BookingLog tab (Phase 21's sync_failures
-// handling already guarantees this can never affect the booking response).
-process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'unit-test-nonexistent-spreadsheet'
-
 export const TEST_DB_NAME = 'nstep_test'
+
+function withTimeout(promise, label, ms = 10000) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+// Opt-in for tests that call bookSlot() directly (not through a real login) and
+// don't need Sheets reachable at all — points the fire-and-forget booking-log
+// append at a spreadsheet id that can't exist, so it always fails fast and
+// never reaches the real BookingLog tab (Phase 21's sync_failures handling
+// already guarantees this can never affect the booking response). Do not call
+// this from a test that also needs student login, since verifyCredentials
+// reads the same env var to find the Credentials tab.
+export function disableSheetsWrites() {
+  process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'unit-test-nonexistent-spreadsheet'
+}
 
 export async function connectTestDb() {
   await mongoose.connect(process.env.MONGODB_URI, { dbName: TEST_DB_NAME })
@@ -19,8 +32,9 @@ export async function connectTestDb() {
 
 export async function disconnectTestDb() {
   // Let any still-in-flight fire-and-forget sync attempts from the last test settle
-  // before disconnecting, so they don't log against a closed connection.
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  // before disconnecting, so they don't log against a closed connection or leak a
+  // SyncFailure write into the next run's clean slate.
+  await new Promise((resolve) => setTimeout(resolve, 1500))
   await mongoose.disconnect()
 }
 
@@ -34,4 +48,111 @@ export function createSlot(Slot, overrides = {}) {
     bookedCount: 0,
     ...overrides,
   })
+}
+
+function testMongoUri() {
+  const uri = process.env.MONGODB_URI
+  if (!uri) {
+    throw new Error('MONGODB_URI is not set for tests')
+  }
+  return uri.replace(/\/nstep(\?|$)/, `/${TEST_DB_NAME}$1`)
+}
+
+// Boots the real Express app (routes, middleware, services) on an ephemeral
+// port, connected to the isolated nstep_test database — for integration tests
+// that exercise the actual HTTP layer, not just the service functions.
+export async function startTestServer() {
+  process.env.MONGODB_URI = testMongoUri()
+
+  const { default: connectDB } = await import('../src/config/db.js')
+  await connectDB()
+
+  const { default: app } = await import('../src/app.js')
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s))
+  })
+  const port = server.address().port
+
+  return {
+    baseUrl: `http://localhost:${port}/api`,
+    close: () =>
+      new Promise((resolve) => {
+        // fetch's keep-alive sockets stay open after each response, which would
+        // otherwise make server.close() hang forever waiting for them to end.
+        server.closeAllConnections()
+        server.close(resolve)
+      }),
+  }
+}
+
+// Integration tests that book through the real HTTP layer trigger the real
+// fire-and-forget BookingLog append (student login needs the real spreadsheet
+// id to be reachable, so disableSheetsWrites() isn't an option there). This
+// removes exactly the rows those test bookings wrote, by bookingId, leaving
+// everything else in the real sheet untouched.
+export async function deleteBookingLogRowsByBookingId(bookingIds) {
+  if (!bookingIds || bookingIds.length === 0) {
+    return
+  }
+
+  const { getSheetsClient } = await import('../src/config/sheetsClient.js')
+  const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
+  const meta = await withTimeout(sheets.spreadsheets.get({ spreadsheetId }), 'Sheets metadata read')
+  const sheet = meta.data.sheets.find((s) => s.properties.title === 'BookingLog')
+  if (!sheet) {
+    return
+  }
+
+  const { data } = await withTimeout(
+    sheets.spreadsheets.values.get({ spreadsheetId, range: 'BookingLog!A:A' }),
+    'Sheets BookingLog read',
+  )
+  const rows = data.values ?? []
+  const idsToDelete = new Set(bookingIds)
+
+  const rowIndexesToDelete = []
+  rows.forEach((row, i) => {
+    if (idsToDelete.has(row[0])) {
+      rowIndexesToDelete.push(i)
+    }
+  })
+
+  if (rowIndexesToDelete.length === 0) {
+    return
+  }
+
+  // Delete highest index first so earlier deletions don't shift the row
+  // numbers a later deletion in the same batch still needs to target.
+  rowIndexesToDelete.sort((a, b) => b - a)
+
+  await withTimeout(
+    sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: rowIndexesToDelete.map((rowIndex) => ({
+          deleteDimension: {
+            range: { sheetId: sheet.properties.sheetId, dimension: 'ROWS', startIndex: rowIndex, endIndex: rowIndex + 1 },
+          },
+        })),
+      },
+    }),
+    'Sheets BookingLog row delete',
+  )
+}
+
+export async function apiRequest(baseUrl, path, opts = {}, cookie) {
+  const res = await fetch(baseUrl + path, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...opts.headers,
+    },
+  })
+  const setCookie = res.headers.get('set-cookie')
+  const data = await res.json().catch(() => null)
+
+  return { status: res.status, data, cookie: setCookie ? setCookie.split(';')[0] : null }
 }

@@ -1,7 +1,9 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { connectTestDb, disconnectTestDb, createSlot as createSlotWith } from '../helpers.js'
+import { connectTestDb, disconnectTestDb, disableSheetsWrites, createSlot as createSlotWith } from '../helpers.js'
+
+disableSheetsWrites()
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
