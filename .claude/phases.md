@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**21 / 25 done.** Current: **Phase 22** (retry job) — Pending.
+**22 / 25 done.** Current: **Phase 23** (unit tests: booking rules) — Pending.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count is now 25.
 
@@ -14,7 +14,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Auth (5-8) | 5, 6, 7, 8 | — | — |
 | Admin slot management (9-13) | 9, 10, 11, 12, 13 | — | — |
 | Student booking (14-19) | 14, 15, 16, 17, 18, 19 | — | — |
-| Google Sheets booking-log sync (20-22) | 20, 21 | — | 22 |
+| Google Sheets booking-log sync (20-22) | 20, 21, 22 | — | — |
 | Tests (23-25) | — | — | 23, 24, 25 |
 
 ## Scaffold
@@ -62,7 +62,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 |---|---|---|---|
 | 20 | Done | Async booking-log append: `sheetsSyncService.appendBookingLog`, fired after transaction commit, never blocking the response | A booking appears in the BookingLog tab within seconds |
 | 21 | Done | `sync_failures` recording: failed appends written to Mongo instead of thrown | A simulated Sheets failure doesn't affect the booking response, and a failure row is recorded |
-| 22 | Pending | Retry job: scheduled job (Vercel Cron) draining `sync_failures` | A previously failed sync succeeds on retry and is marked resolved |
+| 22 | Done | Retry job: scheduled job (Vercel Cron) draining `sync_failures` | A previously failed sync succeeds on retry and is marked resolved |
 
 ## Tests
 
