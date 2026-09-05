@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
+import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog } from './sheetsSyncService.js'
 
@@ -52,15 +53,27 @@ export async function bookSlot(slotId, studentUsername) {
   }
 
   // Best-effort, non-blocking: the booking is already committed above regardless of this outcome.
-  appendBookingLog({
+  const bookingLogPayload = {
     bookingId: booking._id.toString(),
     date: bookedSlot.date,
     startHour: bookedSlot.startHour,
     studentUsername: booking.studentUsername,
     bookedAt: booking.bookedAt,
     source: 'booking',
-  }).catch((err) => {
+  }
+
+  appendBookingLog(bookingLogPayload).catch(async (err) => {
     console.error('Booking log sync failed:', err.message)
+    try {
+      await SyncFailure.create({
+        bookingId: booking._id,
+        payload: bookingLogPayload,
+        attempts: 1,
+        lastError: err.message,
+      })
+    } catch (persistErr) {
+      console.error('Failed to record sync failure:', persistErr.message)
+    }
   })
 
   return booking
