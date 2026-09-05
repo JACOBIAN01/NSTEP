@@ -1,4 +1,5 @@
 import { getSheetsClient } from '../config/sheetsClient.js'
+import { SyncFailure } from '../models/SyncFailure.js'
 
 export async function verifyCredentials(username, password) {
   const sheets = getSheetsClient()
@@ -32,4 +33,28 @@ export async function appendBookingLog({ bookingId, date, startHour, studentUser
       values: [[bookingId, date, startHour, studentUsername, bookedAt.toISOString(), source]],
     },
   })
+}
+
+export async function retryFailedSyncs(limit = 20) {
+  const failures = await SyncFailure.find({ resolvedAt: null }).sort({ _id: 1 }).limit(limit)
+
+  let resolved = 0
+
+  for (const failure of failures) {
+    try {
+      await appendBookingLog({
+        ...failure.payload,
+        bookedAt: new Date(failure.payload.bookedAt),
+      })
+      failure.resolvedAt = new Date()
+      await failure.save()
+      resolved += 1
+    } catch (err) {
+      failure.attempts += 1
+      failure.lastError = err.message
+      await failure.save()
+    }
+  }
+
+  return { attempted: failures.length, resolved }
 }
