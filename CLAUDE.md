@@ -50,7 +50,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 - `cd server && npm start` — Express server, no watch
 - `npm run lint` (from `client/` or `server/`) — oxlint
 - `npx prettier --write .` (from repo root) — format
-- Tests: to be added in Phase 22-24
+- Tests: to be added in Phase 23-25
 
 ## Do NOT
 - Do NOT bundle multiple unrelated changes, or a large chunk of work, into a single commit — commit small, logical, meaningful units as you go.
