@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**22 / 25 done.** Current: **Phase 23** (unit tests: booking rules) — Pending.
+**23 / 25 done.** Current: **Phase 24** (concurrency test) — Pending.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count is now 25.
 
@@ -15,7 +15,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Admin slot management (9-13) | 9, 10, 11, 12, 13 | — | — |
 | Student booking (14-19) | 14, 15, 16, 17, 18, 19 | — | — |
 | Google Sheets booking-log sync (20-22) | 20, 21, 22 | — | — |
-| Tests (23-25) | — | — | 23, 24, 25 |
+| Tests (23-25) | 23 | — | 24, 25 |
 
 ## Scaffold
 
@@ -68,6 +68,6 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 23 | Pending | Unit tests: booking rules (empty slot, join under-capacity, reject full, reject unopened, reject double-booking) | Tests pass in isolation |
+| 23 | Done | Unit tests: booking rules (empty slot, join under-capacity, reject full, reject unopened, reject double-booking) | Tests pass in isolation |
 | 24 | Pending | Concurrency test: parallel requests hammering one slot, asserting `bookedCount` never exceeds 5 and no duplicate student rows | Passes reliably across multiple runs |
 | 25 | Pending | Integration tests: auth, admin, and booking API routes against a test DB | Suite green |
