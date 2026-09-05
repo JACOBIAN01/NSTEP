@@ -18,3 +18,18 @@ export async function verifyCredentials(username, password) {
 
   return { username: match[0], studentName: match[2] ?? '' }
 }
+
+export async function appendBookingLog({ bookingId, date, startHour, studentUsername, bookedAt, source }) {
+  const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
+  await sheets.spreadsheets.values.append({
+    spreadsheetId,
+    range: 'BookingLog!A:F',
+    valueInputOption: 'RAW',
+    insertDataOption: 'INSERT_ROWS',
+    requestBody: {
+      values: [[bookingId, date, startHour, studentUsername, bookedAt.toISOString(), source]],
+    },
+  })
+}

@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
 import { AppError } from '../utils/AppError.js'
+import { appendBookingLog } from './sheetsSyncService.js'
 
 export async function bookSlot(slotId, studentUsername) {
   if (!mongoose.isValidObjectId(slotId)) {
@@ -10,6 +11,7 @@ export async function bookSlot(slotId, studentUsername) {
 
   const session = await mongoose.startSession()
   let booking
+  let bookedSlot
 
   try {
     await session.withTransaction(async () => {
@@ -31,6 +33,8 @@ export async function bookSlot(slotId, studentUsername) {
         throw new AppError('This slot is full.', 409, 'FULL')
       }
 
+      bookedSlot = slot
+
       try {
         const created = await Booking.create([{ slotId, studentUsername, bookedAt: new Date() }], {
           session,
@@ -43,11 +47,23 @@ export async function bookSlot(slotId, studentUsername) {
         throw err
       }
     })
-
-    return booking
   } finally {
     await session.endSession()
   }
+
+  // Best-effort, non-blocking: the booking is already committed above regardless of this outcome.
+  appendBookingLog({
+    bookingId: booking._id.toString(),
+    date: bookedSlot.date,
+    startHour: bookedSlot.startHour,
+    studentUsername: booking.studentUsername,
+    bookedAt: booking.bookedAt,
+    source: 'booking',
+  }).catch((err) => {
+    console.error('Booking log sync failed:', err.message)
+  })
+
+  return booking
 }
 
 export async function listMyBookings(studentUsername) {
