@@ -50,8 +50,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 - `cd server && npm start` — Express server, no watch
 - `npm run lint` (from `client/` or `server/`) — oxlint
 - `npx prettier --write .` (from repo root) — format
-- `cd server && npm test` — unit tests (`node --test`), against an isolated `nstep_test` Mongo database, never production
-- Remaining test phases (24-25: concurrency, integration): to be added
+- `cd server && npm test` — unit, concurrency, and integration tests (`node --test`), against an isolated `nstep_test` Mongo database, never production
 
 ## Do NOT
 - Do NOT bundle multiple unrelated changes, or a large chunk of work, into a single commit — commit small, logical, meaningful units as you go.
