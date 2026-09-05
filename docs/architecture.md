@@ -43,14 +43,18 @@ server/                  # Node + Express API
       slotService.js       # hour-template + release/open logic
       bookingService.js     # atomic booking + join-existing-slot logic
       sheetsSyncService.js  # live credential check + async booking-log append + retry
-    routes/               # student.routes.js, admin.routes.js
+    routes/               # student.routes.js, admin.routes.js, cron.routes.js
     middleware/           # authGuard.js, adminGuard.js, errorHandler.js
     utils/
   api/                   # Vercel serverless entrypoint wrapping the Express app
-tests/
-  unit/
-  integration/
+  tests/
+    unit/                 # node:test, run via `npm test` from server/
+    integration/
 ```
+
+## Testing
+
+Unit tests (`server/tests/unit`) run with Node's built-in test runner (`node --test`, no added dependency) against the real MongoDB Atlas cluster, isolated in a dedicated `nstep_test` database (`mongoose.connect(MONGODB_URI, { dbName: 'nstep_test' })`) — never the production `nstep` database. Each test file cleans its own collections in `beforeEach`/`after`. The Sheets-facing `GOOGLE_SHEETS_SPREADSHEET_ID` is overridden to a nonexistent id for the test run so the fire-and-forget booking-log append always fails fast and never writes to the real BookingLog tab; Phase 21's `sync_failures` handling absorbs that failure the same way it would in production.
 
 ## Why a maintained `bookedCount` instead of deriving from `COUNT(bookings)`
 The general principle (avoid duplicated stored state) still governs `AdminConfig`/`ReleaseLog`, but capacity enforcement is the one place a derived read-time count can't work: two concurrent requests both reading "4 booked" would both proceed and produce 6. `bookedCount` is a maintained, atomically-incremented field that exists specifically to serialize the capacity check — it is reconcilable against `COUNT(bookings WHERE slotId = X)` for a periodic integrity check, but the counter (not the count) is the concurrency gate.
