@@ -2,7 +2,9 @@
 
 ## MongoDB
 
-Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to `test`).
+Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to `test`). The test suite (see [architecture.md](architecture.md#testing)) runs against an isolated `nstep_test` database on the same cluster — same schemas, never touched by the running application, never containing real student data.
+
+**Collection naming note**: the section headers below (`admin_config`, `sync_failures`) are the conceptual names used throughout this project's docs and ADRs. Mongoose's default pluralization actually names the underlying collections `adminconfigs` and `syncfailures` (no explicit `collection:` option is set on either schema) — `slots` and `bookings` happen to already match. If you're inspecting the database directly (`mongosh`, Compass), look for the pluralized names.
 
 ### `slots`
 | field | type | notes |
@@ -42,11 +44,13 @@ Single collection holding two document "types" via a `type` field, since both ar
 | field | type | notes |
 |---|---|---|
 | `_id` | ObjectId | |
-| `bookingId` | ObjectId | |
-| `payload` | object | the row that failed to append to Sheets |
-| `attempts` | number | |
-| `lastError` | string | |
-| `resolvedAt` | Date \| null | |
+| `bookingId` | ObjectId (ref `bookings`) | |
+| `payload` | object | the exact row that failed to append to the `BookingLog` tab — `{ bookingId, date, startHour, studentUsername, bookedAt, source }` |
+| `attempts` | number | starts at `1` on first failure; incremented on each failed retry |
+| `lastError` | string | message from the most recent failed attempt |
+| `resolvedAt` | Date \| null | `null` until a retry succeeds |
+
+Index: `resolvedAt` (supports the retry job's `{ resolvedAt: null }` query). Written by `bookingService.bookSlot` on a failed fire-and-forget append; drained by `sheetsSyncService.retryFailedSyncs`, called from `GET /api/cron/retry-sync` (see [api-spec.md](api-spec.md#cron)).
 
 ## Google Sheets
 
