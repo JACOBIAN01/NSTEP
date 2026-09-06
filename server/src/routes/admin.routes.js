@@ -12,7 +12,7 @@ import {
   deleteSlot,
   getSlotRoster,
 } from '../services/slotService.js'
-import { listAllBookings } from '../services/bookingService.js'
+import { listSessions } from '../services/bookingService.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
 import { EVALUATIONS } from '../config/rubrics.js'
@@ -71,22 +71,11 @@ router.delete(
 )
 
 router.get(
-  '/bookings',
+  '/sessions',
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    const bookings = await listAllBookings()
-
-    res.json({
-      bookings: bookings.map((b) => ({
-        id: b._id,
-        studentUsername: b.studentUsername,
-        bookedAt: b.bookedAt,
-        slot: b.slotId
-          ? { id: b.slotId._id, date: b.slotId.date, startHour: b.slotId.startHour, endHour: b.slotId.endHour }
-          : null,
-      })),
-    })
+    res.json({ sessions: await listSessions() })
   }),
 )
 

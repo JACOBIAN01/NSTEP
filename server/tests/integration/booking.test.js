@@ -87,10 +87,11 @@ test('a student sees an open slot and can book it end-to-end', async () => {
   assert.equal(mine.data.bookings.length, 1)
   assert.equal(mine.data.bookings[0].slot.id, slot._id.toString())
 
-  const adminView = await apiRequest(server.baseUrl, '/admin/bookings', {}, adminCookie)
+  const adminView = await apiRequest(server.baseUrl, '/admin/sessions', {}, adminCookie)
   assert.equal(adminView.status, 200)
-  assert.equal(adminView.data.bookings.length, 1)
-  assert.equal(adminView.data.bookings[0].studentUsername, 'teststudent')
+  assert.equal(adminView.data.sessions.length, 1)
+  assert.equal(adminView.data.sessions[0].studentCount, 1)
+  assert.equal(adminView.data.sessions[0].students[0].userId, 'teststudent')
 })
 
 test('booking a full slot returns 409 FULL', async () => {

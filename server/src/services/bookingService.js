@@ -5,6 +5,7 @@ import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog } from './sheetsSyncService.js'
 import { assignVivaWindows } from './vivaSchedule.js'
+import { listStudentProfiles } from './studentDirectoryService.js'
 
 // session.withTransaction() retries the whole transaction on a write conflict
 // (TransientTransactionError) and, left to its own default, keeps retrying
@@ -142,6 +143,60 @@ export async function listMyBookingsWithViva(studentUsername) {
   })
 }
 
-export async function listAllBookings() {
-  return Booking.find().populate('slotId', 'date startHour endHour').sort({ bookedAt: -1 })
+/**
+ * Every slot that has at least one booking, with the students in it.
+ *
+ * Grouped by slot rather than listed per booking because a slot is what an
+ * examiner actually runs: up to five students share one hour, one roster and
+ * one marks form, so five bookings are one unit of work.
+ *
+ * The directory is read once for the whole list, so the cost is flat regardless
+ * of how many sessions or students there are.
+ */
+export async function listSessions() {
+  const bookings = await Booking.find({}, 'slotId studentUsername bookedAt').populate(
+    'slotId',
+    'date startHour endHour bookedCount',
+  )
+
+  const bySlot = new Map()
+
+  for (const booking of bookings) {
+    // A booking whose slot was deleted has nothing to group under. Slot
+    // deletion removes its bookings in the same transaction, so this only
+    // guards against a mid-failure remnant.
+    if (!booking.slotId) {
+      continue
+    }
+
+    const key = booking.slotId._id.toString()
+
+    if (!bySlot.has(key)) {
+      bySlot.set(key, { slot: booking.slotId, bookings: [] })
+    }
+    bySlot.get(key).bookings.push(booking)
+  }
+
+  const profiles = await listStudentProfiles(bookings.map((b) => b.studentUsername))
+
+  return Array.from(bySlot.values())
+    .map(({ slot, bookings: slotBookings }) => ({
+      slot: {
+        id: slot._id,
+        date: slot.date,
+        startHour: slot.startHour,
+        endHour: slot.endHour,
+      },
+      studentCount: slotBookings.length,
+      // Viva order, so the roster reads the same here as on the details page.
+      students: assignVivaWindows(slot.startHour, slotBookings).map(({ booking }) => ({
+        userId: booking.studentUsername,
+        name: profiles.get(booking.studentUsername)?.name ?? '',
+      })),
+    }))
+    .sort((a, b) =>
+      a.slot.date === b.slot.date
+        ? a.slot.startHour - b.slot.startHour
+        : a.slot.date.localeCompare(b.slot.date),
+    )
 }

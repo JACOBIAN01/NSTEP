@@ -289,3 +289,52 @@ test('a student sees their viva window on their own bookings', async () => {
   assert.equal(res.data.bookings[0].viva.startLabel, '9:00 AM')
   assert.equal(res.data.bookings[0].viva.endLabel, '9:12 AM')
 })
+
+test('the session list collapses a shared slot into one entry with every student', async () => {
+  const slot = await createSlot({ startHour: 11, endHour: 12 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  // A second booking on the same slot, created directly so it needs no second
+  // real credential.
+  await Booking.create({
+    slotId: slot._id,
+    studentUsername: '1777481',
+    batchId: slot.batchId,
+    bookedAt: new Date(Date.now() + 1000),
+  })
+
+  const res = await apiRequest(server.baseUrl, '/admin/sessions', {}, adminCookie)
+
+  assert.equal(res.status, 200)
+  assert.equal(res.data.sessions.length, 1, 'two bookings on one slot are one session')
+  assert.equal(res.data.sessions[0].studentCount, 2)
+  assert.equal(res.data.sessions[0].slot.id, slot._id.toString())
+
+  // Names come from the directory, joined in one read for the whole list.
+  const named = res.data.sessions[0].students.find((s) => s.userId === '1777481')
+  assert.ok(named.name.length > 0, 'a directory student must carry their name')
+})
+
+test('a session lists its students in viva order', async () => {
+  const slot = await createSlot({ startHour: 12, endHour: 13 })
+  await bookAs(studentCookie, slot._id.toString())
+  await Booking.create({
+    slotId: slot._id,
+    studentUsername: '1777481',
+    batchId: slot.batchId,
+    bookedAt: new Date(Date.now() + 5000),
+  })
+
+  const res = await apiRequest(server.baseUrl, '/admin/sessions', {}, adminCookie)
+
+  assert.deepEqual(
+    res.data.sessions[0].students.map((s) => s.userId),
+    ['teststudent', '1777481'],
+    'the earlier booking comes first, matching the roster page',
+  )
+})
+
+test('a student cannot read the session list', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/sessions', {}, studentCookie)
+  assert.equal(res.status, 403)
+})
