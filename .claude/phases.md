@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**38 / 38 done.** All phases complete.
+**38 / 44 done.** Phases 39-44 (admin slot deletion) are pending approval.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Post-launch UX gaps (26-27) | 26, 27 | — | — |
 | Security hardening (28) | 28 | — | — |
 | Slot release redesign (29-38) | 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | — | — |
+| Admin slot deletion (39-44) | — | — | 39, 40, 41, 42, 43, 44 |
 
 ## Scaffold
 
@@ -106,3 +107,24 @@ Replaces the rigid "weekend-only, weekNumber-counted, next-N-weekends" admin flo
 | 36 | Done | Client: `BookSlot.jsx`'s four-state status rendering (open/full/bookedByMe/blockedByOtherBooking) | A student sees "Booked" on their own slot (no button) and "Unavailable" (disabled) on any other same-batch slot |
 | 37 | Done | Tests: new and updated unit + integration coverage for everything above | Full suite green, including new batch-scoping and status-field cases |
 | 38 | Done | Documentation: `CLAUDE.md`, product-requirements, data-model, api-spec, architecture, new ADR 0006, ADR 0003's update, `.claude/rules/*`, README, deployment.md | Docs describe only the new model; no stale weekNumber/Saturday-Sunday/slot-template references remain |
+
+## Admin slot deletion
+
+Gives the admin a way to remove a slot that has already been released, cascading to every booking on it. Today the only per-slot control is the `isOpenByAdmin` toggle, which hides a slot from students but leaves its bookings — and the students holding them — stuck: a booking still occupies that student's one-per-batch allowance, so they cannot rebook elsewhere in the same release.
+
+Deletion is the one place `database.md` rule 19 permits removing booking records, and only as an explicit, audited admin action. The design consequences that shape the phases below:
+
+- **Cascade is transactional.** `Booking.deleteMany({ slotId })` and `Slot.deleteOne` must commit or abort together, in one session — the same rule that governs the booking write (`database.md` rule 17). A half-applied delete would leave orphan bookings pointing at a missing slot.
+- **The audit record replaces the evidence.** Once the bookings are gone, nothing else records who held them, so the deletion writes an `admin_config` doc capturing the removed rows before they are destroyed.
+- **Deleting frees the batch.** Removing a booking releases that student's `(batchId, studentUsername)` unique key, so they can immediately book a different slot in the same release. That is the intended outcome, not a side effect, and is asserted in the tests.
+- **The `BookingLog` sheet is not rewritten.** It is an append-only, non-authoritative mirror (`database.md` rule 8); deleted bookings keep their historical rows there. The Mongo audit doc is the record of the deletion. Reconciling the sheet is deliberately out of scope.
+- **Batch-level deletion is out of scope.** This is per-slot only. Removing a whole release is a separate decision.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 39 | Pending | `AdminConfig.type` enum gains `'slot_deletion'`; document its `data` shape (`{ slotId, date, startHour, endHour, removedBookings: [{ studentUsername, bookedAt }] }`) alongside the existing `'slot_release'` shape | The enum accepts both types; an existing `slot_release` doc still validates; no other code changed |
+| 40 | Pending | `slotService.deleteSlot(slotId, changedBy)`: validate the id, load the slot (404 if missing), then in one transaction write the `slot_deletion` audit doc, `Booking.deleteMany({ slotId })`, and `Slot.deleteOne` | Deleting a slot with bookings removes the slot and exactly its own bookings; an induced mid-transaction failure leaves the slot and every booking intact; the audit doc lists the removed students |
+| 41 | Pending | `DELETE /api/admin/slots/:id` behind `authGuard` + `adminGuard`, returning `{ success: true, removedBookings: n }`; typed errors for an invalid id (400) and an unknown slot (404) | A student's or unauthenticated call is rejected (403/401); a malformed id returns 400, not 500; a valid call returns the removed-booking count |
+| 42 | Pending | Admin UI: a Delete action per row in `AdminSlotGrid.jsx`, with a confirmation modal that names the slot and its booking count before destroying anything, plus loading/error handling and a table refresh on success | Admin can delete a slot from the browser; the modal states how many bookings will be removed; cancelling changes nothing; a failed call surfaces a readable error and leaves the row in place |
+| 43 | Pending | Tests: unit coverage for `deleteSlot` (cascade, audit contents, 404, invalid id, transaction rollback) and integration coverage for the route (authorization, status codes), plus a case asserting a student freed by a deletion can rebook in the same batch | Full suite green, including the rebook-after-delete case |
+| 44 | Pending | Documentation: `docs/data-model.md` (the new `admin_config` type), `docs/api-spec.md` (the `DELETE` endpoint), and any `.claude/rules/database.md` wording that currently implies bookings are never deleted | Docs describe the deletion path accurately; no stale "bookings are never removed" phrasing remains |
