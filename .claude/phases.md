@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**28 / 28 done.** All phases complete.
+**28 / 38 done.** Current: **Phase 29** (data model: batchId) — Pending.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -18,6 +18,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Tests (23-25) | 23, 24, 25 | — | — |
 | Post-launch UX gaps (26-27) | 26, 27 | — | — |
 | Security hardening (28) | 28 | — | — |
+| Slot release redesign (29-38) | — | — | 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 |
 
 ## Scaffold
 
@@ -88,3 +89,20 @@ Found during a full manual security audit (auth, authorization, input validation
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
 | 28 | Done | Four fixes: (1) validate `:id` as an ObjectId in `setSlotOpenState` instead of letting a malformed id throw an uncaught Mongoose `CastError`; (2) return a clean `{id, date, startHour, endHour, isOpenByAdmin, bookedCount}` shape from `GET /admin/slots` and the toggle response instead of raw Mongoose documents; (3) compare `ADMIN_PASSWORD` and `CRON_SECRET` with a new constant-time `secureCompare` utility instead of plain `!==`; (4) format `bookedAt` timestamps in `Asia/Kolkata` instead of the viewer's local browser timezone | A malformed slot id returns 400, not 500; the slot response shape has no raw Mongo fields and the client/docs match it; `secureCompare` has its own unit tests; booked-at times render in IST regardless of viewer timezone. Full suite green (33/33), both lints clean, client build succeeds |
+
+## Slot release redesign
+
+Replaces the rigid "weekend-only, weekNumber-counted, next-N-weekends" admin flow with an arbitrary-date-range, Calendly-style release, and scopes the one-booking-per-student rule to a single release ("batch") instead of a per-slot rule — a student can book again in a future, different release. Full design in the approved plan; see the new ADR (Phase 38) once written.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 29 | Pending | Data model: `Slot` gains `batchId` (drops `weekNumber`), `Booking` gains `batchId` with its unique index moved to `(batchId, studentUsername)`, `AdminConfig.type` enum becomes `['slot_release']` | Schemas match the plan; no other code changed yet, so nothing should break that didn't already depend on the old fields |
+| 30 | Pending | `slotService.js`: remove anchor/weekend/template logic (`ANCHOR_SATURDAY`, `addDays`, `weekendDatesFor`, `getSlotHourTemplate`, `setSlotHourTemplate`, `releaseNextWeekends`, module-level `validateHourBlocks`); add `todayIST`, `validateDay`, `createSlots` (with the E11000-retry safety net for overlapping concurrent releases) | `createSlots({days, changedBy})` creates the right `Slot` docs sharing one `batchId`, rejects bad input before writing anything, and survives two concurrent overlapping calls without an uncaught error or a duplicate slot |
+| 31 | Pending | `slotService.listOpenSlots` becomes student-aware: adds the `status` field (`bookedByMe` / `blockedByOtherBooking` / `full` / `open`), keeping `batchId` internal | Correct `status` per slot for a student with no booking, one booking in the batch, and no relation to the batch at all |
+| 32 | Pending | `bookingService.bookSlot`: stamp `batchId` onto the created `Booking`; reword the duplicate-key error message | A new booking's `batchId` matches its slot's; the reworded message still uses `409 ALREADY_BOOKED` |
+| 33 | Pending | Routes: remove `GET`/`PUT /admin/slot-template`, rewrite `POST /admin/slots/release` for the new `{days}` contract, wire `req.user.username` into `GET /slots` | The old template routes 404; a `{days}` release call returns `{batchId, slotCount}`; `GET /slots` responses carry `status` |
+| 34 | Pending | Client: retire the old flow — delete `AdminSlotTemplate.jsx`, its route, its nav link, and fix `AdminLogin`'s post-login redirect | The old page/route/link are gone; admin login lands on `/admin/slots` |
+| 35 | Pending | Client: `AdminSlotGrid.jsx`'s new Calendly-style date-range + bulk/per-day hour-block form | Admin can pick a start/end date, choose bulk or per-day hours, submit, and see the resulting slots in the table below |
+| 36 | Pending | Client: `BookSlot.jsx`'s four-state status rendering (open/full/bookedByMe/blockedByOtherBooking) | A student sees "Booked" on their own slot (no button) and "Unavailable" (disabled) on any other same-batch slot |
+| 37 | Pending | Tests: new and updated unit + integration coverage for everything above | Full suite green, including new batch-scoping and status-field cases |
+| 38 | Pending | Documentation: `CLAUDE.md`, product-requirements, data-model, api-spec, architecture, new ADR 0006, ADR 0003's update, `.claude/rules/*`, README, deployment.md | Docs describe only the new model; no stale weekNumber/Saturday-Sunday/slot-template references remain |
