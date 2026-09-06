@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**90 / 90 done.** All phases complete.
+**91 / 96 done.** Phases 92-96 remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar).
 
@@ -35,6 +35,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Quarter-hour slot start times (83-87) | 83, 84, 85, 86, 87 | — | — |
 | Viva countdown in the nav bar (88-89) | 88, 89 | — | — |
 | Countdown seconds (90) | 90 | — | — |
+| Admin status colouring (91-96) | 91 | — | 92, 93, 94, 95, 96 |
 
 ## Scaffold
 
@@ -354,3 +355,25 @@ Phase 82 put the countdown inside the My Bookings row, where it is small and onl
 | 90 | Done | Inside the last fifteen minutes the countdown reads `14m 32s` rather than `14m`, and ticks once a second for exactly as long as seconds are on screen | The pill shows seconds from 15:00 down to 0, and drops them again above that |
 
 Fifteen minutes is where a student stops planning their afternoon and starts deciding whether they have time to walk somewhere, which is the point at which a second is worth a re-render. `tickIntervalFor` and `formatRemaining` share the same `PRECISE_WINDOW_MS` bound, so the number can never sit still while showing a seconds field.
+
+## Admin status colouring
+
+The Sessions list is a flat stack ordered by date and time, with nothing saying which session is happening *now*. An examiner running a day of vivas has to read the clock, read the times, and work it out. The roster one level down has the same problem per student.
+
+Both pages gain a time-derived status, at their own grain: the slot's hour on the list, the student's twelve-minute window on the roster.
+
+- **Red means "you have something to do here", not "this is in the past".** A finished session with every student marked goes quiet grey; one still missing marks goes light red. Colouring every past row red would train the admin to ignore red within a week.
+- **Exactly one session is "next"** — the earliest not-yet-started one, computed over the whole list rather than the filtered one, because status is a fact about the clock and not about the filter.
+- **More than one session can be ongoing.** Quarter-hour starts mean 10:00 and 10:15 can both be live, so `ongoing` is a per-item test and only `next` is a whole-list singleton.
+- **Every status carries a text label.** `ui-ux.md` rule 15 forbids status by colour alone; the badge is the accessible signal and the tint is the scannable one.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 91 | Done | `getSlotRoster` emits `now`, and each student's `viva` gains `startsAt`/`endsAt` via the existing `instantFor` — the minutes are already computed and currently discarded | The roster carries absolute instants a client can compare against a clock |
+| 92 | Pending | `listSessions` emits `now`, each `slot` gains `startsAt`/`endsAt`, and each student gains `marked` per evaluation — from the `evaluations` already fetched and discarded. No extra Sheets read | A session reports which of its students have marks, for each evaluation |
+| 93 | Pending | Pure `client/src/lib/sessionStatus.js`: `statusFor`, `nextIdOf`, `listTickIntervalMs`, delegating instant parsing to `countdownStateFor` rather than repeating it | Two overlapping items are both ongoing, exactly one upcoming item is next, and the interval goes null only once everything is done |
+| 94 | Pending | Sessions list: a Status column, a row tint with its own hover, and an Evaluation selector driving the unmarked state | The live session is green, one row is amber, and switching evaluation moves which past rows are red |
+| 95 | Pending | Roster: each student's card gains a status-coloured left edge and a status word beside its time badge | The edges walk down the list as the twelve-minute windows pass |
+| 96 | Pending | Docs: `docs/api-spec.md` for both changed responses, and `ui-ux.md` rule 15's tone table | The documented shapes match the code |
+
+`unmarked` is deliberately absent from the roster: that page *is* the marking screen, so red there would tell the admin what they are already looking at. A past student simply reads `Done`.

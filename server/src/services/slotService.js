@@ -5,7 +5,7 @@ import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes, instantFor } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
 function toSlotDTO(slot) {
@@ -342,6 +342,9 @@ export async function getSlotRoster(slotId) {
   const profiles = await listStudentProfiles(ordered.map(({ booking }) => booking.studentUsername))
 
   return {
+    // The admin roster colours each student by whether their window is ongoing,
+    // so it needs a clock it can trust — the browser's own may be minutes out.
+    now: new Date().toISOString(),
     slot: toSlotDTO(slot),
     students: ordered.map(({ booking, viva }) => {
       const profile = profiles.get(booking.studentUsername) ?? null
@@ -356,7 +359,15 @@ export async function getSlotRoster(slotId) {
         email: profile?.email ?? '',
         inDirectory: profile !== null,
         bookedAt: booking.bookedAt,
-        viva: { position: viva.position, startLabel: viva.startLabel, endLabel: viva.endLabel },
+        viva: {
+          position: viva.position,
+          startLabel: viva.startLabel,
+          endLabel: viva.endLabel,
+          // Labels are IST wall-clock strings for display; these are the same
+          // window as absolute instants, which is what a status comparison needs.
+          startsAt: instantFor(slot.date, viva.startMinutes),
+          endsAt: instantFor(slot.date, viva.endMinutes),
+        },
         evaluations: profile?.evaluations ?? null,
       }
     }),

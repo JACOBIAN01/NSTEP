@@ -155,6 +155,15 @@ test('a booked student appears on the slot roster with a viva window', async () 
   assert.equal(res.data.students[0].userId, TEST_STUDENT.username)
   assert.equal(res.data.students[0].viva.startLabel, '10:00 AM')
   assert.equal(res.data.students[0].inDirectory, true)
+
+  // The admin roster colours each student by their window, so it needs the same
+  // instants and server clock the student countdown relies on.
+  assert.equal(res.data.students[0].viva.startsAt, '2025-09-13T04:30:00.000Z', '10:00 IST is 04:30 UTC')
+  assert.equal(res.data.students[0].viva.endsAt, '2025-09-13T04:42:00.000Z')
+  assert.ok(
+    Math.abs(Date.now() - Date.parse(res.data.now)) < 60_000,
+    'the roster must carry the server clock so the client can correct its own',
+  )
 })
 
 test('the roster rejects a malformed id and an unknown slot', async () => {
