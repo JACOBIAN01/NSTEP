@@ -4,6 +4,7 @@ import {
   vivaWindowFor,
   assignVivaWindows,
   slotStartMinutes,
+  slotEndMinutes,
   instantFor,
   IST_OFFSET_MINUTES,
   MINUTES_PER_STUDENT,
@@ -145,4 +146,20 @@ test("a quarter-past slot's window converts to the right instant", () => {
   const start = instantFor('2026-09-06', slotStartMinutes({ startHour: 10, startMinute: 15 }))
 
   assert.equal(start.toISOString(), '2026-09-06T04:45:00.000Z')
+})
+
+test('a slot ends exactly one hour after it starts, whatever its start minute', () => {
+  assert.equal(slotEndMinutes({ startHour: 10, startMinute: 0 }), 11 * 60)
+  assert.equal(slotEndMinutes({ startHour: 10, startMinute: 15 }), 11 * 60 + 15)
+  // Derived from the start, so a slot written before start minutes existed —
+  // and one whose endHour disagreed — still ends an hour after it begins.
+  assert.equal(slotEndMinutes({ startHour: 10 }), 11 * 60)
+  assert.equal(slotEndMinutes({ startHour: 22, startMinute: 45, endHour: 9 }), 23 * 60 + 45)
+})
+
+test("a slot's end matches the last student's window end", () => {
+  const slot = { startHour: 10, startMinute: 15 }
+  const last = vivaWindowFor(slotStartMinutes(slot), SLOT_CAPACITY - 1)
+
+  assert.equal(slotEndMinutes(slot), last.endMinutes)
 })

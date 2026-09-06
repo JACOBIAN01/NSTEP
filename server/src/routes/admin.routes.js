@@ -75,7 +75,9 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ sessions: await listSessions() })
+    // The list colours each row by whether its session is running, so it needs
+    // the server's clock — the browser's own may be minutes out.
+    res.json({ now: new Date().toISOString(), sessions: await listSessions() })
   }),
 )
 
@@ -88,7 +90,7 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json(await getSlotRoster(req.params.id))
+    res.json({ now: new Date().toISOString(), ...(await getSlotRoster(req.params.id)) })
   }),
 )
 

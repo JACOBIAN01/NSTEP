@@ -36,6 +36,17 @@ export function slotStartMinutes(slot) {
   return slot.startHour * 60 + (slot.startMinute ?? 0)
 }
 
+/**
+ * A slot's end as minutes past midnight IST.
+ *
+ * Derived from the start plus the slot length rather than read from
+ * `endHour`/`endMinute`, so it can never disagree with `assignVivaWindows`,
+ * which lays its five windows forward from the same start.
+ */
+export function slotEndMinutes(slot) {
+  return slotStartMinutes(slot) + SLOT_MINUTES
+}
+
 // IST has no daylight saving and has held a single UTC+5:30 offset since the
 // timezone was defined, so converting a slot's wall-clock minute to an instant
 // is arithmetic rather than a timezone lookup.

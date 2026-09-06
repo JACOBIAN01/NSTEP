@@ -342,9 +342,6 @@ export async function getSlotRoster(slotId) {
   const profiles = await listStudentProfiles(ordered.map(({ booking }) => booking.studentUsername))
 
   return {
-    // The admin roster colours each student by whether their window is ongoing,
-    // so it needs a clock it can trust — the browser's own may be minutes out.
-    now: new Date().toISOString(),
     slot: toSlotDTO(slot),
     students: ordered.map(({ booking, viva }) => {
       const profile = profiles.get(booking.studentUsername) ?? null

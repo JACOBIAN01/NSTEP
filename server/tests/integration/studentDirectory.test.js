@@ -322,6 +322,35 @@ test('the session list collapses a shared slot into one entry with every student
   // Names come from the directory, joined in one read for the whole list.
   const named = res.data.sessions[0].students.find((s) => s.userId === '1777481')
   assert.ok(named.name.length > 0, 'a directory student must carry their name')
+
+  // The list colours each row by whether its session is running and whether its
+  // marks are in, so it needs instants, a clock, and per-student marks state.
+  const { slot: dto } = res.data.sessions[0]
+  assert.equal(Date.parse(dto.endsAt) - Date.parse(dto.startsAt), 60 * 60_000, 'a session is an hour')
+  assert.ok(Math.abs(Date.now() - Date.parse(res.data.now)) < 60_000)
+  assert.equal(named.inDirectory, true)
+  assert.deepEqual(
+    Object.keys(named.marked).sort(),
+    ['final', 'midPoint'],
+    'marks state is keyed from the rubric config, not a hardcoded pair',
+  )
+
+  // Cross-checked against the authoritative profile rather than a fixed
+  // expectation: an earlier test in this file really does write marks to the
+  // sheet, so any hardcoded true/false here would depend on test order.
+  for (const student of res.data.sessions[0].students) {
+    const profile = await apiRequest(
+      server.baseUrl,
+      `/admin/students/${student.userId}`,
+      {},
+      adminCookie,
+    )
+    const evaluations = profile.status === 200 ? profile.data.profile.evaluations : null
+
+    assert.equal(student.inDirectory, profile.status === 200)
+    assert.equal(student.marked.midPoint, evaluations?.midPoint != null)
+    assert.equal(student.marked.final, evaluations?.final != null)
+  }
 })
 
 test('a session lists its students in viva order', async () => {

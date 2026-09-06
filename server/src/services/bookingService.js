@@ -4,7 +4,8 @@ import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes, slotEndMinutes, instantFor } from './vivaSchedule.js'
+import { EVALUATIONS } from '../config/rubrics.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
 // session.withTransaction() retries the whole transaction on a write conflict
@@ -163,6 +164,16 @@ export async function listMyBookingsWithViva(studentUsername) {
  * The directory is read once for the whole list, so the cost is flat regardless
  * of how many sessions or students there are.
  */
+// Which evaluations this student already has marks for. Keyed from the rubric
+// config rather than a literal list, so a third evaluation needs no change here.
+// A student with no directory row reports false throughout, which is accurate —
+// there is nowhere for their marks to have been written.
+function markedFor(profile) {
+  return Object.fromEntries(
+    EVALUATIONS.map((evaluation) => [evaluation.id, Boolean(profile?.evaluations?.[evaluation.id])]),
+  )
+}
+
 export async function listSessions() {
   const bookings = await Booking.find({}, 'slotId studentUsername bookedAt').populate(
     'slotId',
@@ -198,12 +209,20 @@ export async function listSessions() {
         startMinute: slot.startMinute,
         endMinute: slot.endMinute,
         endHour: slot.endHour,
+        // The same hour as absolute instants, so the admin list can tell which
+        // session is running without re-deriving it from wall-clock fields.
+        startsAt: instantFor(slot.date, slotStartMinutes(slot)),
+        endsAt: instantFor(slot.date, slotEndMinutes(slot)),
       },
       studentCount: slotBookings.length,
       // Viva order, so the roster reads the same here as on the details page.
       students: assignVivaWindows(slotStartMinutes(slot), slotBookings).map(({ booking }) => ({
         userId: booking.studentUsername,
         name: profiles.get(booking.studentUsername)?.name ?? '',
+        // A student with no directory row has nowhere for marks to be written,
+        // so they must not hold a session permanently short of its marks.
+        inDirectory: profiles.get(booking.studentUsername) != null,
+        marked: markedFor(profiles.get(booking.studentUsername)),
       })),
     }))
     .sort((a, b) =>
