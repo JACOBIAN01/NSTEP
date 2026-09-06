@@ -7,6 +7,7 @@ import { AdminLogin } from './pages/AdminLogin'
 import { AdminSlotGrid } from './pages/AdminSlotGrid'
 import { AdminBookings } from './pages/AdminBookings'
 import { AdminStudentProfile } from './pages/AdminStudentProfile'
+import { AdminSlotRoster } from './pages/AdminSlotRoster'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RequireStudent } from './components/RequireStudent'
 
@@ -54,6 +55,14 @@ function App() {
           element={
             <RequireAdmin>
               <AdminBookings />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/slots/:slotId/roster"
+          element={
+            <RequireAdmin>
+              <AdminSlotRoster />
             </RequireAdmin>
           }
         />

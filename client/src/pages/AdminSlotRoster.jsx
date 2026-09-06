@@ -1,0 +1,306 @@
+import { useEffect, useState } from 'react'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import { api } from '../lib/api'
+import { PageHeader } from '../components/PageHeader'
+import { Card } from '../components/Card'
+import { Badge } from '../components/Badge'
+import { Button } from '../components/Button'
+import { EmptyState } from '../components/EmptyState'
+import { LoadingState } from '../components/LoadingState'
+import { formatSlotRange, formatBookedAt } from '../lib/format'
+
+// Blank rather than 0, so a criterion nobody has scored yet is distinguishable
+// from one deliberately awarded nothing. Submit stays blocked until all are set.
+function emptyScores(criteria) {
+  return Object.fromEntries(criteria.map((c) => [c.key, '']))
+}
+
+function scoresFromEvaluation(evaluation, criteria) {
+  if (!evaluation) {
+    return emptyScores(criteria)
+  }
+
+  return Object.fromEntries(
+    criteria.map((c) => {
+      const existing = evaluation.criteria.find((e) => e.key === c.key)
+      return [c.key, Number.isFinite(existing?.score) ? String(existing.score) : '']
+    }),
+  )
+}
+
+function StudentMarksCard({ student, criteria, scores, onChange, disabled }) {
+  const complete = criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
+  const total = criteria.reduce((sum, c) => sum + (Number(scores[c.key]) || 0), 0)
+  const maxTotal = criteria.reduce((sum, c) => sum + c.max, 0)
+
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div>
+          <h3 className="font-medium text-ink">
+            {student.name || <span className="text-ink-muted">Not in the student directory</span>}
+          </h3>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            {student.userId}
+            {student.enrollmentNo && ` · ${student.enrollmentNo}`} · booked{' '}
+            {formatBookedAt(student.bookedAt)}
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Badge tone="booked">
+            {student.viva.startLabel} - {student.viva.endLabel}
+          </Badge>
+          {student.inDirectory && (
+            <Link to={`/admin/students/${student.userId}`}>
+              <Button variant="ghost" size="sm">
+                Profile
+              </Button>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {student.inDirectory ? (
+        <>
+          <div className="space-y-2">
+            {criteria.map((criterion) => (
+              <div key={criterion.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <label
+                  htmlFor={`${student.userId}-${criterion.key}`}
+                  className="flex-1 text-sm text-ink"
+                >
+                  {criterion.label}
+                </label>
+                <input
+                  id={`${student.userId}-${criterion.key}`}
+                  type="number"
+                  min="0"
+                  max={criterion.max}
+                  step="1"
+                  inputMode="numeric"
+                  disabled={disabled}
+                  value={scores[criterion.key] ?? ''}
+                  onChange={(e) => onChange(criterion.key, e.target.value)}
+                  className="w-20 rounded-control border border-border bg-surface px-2 py-1.5 text-right text-sm transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none disabled:opacity-50"
+                />
+                <span className="w-10 text-sm text-ink-muted">/ {criterion.max}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+            <span className="text-sm text-ink-muted">Total</span>
+            <span className="text-sm font-semibold text-ink">
+              {complete ? total : '—'}
+              <span className="text-ink-muted"> / {maxTotal}</span>
+            </span>
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-ink-muted">
+          This student has a booking but no row in the Students directory, so marks cannot be
+          recorded for them.
+        </p>
+      )}
+    </Card>
+  )
+}
+
+export function AdminSlotRoster() {
+  const { slotId } = useParams()
+  const navigate = useNavigate()
+
+  const [state, setState] = useState({ loading: true, slot: null, students: [], error: '' })
+  const [evaluations, setEvaluations] = useState([])
+  const [evaluationId, setEvaluationId] = useState('')
+  // Only what the examiner has typed. Everything else is derived from the
+  // roster during render, so there is no effect copying server data into state
+  // and no chance of the two disagreeing.
+  const [edits, setEdits] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [submitError, setSubmitError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    Promise.all([api.get(`/admin/slots/${slotId}/roster`), api.get('/admin/rubrics')])
+      .then(([roster, rubrics]) => {
+        if (!active) return
+        setEvaluations(rubrics.evaluations)
+        setEvaluationId((current) => current || rubrics.evaluations[0]?.id || '')
+        setState({ loading: false, slot: roster.slot, students: roster.students, error: '' })
+      })
+      .catch((err) => {
+        if (active) setState({ loading: false, slot: null, students: [], error: err.message })
+      })
+
+    return () => {
+      active = false
+    }
+  }, [slotId])
+
+  const evaluation = evaluations.find((e) => e.id === evaluationId) ?? null
+
+  // Derived, not stored: whatever has been typed wins, otherwise fall back to
+  // what is already recorded — so correcting one criterion does not mean
+  // retyping the other four.
+  function scoresFor(student) {
+    if (!evaluation) return {}
+
+    const stored = scoresFromEvaluation(
+      student.evaluations?.[evaluation.id] ?? null,
+      evaluation.criteria,
+    )
+
+    return Object.fromEntries(
+      evaluation.criteria.map((c) => [c.key, edits[`${student.userId}:${c.key}`] ?? stored[c.key]]),
+    )
+  }
+
+  function updateScore(userId, key, value) {
+    setEdits((prev) => ({ ...prev, [`${userId}:${key}`]: value }))
+  }
+
+  const markable = state.students.filter((s) => s.inDirectory)
+
+  const allComplete =
+    Boolean(evaluation) &&
+    markable.length > 0 &&
+    markable.every((student) => {
+      const scores = scoresFor(student)
+      return evaluation.criteria.every((c) => {
+        const raw = scores[c.key]
+        return raw !== '' && raw !== undefined && Number.isInteger(Number(raw))
+      })
+    })
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    setSubmitting(true)
+    setSubmitError('')
+    setNotice('')
+
+    try {
+      const result = await api.post(`/admin/slots/${slotId}/marks`, {
+        evaluationId,
+        marks: markable.map((student) => {
+          const scores = scoresFor(student)
+          return {
+            userId: student.userId,
+            scores: Object.fromEntries(evaluation.criteria.map((c) => [c.key, Number(scores[c.key])])),
+          }
+        }),
+      })
+
+      setNotice(`Marks saved for ${result.updated} student${result.updated === 1 ? '' : 's'}.`)
+
+      // Drop the edits so the refreshed server values are what is displayed.
+      const roster = await api.get(`/admin/slots/${slotId}/roster`)
+      setEdits({})
+      setState((prev) => ({ ...prev, students: roster.students }))
+    } catch (err) {
+      setSubmitError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (state.loading) {
+    return <LoadingState label="Loading slot details..." />
+  }
+
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <PageHeader
+        title="Slot Details"
+        description={state.slot ? formatSlotRange(state.slot) : undefined}
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => navigate('/admin/bookings')}>
+            Back to Bookings
+          </Button>
+        }
+      />
+
+      {state.error && (
+        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+          {state.error}
+        </p>
+      )}
+
+      {state.students.length === 0
+        ? !state.error && (
+            <EmptyState
+              title="No students in this slot"
+              description="Nobody has booked this slot yet, so there is nothing to evaluate."
+            />
+          )
+        : evaluation && (
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <Card>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium text-ink">Evaluation</legend>
+                  <div className="flex flex-wrap gap-4 text-sm text-ink">
+                    {evaluations.map((e) => (
+                      <label key={e.id} className="flex items-center gap-1.5">
+                        <input
+                          type="radio"
+                          name="evaluation"
+                          checked={evaluationId === e.id}
+                          onChange={() => {
+                            setEdits({})
+                            setEvaluationId(e.id)
+                          }}
+                        />
+                        {e.label} ({e.criteria.reduce((sum, c) => sum + c.max, 0)} marks)
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </Card>
+
+              {notice && (
+                <p
+                  role="status"
+                  className="rounded-control bg-success-soft px-4 py-3 text-sm text-success"
+                >
+                  {notice}
+                </p>
+              )}
+              {submitError && (
+                <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+                  {submitError}
+                </p>
+              )}
+
+              {state.students.map((student) => (
+                <StudentMarksCard
+                  key={student.bookingId}
+                  student={student}
+                  criteria={evaluation.criteria}
+                  scores={scoresFor(student)}
+                  onChange={(key, value) => updateScore(student.userId, key, value)}
+                  disabled={submitting}
+                />
+              ))}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="submit"
+                  loading={submitting}
+                  loadingLabel="Saving..."
+                  disabled={!allComplete}
+                >
+                  Submit Marks
+                </Button>
+                {!allComplete && (
+                  <span className="text-sm text-ink-muted">
+                    Enter every criterion for each student to submit.
+                  </span>
+                )}
+              </div>
+            </form>
+          )}
+    </main>
+  )
+}

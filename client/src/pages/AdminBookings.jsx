@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { Button } from '../components/Button'
 import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
@@ -56,6 +58,7 @@ export function AdminBookings() {
                   <th className="px-4 py-3 font-medium text-ink-muted">Student</th>
                   <th className="px-4 py-3 font-medium text-ink-muted">Slot</th>
                   <th className="px-4 py-3 font-medium text-ink-muted">Booked At</th>
+                  <th className="px-4 py-3 text-right font-medium text-ink-muted">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -67,6 +70,19 @@ export function AdminBookings() {
                     <td className="px-4 py-3 whitespace-nowrap text-ink">{formatSlotRange(b.slot)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
                       {formatBookedAt(b.bookedAt)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end">
+                        {b.slot ? (
+                          <Link to={`/admin/slots/${b.slot.id}/roster`}>
+                            <Button variant="ghost" size="sm">
+                              Show Details
+                            </Button>
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-ink-muted">Slot removed</span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
