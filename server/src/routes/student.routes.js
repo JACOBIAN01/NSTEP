@@ -50,7 +50,7 @@ router.get(
   '/slots',
   authGuard,
   asyncHandler(async (req, res) => {
-    const slots = await listOpenSlots()
+    const slots = await listOpenSlots(req.user.username)
     res.json({ slots })
   }),
 )

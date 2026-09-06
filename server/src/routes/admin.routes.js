@@ -6,13 +6,7 @@ import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
-import {
-  getSlotHourTemplate,
-  setSlotHourTemplate,
-  releaseNextWeekends,
-  setSlotOpenState,
-  listSlots,
-} from '../services/slotService.js'
+import { createSlots, setSlotOpenState, listSlots } from '../services/slotService.js'
 import { listAllBookings } from '../services/bookingService.js'
 
 const router = Router()
@@ -20,27 +14,6 @@ const router = Router()
 router.get('/me', authGuard, adminGuard, (req, res) => {
   res.json({ role: req.user.role })
 })
-
-router.get(
-  '/slot-template',
-  authGuard,
-  adminGuard,
-  asyncHandler(async (req, res) => {
-    const hourBlocks = await getSlotHourTemplate()
-    res.json({ hourBlocks })
-  }),
-)
-
-router.put(
-  '/slot-template',
-  authGuard,
-  adminGuard,
-  asyncHandler(async (req, res) => {
-    const { hourBlocks } = req.body ?? {}
-    const saved = await setSlotHourTemplate(hourBlocks, req.user.role)
-    res.json({ hourBlocks: saved })
-  }),
-)
 
 router.get(
   '/slots',
@@ -57,9 +30,9 @@ router.post(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    const count = Number.isInteger(req.body?.count) ? req.body.count : 4
-    const weekNumbers = await releaseNextWeekends(count, req.user.role)
-    res.json({ weekNumbers })
+    const { days } = req.body ?? {}
+    const result = await createSlots({ days, changedBy: req.user.role })
+    res.json({ success: true, ...result })
   }),
 )
 
