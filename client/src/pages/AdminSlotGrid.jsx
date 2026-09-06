@@ -43,10 +43,10 @@ export function AdminSlotGrid() {
   }
 
   async function handleToggle(slot) {
-    setTogglingId(slot._id)
+    setTogglingId(slot.id)
     setError('')
     try {
-      await api.patch(`/admin/slots/${slot._id}`, { isOpenByAdmin: !slot.isOpenByAdmin })
+      await api.patch(`/admin/slots/${slot.id}`, { isOpenByAdmin: !slot.isOpenByAdmin })
       await loadSlots()
     } catch (err) {
       setError(err.message)
@@ -105,7 +105,7 @@ export function AdminSlotGrid() {
             {slots.map((slot) => {
               const status = statusFor(slot)
               return (
-                <tr key={slot._id}>
+                <tr key={slot.id}>
                   <td className="px-4 py-2">{slot.date}</td>
                   <td className="px-4 py-2">
                     {slot.startHour}:00 - {slot.endHour}:00
@@ -116,7 +116,7 @@ export function AdminSlotGrid() {
                     <button
                       type="button"
                       onClick={() => handleToggle(slot)}
-                      disabled={togglingId === slot._id}
+                      disabled={togglingId === slot.id}
                       className="text-sm text-[#2B78BC] hover:underline disabled:opacity-50"
                     >
                       {slot.isOpenByAdmin ? 'Close' : 'Open'}

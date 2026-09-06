@@ -202,14 +202,12 @@ Success — `200`:
 {
   "slots": [
     {
-      "_id": "ObjectId",
+      "id": "ObjectId",
       "date": "2025-09-13",
       "startHour": 10,
       "endHour": 11,
-      "weekNumber": 1,
       "isOpenByAdmin": true,
-      "bookedCount": 3,
-      "createdAt": "2026-01-01T00:00:00.000Z"
+      "bookedCount": 3
     }
   ]
 }
@@ -235,7 +233,7 @@ Request body: `{ "isOpenByAdmin": true }` — required boolean.
 
 Success — `200`: `{ "slot": { ...same shape as in the list above... } }`.
 
-Errors: `VALIDATION_ERROR` (400, `isOpenByAdmin` missing or not a boolean) · `NOT_FOUND` (404, no slot with this id).
+Errors: `VALIDATION_ERROR` (400, `isOpenByAdmin` missing or not a boolean, or `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id).
 
 ### `GET /api/admin/bookings`
 List every booking, across all students and slots.

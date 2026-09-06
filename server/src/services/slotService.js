@@ -1,6 +1,18 @@
+import mongoose from 'mongoose'
 import { AdminConfig } from '../models/AdminConfig.js'
 import { Slot } from '../models/Slot.js'
 import { AppError } from '../utils/AppError.js'
+
+function toSlotDTO(slot) {
+  return {
+    id: slot._id,
+    date: slot.date,
+    startHour: slot.startHour,
+    endHour: slot.endHour,
+    isOpenByAdmin: slot.isOpenByAdmin,
+    bookedCount: slot.bookedCount,
+  }
+}
 
 // First bookable Saturday on/after 12 Sept 2025 (business rule 3) — weekNumber 1's Saturday.
 const ANCHOR_SATURDAY = '2025-09-13'
@@ -74,7 +86,8 @@ export async function releaseNextWeekends(count, changedBy) {
 }
 
 export async function listSlots() {
-  return Slot.find().sort({ date: 1, startHour: 1 })
+  const slots = await Slot.find().sort({ date: 1, startHour: 1 })
+  return slots.map(toSlotDTO)
 }
 
 export async function listOpenSlots() {
@@ -99,13 +112,17 @@ export async function listOpenSlots() {
 }
 
 export async function setSlotOpenState(slotId, isOpenByAdmin) {
+  if (!mongoose.isValidObjectId(slotId)) {
+    throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
+  }
+
   const slot = await Slot.findByIdAndUpdate(slotId, { isOpenByAdmin }, { new: true })
 
   if (!slot) {
     throw new AppError('Slot not found.', 404, 'NOT_FOUND')
   }
 
-  return slot
+  return toSlotDTO(slot)
 }
 
 function validateHourBlocks(hourBlocks) {

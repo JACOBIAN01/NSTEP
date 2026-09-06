@@ -116,3 +116,44 @@ test('toggling a slot rejects a non-boolean isOpenByAdmin', async () => {
   assert.equal(res.status, 400)
   assert.equal(res.data.error.code, 'VALIDATION_ERROR')
 })
+
+test('toggling a slot rejects a malformed id instead of throwing an uncaught CastError', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/admin/slots/not-an-object-id',
+    { method: 'PATCH', body: JSON.stringify({ isOpenByAdmin: true }) },
+    adminCookie,
+  )
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('slot list and toggle responses return a clean shape, not raw Mongoose fields', async () => {
+  const slot = await Slot.create({
+    date: '2025-09-13',
+    startHour: 10,
+    endHour: 11,
+    weekNumber: 1,
+    isOpenByAdmin: true,
+    bookedCount: 0,
+  })
+
+  const list = await apiRequest(server.baseUrl, '/admin/slots', {}, adminCookie)
+  assert.equal(list.status, 200)
+  const listed = list.data.slots.find((s) => s.id === slot._id.toString())
+  assert.ok(listed, 'the created slot should appear, addressable by "id"')
+  assert.deepEqual(Object.keys(listed).sort(), ['bookedCount', 'date', 'endHour', 'id', 'isOpenByAdmin', 'startHour'])
+
+  const toggle = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}`,
+    { method: 'PATCH', body: JSON.stringify({ isOpenByAdmin: false }) },
+    adminCookie,
+  )
+  assert.equal(toggle.status, 200)
+  assert.equal(toggle.data.slot.id, slot._id.toString())
+  assert.deepEqual(
+    Object.keys(toggle.data.slot).sort(),
+    ['bookedCount', 'date', 'endHour', 'id', 'isOpenByAdmin', 'startHour'],
+  )
+})
