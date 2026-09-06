@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**46 / 47 done.** Phase 47 (booking-log cleanup on deletion) remains.
+**47 / 47 done.** All phases complete.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet).
 
@@ -20,7 +20,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Security hardening (28) | 28 | — | — |
 | Slot release redesign (29-38) | 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | — | — |
 | Admin slot deletion (39-44) | 39, 40, 41, 42, 43, 44 | — | — |
-| Booking-log cleanup on deletion (45-47) | 45, 46 | — | 47 |
+| Booking-log cleanup on deletion (45-47) | 45, 46, 47 | — | — |
 
 ## Scaffold
 
@@ -118,7 +118,7 @@ Deletion is the one place `database.md` rule 19 permits removing booking records
 - **Cascade is transactional.** `Booking.deleteMany({ slotId })` and `Slot.deleteOne` must commit or abort together, in one session — the same rule that governs the booking write (`database.md` rule 17). A half-applied delete would leave orphan bookings pointing at a missing slot.
 - **The audit record replaces the evidence.** Once the bookings are gone, nothing else records who held them, so the deletion writes an `admin_config` doc capturing the removed rows before they are destroyed.
 - **Deleting frees the batch.** Removing a booking releases that student's `(batchId, studentUsername)` unique key, so they can immediately book a different slot in the same release. That is the intended outcome, not a side effect, and is asserted in the tests.
-- **The `BookingLog` sheet is not rewritten.** It is an append-only, non-authoritative mirror (`database.md` rule 8); deleted bookings keep their historical rows there. The Mongo audit doc is the record of the deletion. Reconciling the sheet is deliberately out of scope.
+- ~~**The `BookingLog` sheet is not rewritten.**~~ **Superseded by Phases 45-47.** The original decision was to leave the mirror alone, since it is non-authoritative. In practice the stale rows were the thing the admin actually read, so the deletion now prunes them too — best-effort, after the transaction commits.
 - **Batch-level deletion is out of scope.** This is per-slot only. Removing a whole release is a separate decision.
 
 | Phase | Status | What it does | Done when |
@@ -144,4 +144,4 @@ Constraints this inherits from the existing design:
 |---|---|---|---|
 | 45 | Done | `sheetsSyncService.deleteBookingLogRows(bookingIds)`: look up the BookingLog tab, match column A against the given ids, delete those rows highest-index-first; `tests/helpers.js`'s existing copy of this logic delegates to it instead of duplicating it | Deleting a known set of ids removes exactly those rows; unknown ids are a no-op; the integration suite's BookingLog cleanup still works through the shared implementation |
 | 46 | Done | `deleteSlot` collects the removed bookings' ids, deletes their unresolved `sync_failures` rows inside the transaction, and fires the sheet cleanup best-effort after commit | A deletion removes the slot's rows from the sheet; a simulated Sheets failure logs and still returns a successful deletion; no `sync_failures` row survives for a deleted booking |
-| 47 | Pending | Documentation: reverse Phase 44's "the mirror is deliberately not reconciled" wording in `docs/api-spec.md` and `.claude/rules/database.md`, and describe the new cleanup | No doc still claims deleted bookings keep their sheet rows |
+| 47 | Done | Documentation: reverse Phase 44's "the mirror is deliberately not reconciled" wording in `docs/api-spec.md` and `.claude/rules/database.md`, and describe the new cleanup | No doc still claims deleted bookings keep their sheet rows |

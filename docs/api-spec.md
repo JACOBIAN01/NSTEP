@@ -232,7 +232,7 @@ Success — `200`: `{ "success": true, "removedBookings": 2 }` — the number of
 
 Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id) · `DELETE_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
 
-Note: the `BookingLog` Google Sheet tab is append-only and is deliberately **not** rewritten by a deletion — rows for deleted bookings remain there. MongoDB stays the source of truth; the audit doc is the record of what was removed.
+After the transaction commits, the deleted bookings' rows are removed from the `BookingLog` Google Sheet tab, matched by `bookingId`. That cleanup is best-effort and fires after the response is decided: a Sheets outage leaves stale rows in the sheet but never fails the deletion. MongoDB remains the source of truth, and the `slot_deletion` audit doc remains the permanent record of what was removed.
 
 ### `GET /api/admin/bookings`
 List every booking, across all students and slots.

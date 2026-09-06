@@ -20,7 +20,7 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 **Google Sheets** stores admin-managed, low-write-volume data:
 
 - Student credentials (`Credentials` tab) — source of truth, read live, never cached
-- A mirrored, append-only copy of bookings (`BookingLog` tab) — for admin visibility only, never authoritative
+- A mirrored copy of bookings (`BookingLog` tab) — for admin visibility only, never authoritative. Appended on booking, and pruned when a slot deletion removes the bookings behind those rows (see rule 19)
 
 Do not store student credentials in MongoDB. Do not treat the `BookingLog` sheet as authoritative for anything — MongoDB `bookings` is the sole source of truth for booking data.
 
@@ -277,6 +277,8 @@ There is exactly one deletion path, and it is an explicit admin action: `slotSer
 * A `slot_deletion` doc is written to `admin_config` **before** the bookings are destroyed, recording each removed `studentUsername` and `bookedAt`. Nothing else preserves that once the bookings are gone.
 * `bookedCount` needs no decrement here, because the slot document carrying it is deleted in the same transaction. Any future partial removal (dropping one student from a surviving slot) *would* need an atomic decrement in the same transaction as the booking delete — never two separate writes.
 * Deleting frees each affected student's `(batchId, studentUsername)` key, so they can book another slot in the same release. That is the point of the feature, not a side effect.
+* The deleted bookings' unresolved `sync_failures` rows are removed **in the same transaction**. Leaving them would let the retry job re-append those bookings to the sheet after the cleanup below had already run.
+* The `BookingLog` sheet rows are removed too, but **outside** the transaction, best-effort, after it commits. The mirror is not authoritative, so a Sheets failure there is logged and ignored — it must never fail a committed deletion (see [backend.md](backend.md) rule 17).
 
 Student-initiated booking cancellation remains out of scope for v1 (see [.claude/product-requirements.md](../product-requirements.md)) — only the admin can remove a booking, and only by removing its slot.
 

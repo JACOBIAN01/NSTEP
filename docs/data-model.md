@@ -77,7 +77,7 @@ Admin-managed directly in the sheet. Read live on every student login — no DB 
 ### `BookingLog` tab
 | bookingId | date | startHour | studentUsername | bookedAt | source |
 |---|---|---|---|---|---|
-Append-only mirror of `bookings`, written asynchronously after each successful booking commit. MongoDB is the source of truth; this tab is for admin visibility/reporting only.
+Mirror of `bookings`, appended asynchronously after each successful booking commit. Rows are also removed (matched by `bookingId`) when an admin deletes a slot, so the tab reflects bookings that still exist — that cleanup is best-effort and never blocks the deletion. MongoDB is the source of truth; this tab is for admin visibility/reporting only.
 
 ## Capacity derivation
 `bookedCount` on `slots` is the live gate for the 5-student cap (see architecture.md for why it's a maintained counter, not a read-time `COUNT(bookings)`). It should always equal `COUNT(bookings WHERE slotId = X)` — a periodic integrity check job can assert this and flag drift, but the counter itself is never recomputed from bookings on the hot path.
