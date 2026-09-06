@@ -126,18 +126,27 @@ Auth: any authenticated user (in practice, called by students; filtered to `req.
 Success — `200`:
 ```json
 {
+  "now": "2026-01-01T00:00:00.000Z",
   "bookings": [
     {
       "id": "ObjectId",
       "bookedAt": "2026-01-01T00:00:00.000Z",
       "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 },
-      "viva": { "position": 0, "startLabel": "10:00 AM", "endLabel": "10:12 AM" }
+      "viva": {
+        "position": 0,
+        "startLabel": "10:00 AM",
+        "endLabel": "10:12 AM",
+        "startsAt": "2025-09-13T04:30:00.000Z",
+        "endsAt": "2025-09-13T04:42:00.000Z"
+      }
     }
   ]
 }
 ```
 
 `viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 5-student cap gives 12 minutes each, assigned in `bookedAt` order. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
+
+`startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same window as absolute instants, for the client's countdown. `now` is the server's clock at the moment of the response — the client holds the offset it implies, so a browser whose own clock is wrong still counts down to the right moment.
 
 Errors: `UNAUTHENTICATED` (401).
 

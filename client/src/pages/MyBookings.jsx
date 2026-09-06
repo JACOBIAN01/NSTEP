@@ -5,17 +5,26 @@ import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { VivaCountdown } from '../components/VivaCountdown'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
 
 export function MyBookings() {
   const [bookings, setBookings] = useState([])
+  // How far this browser's clock sits from the server's, measured once from the
+  // response. Every countdown below is corrected by it.
+  const [clockOffsetMs, setClockOffsetMs] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     api
       .get('/bookings/me')
-      .then((data) => setBookings(data.bookings))
+      .then((data) => {
+        setBookings(data.bookings)
+        if (data.now) {
+          setClockOffsetMs(Date.parse(data.now) - Date.now())
+        }
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
   }, [])
@@ -47,9 +56,12 @@ export function MyBookings() {
                 <div>
                   <p className="font-medium text-ink">{formatSlotRange(b.slot)}</p>
                   {b.viva && (
-                    <p className="mt-0.5 text-sm text-ink">
-                      Your viva {b.viva.startLabel} - {b.viva.endLabel}
-                    </p>
+                    <>
+                      <p className="mt-0.5 text-sm text-ink">
+                        Your viva {b.viva.startLabel} - {b.viva.endLabel}
+                      </p>
+                      <VivaCountdown viva={b.viva} clockOffsetMs={clockOffsetMs} />
+                    </>
                   )}
                   <p className="mt-0.5 text-xs text-ink-muted">
                     Booked {formatBookedAt(b.bookedAt)}
