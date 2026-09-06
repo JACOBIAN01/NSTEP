@@ -175,6 +175,79 @@ export async function listOpenSlots(studentUsername) {
   return Array.from(byDate, ([date, slots]) => ({ date, slots }))
 }
 
+// A concurrent booking on the same slot writes to the same slot document, so the
+// two transactions conflict and one is retried. Bounded for the same reason as the
+// booking transaction: an unbounded withTransaction retries for up to 2 minutes.
+const DELETE_TRANSACTION_TIMEOUT_MS = 5000
+
+// Removes a released slot along with every booking on it. This is the only path
+// that deletes booking records, and it is deliberately destructive: it exists so
+// that students stranded on a cancelled slot are freed from their one-booking-per-
+// batch allowance and can book elsewhere in the same release.
+export async function deleteSlot(slotId, changedBy) {
+  if (!mongoose.isValidObjectId(slotId)) {
+    throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
+  }
+
+  const session = await mongoose.startSession()
+  let removedBookings = 0
+
+  try {
+    await session.withTransaction(
+      async () => {
+        const slot = await Slot.findById(slotId).session(session)
+
+        if (!slot) {
+          throw new AppError('Slot not found.', 404, 'NOT_FOUND')
+        }
+
+        const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt').session(session)
+
+        // Written before the deletes, inside the same transaction: once the bookings
+        // are gone nothing else records who held them.
+        await AdminConfig.create(
+          [
+            {
+              type: 'slot_deletion',
+              data: {
+                slotId: slot._id,
+                date: slot.date,
+                startHour: slot.startHour,
+                endHour: slot.endHour,
+                removedBookings: bookings.map((b) => ({
+                  studentUsername: b.studentUsername,
+                  bookedAt: b.bookedAt,
+                })),
+              },
+              changedBy,
+            },
+          ],
+          { session },
+        )
+
+        await Booking.deleteMany({ slotId }).session(session)
+        await Slot.deleteOne({ _id: slotId }).session(session)
+
+        removedBookings = bookings.length
+      },
+      { timeoutMS: DELETE_TRANSACTION_TIMEOUT_MS },
+    )
+  } catch (err) {
+    if (err.name === 'MongoOperationTimeoutError') {
+      throw new AppError(
+        'This slot is receiving a lot of requests right now. Please try again in a moment.',
+        503,
+        'DELETE_CONTENTION_TIMEOUT',
+      )
+    }
+    throw err
+  } finally {
+    await session.endSession()
+  }
+
+  return { removedBookings }
+}
+
 export async function setSlotOpenState(slotId, isOpenByAdmin) {
   if (!mongoose.isValidObjectId(slotId)) {
     throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
