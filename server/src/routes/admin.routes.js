@@ -8,6 +8,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { createSlots, setSlotOpenState, listSlots, deleteSlot } from '../services/slotService.js'
 import { listAllBookings } from '../services/bookingService.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
+import { getStudentProfile } from '../services/studentDirectoryService.js'
 
 const router = Router()
 
@@ -79,6 +80,21 @@ router.get(
           : null,
       })),
     })
+  }),
+)
+
+router.get(
+  '/students/:userId',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const profile = await getStudentProfile(req.params.userId)
+
+    if (!profile) {
+      throw new AppError('Student record not found.', 404, 'NOT_FOUND')
+    }
+
+    res.json({ profile })
   }),
 )
 

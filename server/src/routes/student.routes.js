@@ -4,11 +4,32 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { listOpenSlots } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
+import { getStudentProfile } from '../services/studentDirectoryService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 
 const router = Router()
+
+router.get(
+  '/students/me',
+  authGuard,
+  asyncHandler(async (req, res) => {
+    if (req.user.role !== 'student') {
+      throw new AppError('Only students have a profile.', 403, 'FORBIDDEN')
+    }
+
+    // The id comes from the verified token, never from the request, so there is
+    // no parameter a student could change to read someone else's marks.
+    const profile = await getStudentProfile(req.user.username)
+
+    if (!profile) {
+      throw new AppError('Student record not found.', 404, 'NOT_FOUND')
+    }
+
+    res.json({ profile })
+  }),
+)
 
 router.get('/auth/me', authGuard, (req, res) => {
   res.json({ role: req.user.role, username: req.user.username })
