@@ -103,7 +103,7 @@ GET    /api/auth/me                 GET    /api/admin/me
 GET    /api/slots                   GET    /api/admin/slots
 POST   /api/bookings                POST   /api/admin/slots/release
 GET    /api/bookings/me             PATCH  /api/admin/slots/:id
-                                     GET    /api/admin/bookings
+                                     GET    /api/admin/sessions
 
 GET    /api/cron/retry-sync         GET    /api/health
 ```

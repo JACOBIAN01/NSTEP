@@ -346,27 +346,33 @@ Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint",
 
 Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, the slot, or a student with no directory row).
 
-### `GET /api/admin/bookings`
-List every booking, across all students and slots.
+### `GET /api/admin/sessions`
+Every slot that has bookings, with the students in it.
 
 Auth: admin role required.
+
+Grouped by slot rather than listed per booking, because a slot is what an examiner runs: up to five students share one hour, one roster and one marks form, so five bookings are one unit of work. This replaced a flat `GET /api/admin/bookings`, which produced up to five near-identical rows per session whose links all led to the same page.
 
 Success — `200`:
 ```json
 {
-  "bookings": [
+  "sessions": [
     {
-      "id": "ObjectId",
-      "studentUsername": "string",
-      "bookedAt": "2026-01-01T00:00:00.000Z",
-      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 },
-      "viva": { "position": 0, "startLabel": "10:00 AM", "endLabel": "10:12 AM" }
+      "slot": { "id": "ObjectId", "date": "2026-09-09", "startHour": 14, "endHour": 15 },
+      "studentCount": 2,
+      "students": [
+        { "userId": "1777481", "name": "string" },
+        { "userId": "1901202", "name": "string" }
+      ]
     }
   ]
 }
 ```
 
-`viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 5-student cap gives 12 minutes each, assigned in `bookedAt` order. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
+Sessions are ordered by date then start hour; the students inside one are in viva order, so the list reads the same as `GET /api/admin/slots/:id/roster`. Names are joined from the `Students` directory in a single read for the whole list. A student with no directory row still appears, with an empty `name`.
+
+`bookedAt` is deliberately absent: it differs per student, so it cannot describe a session. It is returned per student by the roster endpoint.
+
 Internal fields (Mongo `_id` naming, sync-failure metadata) are never exposed here.
 
 ---

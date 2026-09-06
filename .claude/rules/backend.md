@@ -183,7 +183,7 @@ POST   /api/admin/auth/login
 GET    /api/admin/slots
 POST   /api/admin/slots/release
 PATCH  /api/admin/slots/:id
-GET    /api/admin/bookings
+GET    /api/admin/sessions
 ```
 
 Use appropriate HTTP methods and status codes.
