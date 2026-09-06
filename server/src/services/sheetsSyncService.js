@@ -1,5 +1,6 @@
 import { getSheetsClient } from '../config/sheetsClient.js'
 import { SyncFailure } from '../models/SyncFailure.js'
+import { secureCompare } from '../utils/secureCompare.js'
 
 // The googleapis client has no default request timeout, so a network stall can
 // otherwise hang a call forever. That's fatal in two different ways here: a
@@ -24,18 +25,48 @@ export async function verifyCredentials(username, password) {
   const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
   const { data } = await withTimeout(
-    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Credentials!A2:C' }),
+    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Credentials!A2:F' }),
     'Sheets credential read',
   )
 
   const rows = data.values ?? []
   const match = rows.find((row) => row[0] === username)
 
-  if (!match || match[1] !== password) {
+  if (!match || !secureCompare(match[1], password)) {
     return null
   }
 
-  return { username: match[0], studentName: match[2] ?? '' }
+  // Columns D-F were added when the Students tab became the directory; rows
+  // predating that (the seeded test student) simply have them empty.
+  return {
+    username: match[0],
+    studentName: match[2] ?? '',
+    userId: match[3] ?? match[0],
+    enrollmentNo: match[4] ?? '',
+    email: match[5] ?? '',
+  }
+}
+
+// Admin credentials live in their own tab so an administrator is never a row in
+// the student directory. Same shape as the student read, and the same
+// constant-time comparison.
+export async function verifyAdminCredentials(username, password) {
+  const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
+  const { data } = await withTimeout(
+    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Admin!A2:B' }),
+    'Sheets admin credential read',
+  )
+
+  const rows = data.values ?? []
+  const match = rows.find((row) => row[0] === username)
+
+  if (!match || !secureCompare(match[1], password)) {
+    return null
+  }
+
+  return { username: match[0] }
 }
 
 export async function appendBookingLog({ bookingId, date, startHour, studentUsername, bookedAt, source }) {

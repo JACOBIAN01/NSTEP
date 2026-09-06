@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**59 / 74 done.** Phases 60-74 (student directory, sheet-backed admin auth, VIVA marks) remain.
+**61 / 74 done.** Phases 62-74 (student directory, sheet-backed admin auth, VIVA marks) remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode).
 
@@ -23,7 +23,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Booking-log cleanup on deletion (45-47) | 45, 46, 47 | — | — |
 | Visual system (48-57) | 48, 49, 50, 51, 52, 53, 54, 55, 56, 57 | — | — |
 | Sheet setup & credentials (58-59) | 58, 59 | — | — |
-| Sheets service layer (60-62) | — | — | 60, 61, 62 |
+| Sheets service layer (60-62) | 60, 61 | — | 62 |
 | Admin auth from sheet (63) | — | — | 63 |
 | Viva timing (64) | — | — | 64 |
 | Profile pages (65-67) | — | — | 65, 66, 67 |
@@ -222,8 +222,8 @@ Five criteria, both evaluations, different maxima — which is why the rubric se
 |---|---|---|---|
 | 58 | Done | Extend `scripts/setupSheets.js`: new `Credentials!A1:F1` and `Students!E1:R1` headers, ensure `Admin!A1:B1`, and seed a `testadmin` row for the integration suite | Re-running the script leaves all three tabs with correct headers and existing data untouched |
 | 59 | Done | New `scripts/generateCredentials.js`: read `Students!A2:D`, skip any `User ID` already in `Credentials`, append the rest with random 8-char passwords in one batched call | First run reports `created 314, skipped 1`; a second run reports `created 0, skipped 315` and leaves every password byte-identical |
-| 60 | Pending | `verifyCredentials` reads `Credentials!A2:F` and returns the identity fields alongside `username`/`studentName` | A login returns the extra fields; existing callers are unaffected |
-| 61 | Pending | `verifyAdminCredentials(username, password)` reading `Admin!A2:B`, matched on column A, compared with the existing `secureCompare` | A correct pair verifies; a wrong password, unknown username, and empty tab all fail closed |
+| 60 | Done | `verifyCredentials` reads `Credentials!A2:F` and returns the identity fields alongside `username`/`studentName` | A login returns the extra fields; existing callers are unaffected |
+| 61 | Done | `verifyAdminCredentials(username, password)` reading `Admin!A2:B`, matched on column A, compared with the existing `secureCompare` | A correct pair verifies; a wrong password, unknown username, and empty tab all fail closed |
 | 62 | Pending | `services/studentDirectoryService.js` + `config/rubrics.js`: `getStudentProfile`, `listStudentProfiles` (one read per slot, no N+1), `writeMarks` (validates against the config, computes the total server-side, updates only that row's evaluation range) | Each function works against the real sheet; an out-of-range score is rejected before any write |
 | 63 | Pending | Admin login takes `{username, password}`; the JWT carries the username; `/admin/me` returns it; `AdminShell` and `AdminLogin` show it; slot audit records the real username instead of the string `'admin'`; `ADMIN_PASSWORD` leaves the login path | Admin logs in with a sheet row; the old env password no longer works; audit docs name the actual admin |
 | 64 | Pending | `services/vivaSchedule.js`: position and start time from `bookedAt` order (`startHour:00 + position × 12min`), wired into `GET /bookings/me` | Three students in one slot get times 12 minutes apart, in booking order |
