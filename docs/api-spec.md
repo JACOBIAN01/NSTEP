@@ -219,6 +219,21 @@ Success — `200`: `{ "slot": { ...same shape as in the list above... } }`.
 
 Errors: `VALIDATION_ERROR` (400, `isOpenByAdmin` missing or not a boolean, or `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id).
 
+### `DELETE /api/admin/slots/:id`
+Remove a released slot along with every booking on it.
+
+Auth: admin role required.
+
+This is the only endpoint that deletes booking records. It exists because closing a slot (`PATCH` above) only hides it from students — the bookings on it survive and keep occupying each student's one-booking-per-release allowance, so those students cannot rebook elsewhere in the batch. Deleting the slot frees them.
+
+The slot delete, the booking deletes, and a `slot_deletion` audit doc (see [data-model.md](data-model.md#admin_config)) all commit in one transaction, so a partial failure leaves everything intact.
+
+Success — `200`: `{ "success": true, "removedBookings": 2 }` — the number of bookings the cascade removed.
+
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id) · `DELETE_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
+
+Note: the `BookingLog` Google Sheet tab is append-only and is deliberately **not** rewritten by a deletion — rows for deleted bookings remain there. MongoDB stays the source of truth; the audit doc is the record of what was removed.
+
 ### `GET /api/admin/bookings`
 List every booking, across all students and slots.
 

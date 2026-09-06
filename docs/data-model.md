@@ -32,14 +32,26 @@ Unique index: `(date, startHour)`.
 Unique index: `(batchId, studentUsername)` — a student may hold at most one booking per release batch. This is a strict superset of "no double-booking one slot" (a slot's batch never changes after creation, so the same slot always implies the same batch), which is why one index covers both rules.
 
 ### `admin_config`
-Holds one document per admin release ("batch"):
+An append-only record of admin actions. Two document types share the collection, distinguished by `type`:
+
 | field | type | notes |
 |---|---|---|
-| `_id` | ObjectId | doubles as the batch's `batchId`, referenced by every `Slot`/`Booking` it produced |
-| `type` | `'slot_release'` | |
-| `data` | mixed | the exact submitted payload: `{ days: [{ date, hourBlocks: [{ startHour, endHour }] }] }` |
+| `_id` | ObjectId | for a `slot_release`, doubles as the batch's `batchId`, referenced by every `Slot`/`Booking` it produced |
+| `type` | `'slot_release'` \| `'slot_deletion'` | |
+| `data` | mixed | shape depends on `type` — see below |
 | `changedBy` | string | admin identifier |
 | `changedAt` | Date | |
+
+`slot_release` — `data` is the exact submitted payload:
+```
+{ days: [{ date, hourBlocks: [{ startHour, endHour }] }] }
+```
+
+`slot_deletion` — `data` records what a slot deletion destroyed:
+```
+{ slotId, date, startHour, endHour, removedBookings: [{ studentUsername, bookedAt }] }
+```
+Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
 
 ### `sync_failures`
 | field | type | notes |
