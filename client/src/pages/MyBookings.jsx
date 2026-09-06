@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { PageHeader } from '../components/PageHeader'
+import { Card } from '../components/Card'
+import { Badge } from '../components/Badge'
+import { EmptyState } from '../components/EmptyState'
+import { LoadingState } from '../components/LoadingState'
+import { formatSlotRange, formatBookedAt } from '../lib/format'
 
 export function MyBookings() {
   const [bookings, setBookings] = useState([])
@@ -15,30 +21,42 @@ export function MyBookings() {
   }, [])
 
   if (loading) {
-    return <p className="p-6 text-[#5B6B7A]">Loading your bookings...</p>
+    return <LoadingState label="Loading your bookings..." />
   }
 
   return (
-    <main className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-4 text-xl font-semibold text-[#172B4D]">My Bookings</h1>
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <PageHeader title="My Bookings" description="Every slot you currently hold." />
 
-      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
 
       {bookings.length === 0 ? (
-        <p className="text-[#5B6B7A]">You haven't booked a slot yet.</p>
+        <EmptyState
+          title="You haven't booked a slot yet"
+          description="Open Book a Slot to choose from the currently released slots."
+        />
       ) : (
-        <ul className="divide-y divide-[#D9E2EC] rounded border border-[#D9E2EC]">
-          {bookings.map((b) => (
-            <li key={b.id} className="flex items-center justify-between gap-4 px-4 py-3">
-              <span className="font-medium text-[#172B4D]">
-                {b.slot ? `${b.slot.date}, ${b.slot.startHour}:00 - ${b.slot.endHour}:00` : 'Unknown slot'}
-              </span>
-              <span className="text-sm text-[#5B6B7A]">
-                Booked {new Date(b.bookedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Card padded={false} className="overflow-hidden">
+          <ul className="divide-y divide-border">
+            {bookings.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4">
+                <div>
+                  <p className="font-medium text-ink">{formatSlotRange(b.slot)}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    Booked {formatBookedAt(b.bookedAt)}
+                  </p>
+                </div>
+                <Badge tone="booked" className="ml-auto">
+                  Confirmed
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
     </main>
   )

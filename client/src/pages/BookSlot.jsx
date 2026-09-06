@@ -6,6 +6,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { formatDate, formatHour } from '../lib/format'
 
 function statusFor(slot) {
   switch (slot.status) {
@@ -18,25 +19,6 @@ function statusFor(slot) {
     default:
       return { label: 'Open', tone: 'open' }
   }
-}
-
-// The date is a plain YYYY-MM-DD IST calendar date, so it is formatted in UTC
-// to render exactly the day that was stored — never shifted by the viewer's
-// own timezone.
-function formatDate(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  })
-}
-
-function formatHour(hour) {
-  const suffix = hour < 12 ? 'AM' : 'PM'
-  const display = hour % 12 === 0 ? 12 : hour % 12
-  return `${display}:00 ${suffix}`
 }
 
 export function BookSlot() {
