@@ -5,7 +5,7 @@ import { MyBookings } from './pages/MyBookings'
 import { Profile } from './pages/Profile'
 import { AdminLogin } from './pages/AdminLogin'
 import { AdminSlotGrid } from './pages/AdminSlotGrid'
-import { AdminBookings } from './pages/AdminBookings'
+import { AdminSessions } from './pages/AdminSessions'
 import { AdminStudentProfile } from './pages/AdminStudentProfile'
 import { AdminSlotRoster } from './pages/AdminSlotRoster'
 import { RequireAdmin } from './components/RequireAdmin'
@@ -54,7 +54,7 @@ function App() {
           path="/admin/bookings"
           element={
             <RequireAdmin>
-              <AdminBookings />
+              <AdminSessions />
             </RequireAdmin>
           }
         />
