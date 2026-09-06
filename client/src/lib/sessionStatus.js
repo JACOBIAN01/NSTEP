@@ -103,3 +103,22 @@ export function statusTickIntervalFor({ nextBoundaryMs }) {
 export function isTerminal(status) {
   return TERMINAL.has(status)
 }
+
+/**
+ * The `marked` value for one session in the admin list, for the evaluation
+ * currently selected.
+ *
+ * `null` — nothing markable here — when no student in the session has a
+ * directory row, because marks have nowhere to be written for them and the
+ * session must not sit permanently in debt. A session whose markable students
+ * all have marks is `true`; any gap is `false`.
+ */
+export function markedStateOfSession(session, evaluationId) {
+  if (!evaluationId) {
+    return null
+  }
+
+  const markable = session.students.filter((student) => student.inDirectory)
+
+  return markable.length === 0 ? null : markable.every((student) => student.marked[evaluationId])
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   statusesFor,
   statusTickIntervalFor,
+  markedStateOfSession,
   isTerminal,
   STATUS_LABELS,
   NEAR_BOUNDARY_MS,
@@ -122,4 +123,33 @@ test('every renderable status has a label, and terminal ones cannot change', () 
 
   assert.ok(isTerminal('done') && isTerminal('unmarked') && isTerminal('unknown'))
   assert.ok(!isTerminal('ongoing') && !isTerminal('next') && !isTerminal('scheduled'))
+})
+
+const sessionOf = (...students) => ({ students })
+const student = (inDirectory, midPoint) => ({ inDirectory, marked: { midPoint, final: false } })
+
+test('a session is marked only when every markable student has marks', () => {
+  assert.equal(markedStateOfSession(sessionOf(student(true, true), student(true, true)), 'midPoint'), true)
+  assert.equal(markedStateOfSession(sessionOf(student(true, true), student(true, false)), 'midPoint'), false)
+})
+
+test('a student with no directory row cannot hold a session in debt', () => {
+  // Marks have nowhere to be written for them, so they are excluded entirely.
+  assert.equal(markedStateOfSession(sessionOf(student(true, true), student(false, false)), 'midPoint'), true)
+})
+
+test('a session with nothing markable at all is not a debt either', () => {
+  assert.equal(markedStateOfSession(sessionOf(student(false, false)), 'midPoint'), null)
+  assert.equal(markedStateOfSession(sessionOf(), 'midPoint'), null)
+})
+
+test('marked state follows the selected evaluation', () => {
+  const session = sessionOf(student(true, true))
+
+  assert.equal(markedStateOfSession(session, 'midPoint'), true)
+  assert.equal(markedStateOfSession(session, 'final'), false, 'the other review is still outstanding')
+})
+
+test('before an evaluation is chosen nothing is judged unmarked', () => {
+  assert.equal(markedStateOfSession(sessionOf(student(true, false)), ''), null)
 })

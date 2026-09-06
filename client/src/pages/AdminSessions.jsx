@@ -8,8 +8,36 @@ import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { formatDate, formatSlotTimes } from '../lib/format'
+import {
+  statusesFor,
+  statusTickIntervalFor,
+  markedStateOfSession,
+  STATUS_LABELS,
+} from '../lib/sessionStatus'
 
 const ALL_DATES = 'all'
+
+// A tinted row needs its own hover, or the plain hover fill wins on hover and a
+// live session turns grey under the pointer.
+const ROW_CLASS = {
+  ongoing: 'bg-success-soft/60 hover:bg-success-soft',
+  next: 'bg-warning-soft/60 hover:bg-warning-soft',
+  unmarked: 'bg-danger-soft/60 hover:bg-danger-soft',
+  done: 'bg-surface-subtle/50 hover:bg-surface-subtle',
+  scheduled: 'hover:bg-surface-subtle/40',
+  unknown: 'hover:bg-surface-subtle/40',
+}
+
+// Reuses the existing Badge tones rather than adding lookalikes. `scheduled`
+// and `done` share a tone deliberately — the word and the row tint separate
+// them, and the label is what carries the meaning (ui-ux rule 15).
+const BADGE_TONE = {
+  ongoing: 'open',
+  next: 'full',
+  unmarked: 'danger',
+  done: 'closed',
+  scheduled: 'closed',
+}
 
 function matchesQuery(session, query) {
   if (query === '') {
@@ -29,18 +57,66 @@ function matchesQuery(session, query) {
 
 export function AdminSessions() {
   const [sessions, setSessions] = useState([])
+  const [evaluations, setEvaluations] = useState([])
+  const [evaluationId, setEvaluationId] = useState('')
+  const [clockOffsetMs, setClockOffsetMs] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [date, setDate] = useState(ALL_DATES)
   const [query, setQuery] = useState('')
+  // The only clock state is a raw reading; the offset is applied during render,
+  // so a late fetch corrects the colours immediately rather than at the next
+  // tick — the same shape VivaBar uses.
+  const [clockReading, setClockReading] = useState(() => Date.now())
 
   useEffect(() => {
-    api
-      .get('/admin/sessions')
-      .then((data) => setSessions(data.sessions))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
+    let active = true
+
+    Promise.all([api.get('/admin/sessions'), api.get('/admin/rubrics')])
+      .then(([list, rubrics]) => {
+        if (!active) return
+        setSessions(list.sessions)
+        setEvaluations(rubrics.evaluations)
+        setEvaluationId((current) => current || rubrics.evaluations[0]?.id || '')
+        if (list.now) {
+          setClockOffsetMs(Date.parse(list.now) - Date.now())
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
   }, [])
+
+  const now = clockReading + clockOffsetMs
+
+  // Statuses come from every session, never the filtered subset: "next" is a
+  // fact about the schedule, and computing it over a filtered list would paint
+  // amber on a session that is not next at all.
+  const { byId: statusById, nextBoundaryMs } = statusesFor(
+    sessions.map((session) => ({
+      id: session.slot.id,
+      startsAt: session.slot.startsAt,
+      endsAt: session.slot.endsAt,
+      marked: markedStateOfSession(session, evaluationId),
+    })),
+    now,
+  )
+
+  const tickMs = statusTickIntervalFor({ nextBoundaryMs })
+
+  useEffect(() => {
+    if (tickMs === null) return undefined
+
+    const id = setInterval(() => setClockReading(Date.now()), tickMs)
+    return () => clearInterval(id)
+  }, [tickMs])
 
   // Only the dates that actually have sessions, so the filter cannot select an
   // empty result by mistake.
@@ -125,6 +201,27 @@ export function AdminSessions() {
                 </select>
               </div>
 
+              <div>
+                <label
+                  htmlFor="session-evaluation"
+                  className="mb-1.5 block text-sm font-medium text-ink"
+                >
+                  Evaluation
+                </label>
+                <select
+                  id="session-evaluation"
+                  value={evaluationId}
+                  onChange={(e) => setEvaluationId(e.target.value)}
+                  className="rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
+                >
+                  {evaluations.map((evaluation) => (
+                    <option key={evaluation.id} value={evaluation.id}>
+                      {evaluation.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {filtering && (
                 <Button
                   variant="ghost"
@@ -160,45 +257,55 @@ export function AdminSessions() {
                     <tr>
                       <th className="px-4 py-3 font-medium text-ink-muted">Date</th>
                       <th className="px-4 py-3 font-medium text-ink-muted">Time</th>
+                      <th className="px-4 py-3 font-medium text-ink-muted">Status</th>
                       <th className="px-4 py-3 font-medium text-ink-muted">Students</th>
                       <th className="px-4 py-3 text-right font-medium text-ink-muted">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {visible.map((session) => (
-                      <tr
-                        key={session.slot.id}
-                        className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
-                      >
-                        <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">
-                          {formatDate(session.slot.date)}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-ink">
-                          {formatSlotTimes(session.slot)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge tone={session.studentCount >= 5 ? 'full' : 'booked'}>
-                              {session.studentCount}/5
-                            </Badge>
-                            <span className="text-ink">
-                              {session.students
-                                .map((s) => s.name || s.userId)
-                                .join(', ')}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end">
-                            <Link to={`/admin/slots/${session.slot.id}/roster`}>
-                              <Button variant="ghost" size="sm">
-                                Show Details
-                              </Button>
-                            </Link>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {visible.map((session) => {
+                      const status = statusById.get(session.slot.id) ?? 'unknown'
+
+                      return (
+                        <tr
+                          key={session.slot.id}
+                          className={`transition duration-200 ease-smooth ${ROW_CLASS[status]}`}
+                        >
+                          <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">
+                            {formatDate(session.slot.date)}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-ink">
+                            {formatSlotTimes(session.slot)}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {STATUS_LABELS[status] && (
+                              <Badge tone={BADGE_TONE[status]}>{STATUS_LABELS[status]}</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone={session.studentCount >= 5 ? 'full' : 'booked'}>
+                                {session.studentCount}/5
+                              </Badge>
+                              <span className="text-ink">
+                                {session.students
+                                  .map((s) => s.name || s.userId)
+                                  .join(', ')}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-end">
+                              <Link to={`/admin/slots/${session.slot.id}/roster`}>
+                                <Button variant="ghost" size="sm">
+                                  Show Details
+                                </Button>
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
