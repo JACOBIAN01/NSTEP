@@ -14,7 +14,7 @@ export function AdminLogin() {
     setLoading(true)
     try {
       await api.post('/admin/auth/login', { password })
-      navigate('/admin/slot-template')
+      navigate('/admin/slots')
     } catch (err) {
       setError(err.message)
     } finally {

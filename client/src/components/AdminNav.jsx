@@ -17,11 +17,8 @@ export function AdminNav() {
 
   return (
     <nav className="mb-6 flex items-center gap-4 border-b border-[#D9E2EC] px-6 py-3">
-      <NavLink to="/admin/slot-template" className={linkClass}>
-        Slot Template
-      </NavLink>
       <NavLink to="/admin/slots" className={linkClass}>
-        Open/Close Slots
+        Release/Manage Slots
       </NavLink>
       <NavLink to="/admin/bookings" className={linkClass}>
         Bookings
