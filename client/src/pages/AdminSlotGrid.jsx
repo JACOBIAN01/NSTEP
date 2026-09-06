@@ -96,11 +96,74 @@ function HourBlockEditor({ blocks, onChange }) {
   )
 }
 
+function ConfirmDeleteDialog({ slot, deleting, error, onCancel, onConfirm }) {
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onCancel])
+
+  const bookingWarning =
+    slot.bookedCount === 0
+      ? 'No students have booked this slot.'
+      : `${slot.bookedCount} student booking${slot.bookedCount === 1 ? '' : 's'} will be cancelled. ` +
+        'Those students can then book another slot in the same release.'
+
+  return (
+    <div className="fixed inset-0 z-10 flex items-center justify-center bg-[#172B4D]/40 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-slot-title"
+        className="w-full max-w-md rounded border border-[#D9E2EC] bg-white p-5 shadow-lg"
+      >
+        <h2 id="delete-slot-title" className="mb-2 text-base font-semibold text-[#172B4D]">
+          Remove this slot?
+        </h2>
+        <p className="mb-2 text-sm text-[#172B4D]">
+          {slot.date}, {slot.startHour}:00 - {slot.endHour}:00
+        </p>
+        <p className="mb-5 text-sm text-[#5B6B7A]">{bookingWarning} This cannot be undone.</p>
+
+        {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
+
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={deleting}
+            className="rounded border border-[#D9E2EC] px-3 py-2 text-sm text-[#174473] hover:bg-[#F5F9FC] disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={deleting}
+            autoFocus
+            className="rounded bg-red-700 px-3 py-2 text-sm text-white hover:bg-red-800 disabled:opacity-50"
+          >
+            {deleting ? 'Removing...' : 'Remove Slot'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function AdminSlotGrid() {
   const [slots, setSlots] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [togglingId, setTogglingId] = useState(null)
+  const [slotToDelete, setSlotToDelete] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  // Separate from the page-level error: the dialog's backdrop covers the page,
+  // so a failed delete has to report itself inside the dialog to be seen.
+  const [deleteError, setDeleteError] = useState('')
+  const [notice, setNotice] = useState('')
 
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -177,6 +240,26 @@ export function AdminSlotGrid() {
     }
   }
 
+  async function handleDelete() {
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const { removedBookings } = await api.delete(`/admin/slots/${slotToDelete.id}`)
+      setSlotToDelete(null)
+      setNotice(
+        removedBookings === 0
+          ? 'Slot removed.'
+          : `Slot removed. ${removedBookings} booking${removedBookings === 1 ? '' : 's'} cancelled.`,
+      )
+      await loadSlots()
+    } catch (err) {
+      // Keep the dialog open so the admin can see which slot failed and retry.
+      setDeleteError(err.message)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   if (loading) {
     return <p className="p-6 text-[#5B6B7A]">Loading slots...</p>
   }
@@ -186,6 +269,7 @@ export function AdminSlotGrid() {
       <h1 className="mb-4 text-xl font-semibold text-[#172B4D]">Release/Manage Slots</h1>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {notice && <p className="mb-4 text-sm text-green-700">{notice}</p>}
 
       <form onSubmit={handleRelease} className="mb-8 space-y-4 rounded border border-[#D9E2EC] p-4">
         <div className="flex flex-wrap gap-4">
@@ -283,7 +367,7 @@ export function AdminSlotGrid() {
                   </td>
                   <td className="px-4 py-2">{slot.bookedCount}/5</td>
                   <td className={`px-4 py-2 font-medium ${status.className}`}>{status.label}</td>
-                  <td className="px-4 py-2">
+                  <td className="space-x-3 px-4 py-2">
                     <button
                       type="button"
                       onClick={() => handleToggle(slot)}
@@ -292,12 +376,32 @@ export function AdminSlotGrid() {
                     >
                       {slot.isOpenByAdmin ? 'Close' : 'Open'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotice('')
+                        setDeleteError('')
+                        setSlotToDelete(slot)
+                      }}
+                      className="text-sm text-red-700 hover:underline"
+                    >
+                      Remove
+                    </button>
                   </td>
                 </tr>
               )
             })}
           </tbody>
         </table>
+      )}
+      {slotToDelete && (
+        <ConfirmDeleteDialog
+          slot={slotToDelete}
+          deleting={deleting}
+          error={deleteError}
+          onCancel={() => setSlotToDelete(null)}
+          onConfirm={handleDelete}
+        />
       )}
     </main>
   )
