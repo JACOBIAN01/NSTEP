@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { api } from '../lib/api'
-import { AdminNav } from './AdminNav'
+import { AdminShell } from './AdminShell'
+import { LoadingState } from './LoadingState'
 
 export function RequireAdmin({ children }) {
   const [status, setStatus] = useState('checking') // checking | authorized | unauthorized
@@ -14,17 +15,12 @@ export function RequireAdmin({ children }) {
   }, [])
 
   if (status === 'checking') {
-    return <p className="p-6 text-[#5B6B7A]">Checking session...</p>
+    return <LoadingState label="Checking session..." />
   }
 
   if (status === 'unauthorized') {
     return <Navigate to="/admin/login" replace />
   }
 
-  return (
-    <>
-      <AdminNav />
-      {children}
-    </>
-  )
+  return <AdminShell>{children}</AdminShell>
 }
