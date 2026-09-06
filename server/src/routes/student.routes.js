@@ -4,6 +4,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { listOpenSlots } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
+import { instantFor } from '../services/vivaSchedule.js'
 import { getStudentProfile } from '../services/studentDirectoryService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
@@ -106,6 +107,10 @@ router.get(
     const bookings = await listMyBookingsWithViva(req.user.username)
 
     res.json({
+      // The client counts down to a viva window, so it needs a clock it can
+      // trust: it holds the offset between this and its own Date.now(), and a
+      // browser whose clock is minutes off still shows the right remaining time.
+      now: new Date().toISOString(),
       bookings: bookings.map(({ booking: b, viva }) => ({
         id: b._id,
         bookedAt: b.bookedAt,
@@ -116,6 +121,8 @@ router.get(
           position: viva.position,
           startLabel: viva.startLabel,
           endLabel: viva.endLabel,
+          startsAt: instantFor(b.slotId.date, viva.startMinutes),
+          endsAt: instantFor(b.slotId.date, viva.endMinutes),
         },
       })),
     })

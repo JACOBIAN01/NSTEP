@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**80 / 82 done.** Phases 81-82 remain.
+**81 / 82 done.** Phase 82 remains.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it).
 
@@ -31,7 +31,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Infra, tests, docs (72-74) | 72, 73, 74 | — | — |
 | Session list (75-78) | 75, 76, 77, 78 | — | — |
 | Session rename (79) | 79 | — | — |
-| Viva countdown (80-82) | 80 | — | 81, 82 |
+| Viva countdown (80-82) | 80, 81 | — | 82 |
 
 ## Scaffold
 
@@ -295,7 +295,7 @@ The countdown is the second half of that. Three constraints shape it:
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
 | 80 | Done | Client: My Bookings renders the viva window the API already returns — "Your viva 2:36 - 2:48 PM" — alongside the slot hour | A student sees their own twelve-minute window, not just the hour it sits in; a booking whose window could not be derived still renders |
-| 81 | Pending | Server: `vivaSchedule.instantFor(date, minutesPastMidnight)` converts an IST wall-clock minute on a slot's calendar date into an absolute instant (IST is a fixed UTC+5:30, so this is arithmetic, not a timezone lookup). `GET /bookings/me` gains `viva.startsAt`/`viva.endsAt` and a top-level `now` | An instant round-trips to the right UTC moment, including across the IST midnight boundary where the UTC date differs from the slot's date |
+| 81 | Done | Server: `vivaSchedule.instantFor(date, minutesPastMidnight)` converts an IST wall-clock minute on a slot's calendar date into an absolute instant (IST is a fixed UTC+5:30, so this is arithmetic, not a timezone lookup). `GET /bookings/me` gains `viva.startsAt`/`viva.endsAt` and a top-level `now` | An instant round-trips to the right UTC moment, including across the IST midnight boundary where the UTC date differs from the slot's date |
 | 82 | Pending | Client: pure `lib/vivaCountdown.js` (`countdownStateFor`, `formatRemaining`, `tickIntervalFor`) plus the live countdown in My Bookings, corrected by the server-clock offset. Ticks per minute above a minute remaining, per second below, and not at all beyond the two-hour window. `client` gains a `test` script using Node's built-in runner — no new dependency | The four states render with their documented wording, the boundaries are unit-tested, and a page left open crosses from Starts in 1m to Window open without a reload |
 
 The state machine, which is the part worth getting right:

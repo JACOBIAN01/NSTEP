@@ -87,6 +87,18 @@ test('a student sees an open slot and can book it end-to-end', async () => {
   assert.equal(mine.data.bookings.length, 1)
   assert.equal(mine.data.bookings[0].slot.id, slot._id.toString())
 
+  // The client counts down against these, so the response has to carry both a
+  // window as instants and the server's own clock to measure them from.
+  const { viva } = mine.data.bookings[0]
+  assert.equal(viva.position, 0)
+  assert.equal(viva.startLabel, '10:00 AM')
+  assert.equal(viva.startsAt, '2025-09-13T04:30:00.000Z', '10:00 IST is 04:30 UTC')
+  assert.equal(viva.endsAt, '2025-09-13T04:42:00.000Z')
+  assert.ok(
+    Math.abs(Date.now() - Date.parse(mine.data.now)) < 60_000,
+    'the response must carry the server clock so the client can correct its own',
+  )
+
   const adminView = await apiRequest(server.baseUrl, '/admin/sessions', {}, adminCookie)
   assert.equal(adminView.status, 200)
   assert.equal(adminView.data.sessions.length, 1)

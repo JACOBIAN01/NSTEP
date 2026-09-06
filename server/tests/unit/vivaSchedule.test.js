@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   vivaWindowFor,
   assignVivaWindows,
+  instantFor,
+  IST_OFFSET_MINUTES,
   MINUTES_PER_STUDENT,
   SLOT_CAPACITY,
 } from '../../src/services/vivaSchedule.js'
@@ -73,4 +75,43 @@ test('does not mutate the array it is given', () => {
     bookings.map((b) => b._id),
     ['b', 'a'],
   )
+})
+
+test('IST is a fixed UTC+5:30, expressed as minutes', () => {
+  assert.equal(IST_OFFSET_MINUTES, 5 * 60 + 30)
+})
+
+test('a wall-clock minute becomes the matching UTC instant', () => {
+  // 10:00 IST on 6 Sep 2026 is 04:30 UTC the same day.
+  assert.equal(instantFor('2026-09-06', 10 * 60).toISOString(), '2026-09-06T04:30:00.000Z')
+})
+
+test('an early-morning window lands on the previous UTC day', () => {
+  // Anything before 05:30 IST falls on the previous UTC date. Deriving the
+  // instant from the slot's IST calendar string rather than from a UTC date is
+  // what keeps this correct.
+  assert.equal(instantFor('2026-09-06', 2 * 60).toISOString(), '2026-09-05T20:30:00.000Z')
+  assert.equal(instantFor('2026-09-06', 0).toISOString(), '2026-09-05T18:30:00.000Z')
+})
+
+test('a window derived for a position converts to an instant twelve minutes after its predecessor', () => {
+  const first = instantFor('2026-09-06', vivaWindowFor(14, 0).startMinutes)
+  const second = instantFor('2026-09-06', vivaWindowFor(14, 1).startMinutes)
+
+  assert.equal(second - first, MINUTES_PER_STUDENT * 60_000)
+  assert.equal(first.toISOString(), '2026-09-06T08:30:00.000Z')
+})
+
+test("a window's end is its start plus twelve minutes", () => {
+  const window = vivaWindowFor(9, 3)
+
+  assert.equal(
+    instantFor('2026-01-31', window.endMinutes) - instantFor('2026-01-31', window.startMinutes),
+    MINUTES_PER_STUDENT * 60_000,
+  )
+})
+
+test('an unparseable date yields null rather than an Invalid Date', () => {
+  assert.equal(instantFor('not-a-date', 600), null)
+  assert.equal(instantFor('', 600), null)
 })

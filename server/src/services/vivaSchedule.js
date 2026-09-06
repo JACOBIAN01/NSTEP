@@ -24,6 +24,28 @@ export function vivaWindowFor(startHour, position) {
   }
 }
 
+// IST has no daylight saving and has held a single UTC+5:30 offset since the
+// timezone was defined, so converting a slot's wall-clock minute to an instant
+// is arithmetic rather than a timezone lookup.
+export const IST_OFFSET_MINUTES = 330
+
+/**
+ * The absolute instant at which `minutesPastMidnight` IST falls, on a slot's
+ * `date` — a plain `YYYY-MM-DD` IST calendar string, not an instant itself.
+ *
+ * Returns `null` for an unparseable date rather than an Invalid Date, so a
+ * caller cannot serialise `null` where it meant to serialise a time.
+ */
+export function instantFor(date, minutesPastMidnight) {
+  const utcMidnight = Date.parse(`${date}T00:00:00Z`)
+
+  if (Number.isNaN(utcMidnight)) {
+    return null
+  }
+
+  return new Date(utcMidnight + (minutesPastMidnight - IST_OFFSET_MINUTES) * 60_000)
+}
+
 function formatMinutes(totalMinutes) {
   const hour = Math.floor(totalMinutes / 60) % 24
   const minute = totalMinutes % 60
