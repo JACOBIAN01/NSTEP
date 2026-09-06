@@ -2,9 +2,11 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { StudentLogin } from './pages/StudentLogin'
 import { BookSlot } from './pages/BookSlot'
 import { MyBookings } from './pages/MyBookings'
+import { Profile } from './pages/Profile'
 import { AdminLogin } from './pages/AdminLogin'
 import { AdminSlotGrid } from './pages/AdminSlotGrid'
 import { AdminBookings } from './pages/AdminBookings'
+import { AdminStudentProfile } from './pages/AdminStudentProfile'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RequireStudent } from './components/RequireStudent'
 
@@ -30,6 +32,14 @@ function App() {
             </RequireStudent>
           }
         />
+        <Route
+          path="/profile"
+          element={
+            <RequireStudent>
+              <Profile />
+            </RequireStudent>
+          }
+        />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route
           path="/admin/slots"
@@ -44,6 +54,14 @@ function App() {
           element={
             <RequireAdmin>
               <AdminBookings />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/students/:userId"
+          element={
+            <RequireAdmin>
+              <AdminStudentProfile />
             </RequireAdmin>
           }
         />

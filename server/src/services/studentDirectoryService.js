@@ -44,21 +44,21 @@ function cell(row, index) {
 function parseEvaluation(row, evaluation) {
   const start = columnToIndex(evaluation.firstColumn)
 
-  const scores = {}
-  let anyPresent = false
-
-  evaluation.criteria.forEach((criterion, i) => {
+  // Each criterion carries its own label and max, so a consumer can render a
+  // full breakdown from the profile alone without also fetching the rubric.
+  const criteria = evaluation.criteria.map((criterion, i) => {
     const raw = cell(row, start + i)
-    if (raw === '') {
-      scores[criterion.key] = null
-      return
-    }
-    anyPresent = true
     const value = Number(raw)
-    scores[criterion.key] = Number.isFinite(value) ? value : null
+
+    return {
+      key: criterion.key,
+      label: criterion.label,
+      max: criterion.max,
+      score: raw !== '' && Number.isFinite(value) ? value : null,
+    }
   })
 
-  if (!anyPresent) {
+  if (criteria.every((c) => c.score === null)) {
     return null
   }
 
@@ -66,17 +66,17 @@ function parseEvaluation(row, evaluation) {
   const markedAt = cell(row, start + evaluation.criteria.length + 1)
 
   return {
-    scores,
-    // Trust the stored total only if it parses; otherwise recompute so a
+    label: evaluation.label,
+    criteria,
+    // Trust the stored total only if it parses; otherwise recompute, so a
     // hand-edited sheet still renders something coherent.
-    total: Number.isFinite(Number(totalRaw)) && totalRaw !== '' ? Number(totalRaw) : sumScores(scores),
+    total:
+      totalRaw !== '' && Number.isFinite(Number(totalRaw))
+        ? Number(totalRaw)
+        : criteria.reduce((sum, c) => sum + (c.score ?? 0), 0),
     maxTotal: totalMarksFor(evaluation),
     markedAt: markedAt || null,
   }
-}
-
-function sumScores(scores) {
-  return Object.values(scores).reduce((sum, value) => sum + (Number(value) || 0), 0)
 }
 
 function toProfile(row) {

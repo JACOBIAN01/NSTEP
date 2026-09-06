@@ -5,6 +5,7 @@ import { AppShell } from './AppShell'
 const links = [
   { to: '/book', label: 'Book a Slot' },
   { to: '/my-bookings', label: 'My Bookings' },
+  { to: '/profile', label: 'Profile' },
 ]
 
 export function StudentShell({ username, children }) {
