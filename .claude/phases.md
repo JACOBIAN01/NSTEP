@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**74 / 74 done.** All phases complete.
+**74 / 78 done.** Phases 75-78 (bookings list becomes a session list) remain.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -29,6 +29,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Profile pages (65-67) | 65, 66, 67 | — | — |
 | Slot details & marks (68-71) | 68, 69, 70, 71 | — | — |
 | Infra, tests, docs (72-74) | 72, 73, 74 | — | — |
+| Session list (75-78) | — | — | 75, 76, 77, 78 |
 
 ## Scaffold
 
@@ -249,3 +250,24 @@ App-written, authoritative     → Students E:R (marks)
 ```
 
 Left unamended, the rules would forbid the feature that was just built, and `/review` would flag it on every run.
+
+## Session list
+
+The admin bookings table listed one row per booking. Because up to five students share a slot, one session produced up to five near-identical rows — and every row's **Show Details** opened the *same* page, since that page already handles the whole slot. The row was at the wrong grain: the admin's unit of work is the session, not the booking.
+
+The list is now one row per session. The flat per-booking view is removed rather than kept alongside — it answered no question the admin actually has.
+
+Consequences of the regrouping:
+
+- **`Booked At` stops being a column.** It differs per student, so it cannot describe a session. It already appears per student on the details page, next to their viva window, which is where it belongs.
+- **Searching by name or User ID finds the session containing that student**, which is the question behind the search ("when is this student being examined?") rather than a literal row match.
+- **`GET /api/admin/bookings` is replaced by `GET /api/admin/sessions`.** Keeping a flat endpoint nothing calls would leave dead surface; keeping the old name for grouped data would misdescribe it.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 75 | Pending | `bookingService.listSessions()` and `GET /api/admin/sessions`: bookings grouped by slot, each with its students' User IDs and names, ordered by date then hour. One directory read for the whole list, never one per booking. `GET /api/admin/bookings` is removed | A session carries every student booked into it; a student with no directory row still appears, with an empty name; the removed route 404s |
+| 76 | Pending | Client: the bookings page becomes a session list — date, time, capacity, the students in it, and one **Show Details** per session | One session renders as one row regardless of how many students booked it |
+| 77 | Pending | Client: a date filter and a search box matching a student's name or User ID within a session, filtering the fetched list without a round trip, plus a filtered-empty state distinct from having no sessions at all | Picking a date and typing a partial name or id narrows the list; clearing both restores it; matching nothing explains why |
+| 78 | Pending | Documentation: `docs/api-spec.md` — the new endpoint, and the removal of the old one | The documented surface matches the code |
+
+Filtering is deliberately client-side: the endpoint returns the whole list, so filtering in the browser is instant and adds no query parameters to maintain. This does **not** address `database.md` rule 15's call for pagination on this view once a semester's sessions accumulate — grouping reduces the row count by up to 5×, which buys time rather than solving it.
