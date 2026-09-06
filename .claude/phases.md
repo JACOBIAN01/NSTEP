@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**96 / 96 done.** All phases complete.
+**96 / 112 done.** Phases 97-112 remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar).
 
@@ -36,6 +36,10 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Viva countdown in the nav bar (88-89) | 88, 89 | — | — |
 | Countdown seconds (90) | 90 | — | — |
 | Admin status colouring (91-96) | 91, 92, 93, 94, 95, 96 | — | — |
+| Attendance (97-102) | — | — | 97, 98, 99, 100, 101, 102 |
+| Removing one booking (103-105) | — | — | 103, 104, 105 |
+| Coverage (106-109) | — | — | 106, 107, 108, 109 |
+| Login throttling (110-112) | — | — | 110, 111, 112 |
 
 ## Scaffold
 
@@ -377,3 +381,88 @@ Both pages gain a time-derived status, at their own grain: the slot's hour on th
 | 96 | Done | Docs: `docs/api-spec.md` for both changed responses, and `ui-ux.md` rule 15's tone table | The documented shapes match the code |
 
 `unmarked` is deliberately absent from the roster: that page *is* the marking screen, so red there would tell the admin what they are already looking at. A past student simply reads `Done`.
+
+## Attendance
+
+An examiner's only options after a session were five marks or nothing, so a student who never turned up was indistinguishable from one not yet marked — and the `Marks pending` red state from Phase 94 would sit red on those sessions forever.
+
+Each evaluation gains an **attendance column**, making the block eight columns wide:
+
+| | Mid-Point | Final |
+|---|---|---|
+| Attendance | E | M |
+| Five criteria | F-J | N-R |
+| Total | K | S |
+| Marked At | L | T |
+
+The `Students` tab was found holding **315 rows with only `A:D` populated** — the whole marks area was empty. That is why the columns can be laid out properly rather than appended after `R`, and it is why this must land before the first real marking session.
+
+- **Attendance comes first in the block**, because it is the precondition for everything after it.
+- **An absent student's zeros are written server-side**, never taken from the client, so no request can record zeros while claiming the student was present.
+- **Absent clears the red state for free.** `parseEvaluation` returns `null` only when every criterion is blank; zeros parse as a real record, so `marked` is already true and `markedStateOfSession` already reads it as resolved.
+- **Offsets become a named column map.** Today's `firstColumn` plus `start + i` arithmetic would all shift, and an off-by-one here writes into the *neighbouring evaluation's* column — the failure `database.md` rule 8 exists to prevent.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 97 | Pending | `config/rubrics.js`: each evaluation declares its columns by name (`attendance`, `firstCriterion`, `total`, `markedAt`) instead of a single `firstColumn`, and exports `ATTENDANCE` so no literal is repeated | Readers and writers name a column instead of computing a distance to it; `rubrics.test.js`'s block-adjacency assertion is rewritten against the map |
+| 98 | Pending | `studentDirectoryService.js`: range → `Students!A2:T`; parse and write by column name; attendance parsed onto each evaluation and written with the scores; an `Absent` entry has its scores replaced with zeros here | A marks row is eight wide, an absent entry writes `Absent` with five zeros, and a write range still cannot reach `A:D` |
+| 99 | Pending | `scripts/setupSheets.js`: the header derived from the column map rather than the hardcoded `Students!E1:R1`, plus `tests/helpers.js`'s `clearStudentMarks` widened to `T` | The header range and the header array can no longer disagree in length |
+| 100 | Pending | `POST /admin/slots/:id/marks` accepts and validates `attendance` per student; an absent student skips score validation, since their scores are server-supplied | An absent submission with no scores succeeds; a present one still requires all five |
+| 101 | Pending | Client roster: a Present/Absent control per card that disables the inputs and shows `0` when absent, an `Absent` badge, and `allComplete` treating absent as complete | A session of no-shows can be submitted; a present student still gates on all five criteria |
+| 102 | Pending | Docs: `data-model.md` columns, `api-spec.md` marks request, `database.md` rules 1 and 8, `backend.md` rule 16 — all of which name `E:R` literally | No rule or doc still describes a seven-column block |
+
+## Removing one booking
+
+`deleteSlot` was the only path that deleted bookings, and it takes the whole slot — so correcting one student's mistaken booking meant destroying four other students' bookings.
+
+**Removing a student reshuffles the viva windows behind them.** Windows are derived from `bookedAt` order, so dropping the 2nd of 5 moves students 3, 4 and 5 twelve minutes earlier. That is accepted rather than prevented: windows stay derived, and the portal and countdown always show the live time. The confirm dialog says so explicitly, so the admin knows to tell the affected students. `vivaSchedule.js`'s header comment — which claims no partial-removal path exists — stops being true and is corrected in the same phase.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 103 | Pending | `AdminConfig`'s type enum gains `booking_removal`; `bookingService.removeBooking` mirrors `deleteSlot`'s transaction — audit doc first, then the booking delete, an **atomic** `bookedCount` decrement guarded by `$gt: 0`, and the booking's `sync_failures`; the `BookingLog` row is pruned after commit, best-effort. `vivaSchedule.js`'s stale comment corrected | `bookedCount` matches the surviving booking count, the audit names the removed student, and a Sheets failure cannot fail a committed removal |
+| 104 | Pending | `DELETE /api/admin/bookings/:id`, admin-only | The freed student can book another slot in the same release; a malformed id is 400, an unknown one 404, a student 403 |
+| 105 | Pending | Client: a Remove action per roster card behind a confirm dialog, following `ConfirmDeleteDialog`'s pattern — naming the student, warning that later students move earlier, and reporting its own errors inside the panel | The other four bookings survive and the roster reflects the new windows without a reload |
+
+## Coverage
+
+Nothing showed who had **not** booked. With 315 directory rows at five per slot, roughly 63 slots are needed to seat everyone, and no screen answered "who still has no slot in this release" before a deadline.
+
+Two facts shape it: `listStudentProfiles` returns an empty map for an empty id list, so it cannot enumerate the directory and needs a sibling that can; and nothing lists release batches, because `admin_config` is written but never read back.
+
+**A caveat worth writing down:** `Booking.studentUsername` comes from the `Credentials` tab while directory profiles key on the `Students` tab. Coverage by set difference is exact only while those two id spaces agree, so the response reports any id it cannot reconcile rather than silently dropping it.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 106 | Pending | `listAllStudentProfiles()` in `studentDirectoryService.js`, and `GET /admin/batches` listing each `slot_release` with its dates, slot count and seat count | A batch can be chosen by name; the directory can be enumerated without inventing an id list |
+| 107 | Pending | `GET /admin/coverage?batchId=`: seats released, seats taken, and the students holding no booking in that batch — one directory read and one `Booking.find({ batchId })` | The unbooked count reconciles by hand against the sessions list for a small batch |
+| 108 | Pending | Client `/admin/coverage`: batch selector, headline counts, and a table of unbooked students. A third link in `AdminShell` | An admin can see, before a deadline, exactly who still has no slot |
+| 109 | Pending | Docs, including `ui-ux.md` rule 12, which states two links per role is the target | The documented navigation matches the shipped one |
+
+## Login throttling
+
+Every login attempt is an unthrottled live read of a spreadsheet holding 315 plaintext passwords. Beyond credential stuffing, that makes login a denial-of-service on itself: `architecture.md` already notes the Sheets per-minute quota is the ceiling on login throughput, with no retry on a rate-limited read.
+
+- **Mongo-backed, not in-memory.** `CLAUDE.md` requires stateless handlers and both ADR 0002 and 0004 state there is no shared memory between invocations, so an in-memory counter is bypassed by hitting a parallel instance and reset on every recycle. `sync_failures` is the precedent for a persisted counter; a TTL index expires records without a second cron.
+- **Keyed on username, never IP.** 315 students on one campus network share an egress IP, so IP-based locking would lock out the whole cohort on exam day. `trust proxy` is also unset, so `req.ip` is the proxy's address anyway.
+- **The lock is recorded for the submitted username whether or not it exists**, and the response stays the generic invalid-credentials message, so the endpoint cannot be used to discover valid usernames.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 110 | Pending | `models/LoginAttempt.js` — failures, window start and lock expiry, with a TTL index | A record expires on its own; no cleanup job is added |
+| 111 | Pending | `services/loginThrottle.js` applied to both `POST /auth/login` and `POST /admin/auth/login` — the two paths are separate, so covering one would leave the other the soft target | N failures lock that username with a `429`; a different username is unaffected; a success clears the record |
+| 112 | Pending | Docs: `data-model.md`, `api-spec.md`'s `429`, and a new rate-limiting rule in `security.md`, which has none today | The documented behaviour matches the code |
+
+## Pagination — deferred
+
+`database.md` rule 15 calls for pagination on this view "once volume grows", immediately followed by "do not optimize prematurely". Grouping by slot already cut the row count fivefold and the date filter narrows further, so at roughly 63 slots per release the list is not the problem yet.
+
+**Trigger:** revisit when a single `/admin/sessions` response exceeds ~500 sessions, or the endpoint is measurably slow.
+
+**Resolve first, or a paginated list will be wrong rather than merely partial:**
+
+- `Next` is chosen across every session, so the server must name it — otherwise page one claims a session is next when an earlier one is on page two.
+- The date filter's options are derived from the loaded rows, and its stated invariant is that it "cannot select an empty result by mistake". Paginate the fetch and it can only offer the current page's dates.
+- Student search matches inside each session's roster, which works only because every session is in the browser. Under pagination it silently becomes "search this page".
+- `Showing X of Y sessions` reads `sessions.length` as a total, which would become a page size.
+
+Rule 15 also still says "the admin bookings view", a name retired in Phase 79; that wording is corrected whenever this is picked up.
