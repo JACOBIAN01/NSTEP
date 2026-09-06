@@ -2,7 +2,9 @@ import mongoose from 'mongoose'
 import { AdminConfig } from '../models/AdminConfig.js'
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
+import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
+import { deleteBookingLogRows } from './sheetsSyncService.js'
 
 function toSlotDTO(slot) {
   return {
@@ -190,7 +192,7 @@ export async function deleteSlot(slotId, changedBy) {
   }
 
   const session = await mongoose.startSession()
-  let removedBookings = 0
+  let removedBookingIds = []
 
   try {
     await session.withTransaction(
@@ -202,6 +204,7 @@ export async function deleteSlot(slotId, changedBy) {
         }
 
         const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt').session(session)
+        const bookingIds = bookings.map((b) => b._id)
 
         // Written before the deletes, inside the same transaction: once the bookings
         // are gone nothing else records who held them.
@@ -228,7 +231,11 @@ export async function deleteSlot(slotId, changedBy) {
         await Booking.deleteMany({ slotId }).session(session)
         await Slot.deleteOne({ _id: slotId }).session(session)
 
-        removedBookings = bookings.length
+        // An unresolved failure row would let the retry job re-append these
+        // bookings to the sheet after the cleanup below has already run.
+        await SyncFailure.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
+
+        removedBookingIds = bookingIds
       },
       { timeoutMS: DELETE_TRANSACTION_TIMEOUT_MS },
     )
@@ -245,7 +252,13 @@ export async function deleteSlot(slotId, changedBy) {
     await session.endSession()
   }
 
-  return { removedBookings }
+  // Best-effort, non-blocking: the deletion is already committed above. A Sheets
+  // outage must never turn a successful deletion into an error for the admin.
+  deleteBookingLogRows(removedBookingIds.map(String)).catch((err) => {
+    console.error('Booking log cleanup failed:', err.message)
+  })
+
+  return { removedBookings: removedBookingIds.length }
 }
 
 export async function setSlotOpenState(slotId, isOpenByAdmin) {

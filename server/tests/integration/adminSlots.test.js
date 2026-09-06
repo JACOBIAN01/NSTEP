@@ -1,7 +1,13 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { startTestServer, apiRequest, disconnectTestDb } from '../helpers.js'
+import {
+  startTestServer,
+  apiRequest,
+  disconnectTestDb,
+  readBookingLogIds,
+  deleteBookingLogRowsByBookingId,
+} from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { AdminConfig } = await import('../../src/models/AdminConfig.js')
@@ -10,6 +16,10 @@ const { Booking } = await import('../../src/models/Booking.js')
 let server
 let adminCookie
 let studentCookie
+
+// Rows this file writes to the real BookingLog tab. The deletion test is meant
+// to remove its own row; this is the net for when it doesn't.
+const strayBookingLogIds = []
 
 before(async () => {
   server = await startTestServer()
@@ -34,6 +44,12 @@ beforeEach(async () => {
 })
 
 after(async () => {
+  try {
+    await deleteBookingLogRowsByBookingId(strayBookingLogIds)
+  } catch (err) {
+    console.error('BookingLog cleanup failed (leftover test rows may remain):', err.message)
+  }
+
   await Slot.deleteMany({})
   await AdminConfig.deleteMany({})
   await Booking.deleteMany({})
@@ -310,4 +326,51 @@ test('an unauthenticated request cannot remove a slot', async () => {
 
   assert.equal(res.status, 401)
   assert.equal(await Slot.countDocuments({ _id: slot._id }), 1)
+})
+
+test('removing a slot also removes its rows from the BookingLog sheet', async () => {
+  const { appendBookingLog } = await import('../../src/services/sheetsSyncService.js')
+
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
+  const slot = await Slot.create({
+    date: '2027-09-05',
+    startHour: 11,
+    endHour: 12,
+    batchId: config._id,
+    isOpenByAdmin: true,
+    bookedCount: 1,
+  })
+  const booking = await Booking.create({
+    slotId: slot._id,
+    studentUsername: 'teststudent',
+    batchId: config._id,
+    bookedAt: new Date(),
+  })
+  const bookingId = booking._id.toString()
+  strayBookingLogIds.push(bookingId)
+
+  // Awaited rather than relying on the fire-and-forget append's timing, so the
+  // row is definitely present before the deletion is asked to remove it.
+  await appendBookingLog({
+    bookingId,
+    date: slot.date,
+    startHour: slot.startHour,
+    studentUsername: booking.studentUsername,
+    bookedAt: booking.bookedAt,
+    source: 'booking',
+  })
+  assert.ok((await readBookingLogIds()).includes(bookingId), 'the row must exist before the delete')
+
+  const res = await removeSlot(slot._id, adminCookie)
+  assert.equal(res.status, 200)
+
+  // The cleanup is fire-and-forget, so poll rather than assert immediately.
+  let ids = []
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    ids = await readBookingLogIds()
+    if (!ids.includes(bookingId)) break
+  }
+
+  assert.ok(!ids.includes(bookingId), 'the mirrored row must be gone from the sheet')
 })

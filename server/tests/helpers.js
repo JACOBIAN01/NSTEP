@@ -88,6 +88,18 @@ export async function deleteBookingLogRowsByBookingId(bookingIds) {
   await deleteBookingLogRows(bookingIds)
 }
 
+// Reads column A of the real BookingLog tab, for tests that assert a row was
+// written or removed there.
+export async function readBookingLogIds() {
+  const { getSheetsClient } = await import('../src/config/sheetsClient.js')
+  const sheets = getSheetsClient()
+  const { data } = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEETS_SPREADSHEET_ID,
+    range: 'BookingLog!A:A',
+  })
+  return (data.values ?? []).map((row) => row[0])
+}
+
 export async function apiRequest(baseUrl, path, opts = {}, cookie) {
   const res = await fetch(baseUrl + path, {
     ...opts,

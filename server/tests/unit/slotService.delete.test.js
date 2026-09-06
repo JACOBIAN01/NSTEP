@@ -159,3 +159,37 @@ test('a student freed by a deletion can book another slot in the same release', 
   assert.equal(rebooking.slotId.toString(), survivor._id.toString())
   assert.equal((await Slot.findById(survivor._id)).bookedCount, 1)
 })
+
+test('drops unresolved sync_failures for the deleted bookings, leaving others alone', async () => {
+  const slot = await createSlot({ bookedCount: 1 })
+  const booking = await bookingFor(slot, 'alice')
+  const unrelatedBookingId = new mongoose.Types.ObjectId()
+
+  await SyncFailure.create([
+    { bookingId: booking._id, payload: {}, attempts: 1, lastError: 'boom' },
+    { bookingId: unrelatedBookingId, payload: {}, attempts: 1, lastError: 'boom' },
+  ])
+
+  await deleteSlot(slot._id.toString(), 'admin')
+
+  assert.equal(
+    await SyncFailure.countDocuments({ bookingId: booking._id }),
+    0,
+    'a pending retry would otherwise re-append the deleted booking to the sheet',
+  )
+  assert.equal(await SyncFailure.countDocuments({ bookingId: unrelatedBookingId }), 1)
+})
+
+test('succeeds even though the booking-log cleanup cannot reach Sheets', async () => {
+  // disableSheetsWrites() at the top of this file points every Sheets call at a
+  // spreadsheet id that cannot exist, so the fire-and-forget cleanup genuinely
+  // fails here. The deletion must still resolve and still be committed.
+  const slot = await createSlot({ bookedCount: 1 })
+  await bookingFor(slot, 'alice')
+
+  const result = await deleteSlot(slot._id.toString(), 'admin')
+
+  assert.equal(result.removedBookings, 1)
+  assert.equal(await Slot.countDocuments({ _id: slot._id }), 0)
+  assert.equal(await Booking.countDocuments({ slotId: slot._id }), 0)
+})
