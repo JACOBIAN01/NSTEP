@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**79 / 79 done.** All phases complete.
+**80 / 82 done.** Phases 81-82 remain.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -31,6 +31,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Infra, tests, docs (72-74) | 72, 73, 74 | — | — |
 | Session list (75-78) | 75, 76, 77, 78 | — | — |
 | Session rename (79) | 79 | — | — |
+| Viva countdown (80-82) | 80 | — | 81, 82 |
 
 ## Scaffold
 
@@ -280,3 +281,30 @@ Phases 75-78 changed the page's content from bookings to sessions but left the r
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
 | 79 | Done | Nav label becomes "Sessions" and the route becomes `/admin/sessions`; `/admin/bookings` redirects to it so an existing bookmark or shared link still works; the roster page's back button follows. `ui-ux.md` and `frontend.md` navigation trees updated to match | The nav reads "Sessions", the old URL redirects rather than 404s, and no rule documents the old label |
+
+## Viva countdown
+
+Phase 64 derived each student's twelve-minute viva window and served it on `GET /api/bookings/me`, but no student-facing page ever rendered it — `startLabel` appears only on the admin roster. A student booked into a 2-3 PM slot cannot tell whether they are on at 2:00 or 2:48, which is the entire point of staggering them.
+
+The countdown is the second half of that. Three constraints shape it:
+
+- **A countdown implies a precision the schedule does not have.** Windows are derived from booking order, and real vivas overrun. The wording must never assert that a student's turn *has begun* — only that their window is open and they should stay available. A portal that says "you're on now" while the examiner is twenty minutes behind is worse than one that says nothing.
+- **The browser clock is not trustworthy.** The response carries the server's `now`, and the client holds the offset it implies, so a machine whose clock is minutes off still counts down correctly. This needs no new endpoint.
+- **A countdown is only worth showing when it can change behaviour.** "In 3 days 4 hours" is noise. Ticking starts two hours out; before that the absolute date is the whole answer.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 80 | Done | Client: My Bookings renders the viva window the API already returns — "Your viva 2:36 - 2:48 PM" — alongside the slot hour | A student sees their own twelve-minute window, not just the hour it sits in; a booking whose window could not be derived still renders |
+| 81 | Pending | Server: `vivaSchedule.instantFor(date, minutesPastMidnight)` converts an IST wall-clock minute on a slot's calendar date into an absolute instant (IST is a fixed UTC+5:30, so this is arithmetic, not a timezone lookup). `GET /bookings/me` gains `viva.startsAt`/`viva.endsAt` and a top-level `now` | An instant round-trips to the right UTC moment, including across the IST midnight boundary where the UTC date differs from the slot's date |
+| 82 | Pending | Client: pure `lib/vivaCountdown.js` (`countdownStateFor`, `formatRemaining`, `tickIntervalFor`) plus the live countdown in My Bookings, corrected by the server-clock offset. Ticks per minute above a minute remaining, per second below, and not at all beyond the two-hour window. `client` gains a `test` script using Node's built-in runner — no new dependency | The four states render with their documented wording, the boundaries are unit-tested, and a page left open crosses from Starts in 1m to Window open without a reload |
+
+The state machine, which is the part worth getting right:
+
+| State | When | Reads |
+|---|---|---|
+| `scheduled` | more than 2h before the window opens | absolute date and time only, no ticking |
+| `soon` | within 2h, before it opens | "Starts in 1h 14m" / "Starts in 14m" / "Starts in 43s" |
+| `open` | between start and end | "Your window is open — stay available." |
+| `elapsed` | after the end | "Window elapsed" |
+
+The ticking number carries no `aria-live` region deliberately: announcing a changing count every second would bury the durable information, which is the absolute window time beside it.

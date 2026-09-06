@@ -46,6 +46,11 @@ export function MyBookings() {
               <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4">
                 <div>
                   <p className="font-medium text-ink">{formatSlotRange(b.slot)}</p>
+                  {b.viva && (
+                    <p className="mt-0.5 text-sm text-ink">
+                      Your viva {b.viva.startLabel} - {b.viva.endLabel}
+                    </p>
+                  )}
                   <p className="mt-0.5 text-xs text-ink-muted">
                     Booked {formatBookedAt(b.bookedAt)}
                   </p>
