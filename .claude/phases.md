@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**57 / 57 done.** All phases complete.
+**57 / 74 done.** Phases 58-74 (student directory, sheet-backed admin auth, VIVA marks) approved via plan mode.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -22,6 +22,13 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Admin slot deletion (39-44) | 39, 40, 41, 42, 43, 44 | — | — |
 | Booking-log cleanup on deletion (45-47) | 45, 46, 47 | — | — |
 | Visual system (48-57) | 48, 49, 50, 51, 52, 53, 54, 55, 56, 57 | — | — |
+| Sheet setup & credentials (58-59) | — | — | 58, 59 |
+| Sheets service layer (60-62) | — | — | 60, 61, 62 |
+| Admin auth from sheet (63) | — | — | 63 |
+| Viva timing (64) | — | — | 64 |
+| Profile pages (65-67) | — | — | 65, 66, 67 |
+| Slot details & marks (68-71) | — | — | 68, 69, 70, 71 |
+| Infra, tests, docs (72-74) | — | — | 72, 73, 74 |
 
 ## Scaffold
 
@@ -178,3 +185,67 @@ Constraints:
 | 55 | Done | Apply to `MyBookings` and `AdminBookings` | Both lists render with the new system, including empty and loading states |
 | 56 | Done | Apply to `AdminSlotGrid` — widen the layout off `max-w-3xl` (per `ui-ux.md` rule 6, data-heavy screens should not sit in a narrow centred column), restyle the release form, the slot table and the delete dialog | Release, toggle and delete all still work; the grid uses the available width |
 | 57 | Pending | Update `.claude/rules/ui-ux.md` to describe the delivered system (radii, elevation, motion, type scale, token names) and reconcile the rules that currently forbid what the redesign introduces | No rule contradicts the shipped UI; `grep` finds no remaining raw hex literals in `client/src` |
+
+## Student directory, sheet-backed admin auth, and VIVA marks
+
+Two new spreadsheet tabs arrived that the app knew nothing about: `Students` (314 real rows — `User ID`, `Enrollment No`, `Name`, `Email`) and `Admin` (`username`, `password`, initially with no data rows). This group turns the sheet into the real student directory and admin credential store, and adds the evaluation workflow the product exists to serve. Full design in the approved plan.
+
+Decisions taken with the user:
+
+- **Student username is the `User ID`** — unique across all 314 rows, stable if a name or email changes, short enough to type at a login screen. It becomes the `studentUsername` on every booking.
+- **Passwords are random 8 characters, generated once.** The generator is idempotent by construction: it skips any `User ID` already present in `Credentials`, so a re-run never rotates a live password.
+- **Marks are written to the `Students` tab, never `Credentials`.** The marks writer only ever targets `E:R` on one located row, so columns `A:D` (identity) are never inside a write range — a bad range becomes a cosmetic bug rather than a corrupted directory.
+- **Profiles are visible to the student who owns them and to any admin.** The student endpoint derives the id from the verified JWT and ignores any client-supplied one.
+- **Viva start times are derived, never stored** — 60 minutes ÷ the 5-student cap = 12 minutes each, ordered by `bookedAt`. Positions are stable because no partial-booking removal exists; only whole-slot deletion does.
+- **Admin auth is sheet-only, with no env fallback.** `ADMIN_PASSWORD` stops gating login.
+
+### The rubrics are two evaluations, not one
+
+Five criteria, both evaluations, different maxima — which is why the rubric set is **data, not fields**. It lives in `server/src/config/rubrics.js` and the client renders its inputs from `GET /api/admin/rubrics`. Duplicating the maxima client-side would guarantee a drift bug that silently accepts an out-of-range mark.
+
+| Criterion | Mid-Point | Final |
+|---|---|---|
+| Presentation content | 10 | 15 |
+| Communication and presentation structure | 10 | 10 |
+| Work validation | 10 | 15 |
+| Learning and progress | 10 | 15 |
+| Student contribution and ownership | 10 | 15 |
+| **Total** | **50** | **70** |
+
+### Sheet schema
+
+`Credentials` grows to `A:F` — `username | password | studentName | userId | enrollmentNo | email`. `userId` mirrors `username` by design so the tab reads standalone; the generator writes both from one source and never rewrites a row, so they cannot drift.
+
+`Students` grows to `A:R` — `A:D` identity (never written by the app), `E:I` Mid-Point criteria, `J:K` Mid-Point total and timestamp, `L:P` Final criteria, `Q:R` Final total and timestamp.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 58 | Pending | Extend `scripts/setupSheets.js`: new `Credentials!A1:F1` and `Students!E1:R1` headers, ensure `Admin!A1:B1`, and seed a `testadmin` row for the integration suite | Re-running the script leaves all three tabs with correct headers and existing data untouched |
+| 59 | Pending | New `scripts/generateCredentials.js`: read `Students!A2:D`, skip any `User ID` already in `Credentials`, append the rest with random 8-char passwords in one batched call | First run reports `created 314, skipped 1`; a second run reports `created 0, skipped 315` and leaves every password byte-identical |
+| 60 | Pending | `verifyCredentials` reads `Credentials!A2:F` and returns the identity fields alongside `username`/`studentName` | A login returns the extra fields; existing callers are unaffected |
+| 61 | Pending | `verifyAdminCredentials(username, password)` reading `Admin!A2:B`, matched on column A, compared with the existing `secureCompare` | A correct pair verifies; a wrong password, unknown username, and empty tab all fail closed |
+| 62 | Pending | `services/studentDirectoryService.js` + `config/rubrics.js`: `getStudentProfile`, `listStudentProfiles` (one read per slot, no N+1), `writeMarks` (validates against the config, computes the total server-side, updates only that row's evaluation range) | Each function works against the real sheet; an out-of-range score is rejected before any write |
+| 63 | Pending | Admin login takes `{username, password}`; the JWT carries the username; `/admin/me` returns it; `AdminShell` and `AdminLogin` show it; slot audit records the real username instead of the string `'admin'`; `ADMIN_PASSWORD` leaves the login path | Admin logs in with a sheet row; the old env password no longer works; audit docs name the actual admin |
+| 64 | Pending | `services/vivaSchedule.js`: position and start time from `bookedAt` order (`startHour:00 + position × 12min`), wired into `GET /bookings/me` | Three students in one slot get times 12 minutes apart, in booking order |
+| 65 | Pending | `GET /api/students/me` and `GET /api/admin/students/:userId` | A student reads only their own profile; an admin reads any; a student calling the admin route gets 403 |
+| 66 | Pending | Client `/profile` page + a `Profile` nav link in `StudentShell` | A student sees their details and both evaluations, with an unevaluated state where marks are absent |
+| 67 | Pending | Client `/admin/students/:userId` page | An admin can open any student's profile from the slot-details page |
+| 68 | Pending | Add `{ slotId: 1 }` to the `Booking` schema | The index exists; `deleteSlot` and the new details query both use it |
+| 69 | Pending | `GET /api/admin/slots/:id/bookings` — the slot plus every booking on it with name, `bookedAt`, viva start time and existing marks | One sheet read regardless of student count; 404 for an unknown slot, 400 for a malformed id |
+| 70 | Pending | `GET /api/admin/rubrics` and `POST /api/admin/slots/:id/marks` for the whole slot in one submit | Valid marks land in the right columns with a server-computed total; any invalid score rejects the entire request before writing |
+| 71 | Pending | Client: **Show Details** on each `AdminBookings` row, and the `/admin/slots/:slotId/details` page — five inputs per student rendered from the fetched rubric, an evaluation selector, live totals, one submit | An admin can enter and submit marks for a whole slot end-to-end from the browser |
+| 72 | Pending | `vercel.json` SPA fallback — it currently routes `/(.*)` to `/client/dist/$1` with no `index.html` fallback, so a hard refresh on any client route 404s (a latent bug the new param routes would expose) | A hard refresh on a param route serves the app |
+| 73 | Pending | Tests: generator idempotency, admin credential verification, rubric validation and server-side totals, viva-time computation, marks-row location; integration coverage for admin sheet login, profile ownership, and the marks round-trip | Full suite green |
+| 74 | Pending | Docs: `data-model.md`, `api-spec.md`, `.env.example`, README, `deployment.md`, and the rules amendments below | No doc or rule contradicts the shipped behaviour |
+
+### Rules this group must amend (phase 74)
+
+`database.md` rule 8 currently states *"the application never writes back to the `Credentials` tab"*, and rule 26's checklist requires *"no Sheets writes for anything but the booking-log mirror"*; `backend.md` rule 16 says *"no writing student data back to the Credentials sheet from the app"*. Marks entry makes the `Students` tab a **third** write target, from the running application rather than a script. Phase 74 must restate the split as:
+
+```text
+Sheets-owned, app never writes → Students A:D (identity); Credentials (via out-of-band script only)
+App-pushed mirror              → BookingLog (best-effort)
+App-written, authoritative     → Students E:R (marks)
+```
+
+Left unamended, the rules would forbid the feature that was just built, and `/review` would flag it on every run.
