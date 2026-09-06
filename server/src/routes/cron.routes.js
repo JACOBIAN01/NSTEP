@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { AppError } from '../utils/AppError.js'
+import { secureCompare } from '../utils/secureCompare.js'
 import { retryFailedSyncs } from '../services/sheetsSyncService.js'
 
 const router = Router()
@@ -8,7 +9,9 @@ const router = Router()
 router.get(
   '/retry-sync',
   asyncHandler(async (req, res) => {
-    if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+    const [scheme, token] = (req.headers.authorization ?? '').split(' ')
+
+    if (scheme !== 'Bearer' || !secureCompare(token, process.env.CRON_SECRET)) {
       throw new AppError('Unauthorized.', 401, 'UNAUTHENTICATED')
     }
 

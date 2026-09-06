@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
+import { secureCompare } from '../utils/secureCompare.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
@@ -105,7 +106,7 @@ router.post('/auth/login', (req, res) => {
     throw new AppError('Password is required.', 400, 'VALIDATION_ERROR')
   }
 
-  if (password !== process.env.ADMIN_PASSWORD) {
+  if (!secureCompare(password, process.env.ADMIN_PASSWORD)) {
     throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS')
   }
 
