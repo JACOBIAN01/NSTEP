@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
+import { Card } from '../components/Card'
+import { Field } from '../components/Field'
+import { Button } from '../components/Button'
 
 export function StudentLogin() {
   const [username, setUsername] = useState('')
@@ -24,47 +27,50 @@ export function StudentLogin() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded border border-[#D9E2EC] p-6"
-      >
-        <h1 className="text-lg font-semibold text-[#172B4D]">Student Login</h1>
-        <div>
-          <label htmlFor="username" className="mb-1 block text-sm text-[#5B6B7A]">
-            Username
-          </label>
-          <input
-            id="username"
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="w-full rounded border border-[#D9E2EC] px-3 py-2 focus:border-[#2B78BC] focus:outline-none"
-            required
-          />
+    <main className="flex min-h-screen items-center justify-center px-4 py-12">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 text-center">
+          <h1 className="text-display font-semibold text-ink">NSTEP</h1>
+          <p className="mt-1 text-sm text-ink-muted">Sign in to book your slot.</p>
         </div>
-        <div>
-          <label htmlFor="password" className="mb-1 block text-sm text-[#5B6B7A]">
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded border border-[#D9E2EC] px-3 py-2 focus:border-[#2B78BC] focus:outline-none"
-            required
-          />
-        </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded bg-[#174473] px-4 py-2 text-white hover:bg-[#2B78BC] disabled:opacity-50"
-        >
-          {loading ? 'Logging in...' : 'Log In'}
-        </button>
-      </form>
+
+        <Card>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Field
+              label="Username"
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+            />
+            <Field
+              label="Password"
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+
+            <Button type="submit" loading={loading} loadingLabel="Signing in..." className="w-full">
+              Sign In
+            </Button>
+          </form>
+        </Card>
+
+        <p className="mt-6 text-center text-xs text-ink-muted">
+          Credentials are issued by your administrator.
+        </p>
+      </div>
     </main>
   )
 }
