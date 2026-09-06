@@ -164,8 +164,8 @@ Good use cases:
 
 * Slot summary
 * Booking capacity for a slot
-* Weekend release status
-* Admin slot-template summary
+* Slot release status
+* Admin slot-release summary
 
 Cards should remain visually lightweight.
 
@@ -284,7 +284,7 @@ The student view should answer important questions quickly:
 
 * Who am I?
 * Which slots are currently open for booking?
-* Have I already booked a slot this weekend?
+* Have I already booked a slot in the currently open release?
 * Is my slot confirmed, and for when?
 
 Do not overload the view with secondary information.
@@ -339,8 +339,8 @@ Only visualize information when visualization improves understanding.
 
 For example:
 
-* Slot occupancy across a weekend
-* Weekend release history
+* Slot occupancy across a date range
+* Slot release history
 
 Do not add charts merely to make the dashboard look sophisticated.
 
@@ -441,7 +441,7 @@ No slots are open for booking yet.
 
 You haven't booked a slot yet.
 
-No bookings yet for this weekend.
+No bookings yet for this release.
 ```
 
 Where appropriate, explain the next action.

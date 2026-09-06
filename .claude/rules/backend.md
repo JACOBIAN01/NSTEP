@@ -77,7 +77,7 @@ Examples:
 
 ```text
 bookingService        # atomic booking, join-existing-slot, capacity enforcement
-slotService            # hour-template CRUD, weekend release logic
+slotService            # date-range slot release (batch-scoped), open/close toggle
 sheetsSyncService      # live credential lookup, async booking-log append + retry
 authService            # login/logout, JWT sign/verify
 ```
@@ -94,11 +94,11 @@ Validate all important external input on the backend.
 
 Validate:
 
-* Request body (e.g. `{ slotId }` for booking, `{ startHour, endHour }` for template entries)
+* Request body (e.g. `{ slotId }` for booking, `{ days: [{ date, hourBlocks }] }` for a slot release)
 * Query parameters (e.g. date filters)
 * Route parameters (e.g. `:id` is a valid ObjectId)
 * Username/password shape on login
-* Admin configuration values (hour ranges are sane, dates are valid Saturdays/Sundays)
+* Admin configuration values (hour ranges are sane, dates are valid calendar dates not in the past)
 
 Never assume frontend validation is sufficient.
 
@@ -180,8 +180,7 @@ POST   /api/bookings
 GET    /api/bookings/me
 
 POST   /api/admin/auth/login
-GET    /api/admin/slot-template
-PUT    /api/admin/slot-template
+GET    /api/admin/slots
 POST   /api/admin/slots/release
 PATCH  /api/admin/slots/:id
 GET    /api/admin/bookings
@@ -449,7 +448,7 @@ Never trust:
 
 The booking write is the one place transactions are required: the atomic `Slot.findOneAndUpdate` capacity gate and the `Booking.create` insert must succeed or fail together (see [docs/architecture.md](../../docs/architecture.md)).
 
-Do not use transactions for independent operations (e.g. the hour-template CRUD) without a clear reason.
+Do not use transactions for independent operations (e.g. a slot release, or toggling `isOpenByAdmin`) without a clear reason.
 
 ---
 

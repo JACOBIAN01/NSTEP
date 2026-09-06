@@ -6,7 +6,7 @@ All work must be committed using small, meaningful commits. Never bundle a large
 Claude must never run `git push`, under any circumstances. Committing locally is fine; all pushes to any remote are done manually by the user.
 
 ## Project Overview
-A slot-booking system for students, where an admin pre-provisions login credentials and controls which one-hour weekend slots are bookable. Students log in and book into a slot (joining an existing one if under capacity) up to a hard cap of 5 per slot.
+A slot-booking system for students, where an admin pre-provisions login credentials and controls which one-hour slots are bookable. Students log in and book into a slot (joining an existing one if under capacity) up to a hard cap of 5 per slot. A student may hold at most one booking per admin release ("batch"), and can book again once a different batch is released.
 
 ## Tech Stack
 - Language/Runtime: Node.js
@@ -18,9 +18,9 @@ A slot-booking system for students, where an admin pre-provisions login credenti
 See [docs/architecture.md](docs/architecture.md) and [docs/data-model.md](docs/data-model.md) for full detail.
 
 ## Data Model Summary
-- `slots` (Mongo): date, startHour, endHour, weekNumber, isOpenByAdmin, bookedCount
-- `bookings` (Mongo): slotId, studentUsername, bookedAt — unique on (slotId, studentUsername)
-- `admin_config` (Mongo): slot-hour template + weekend release log
+- `slots` (Mongo): date, startHour, endHour, batchId, isOpenByAdmin, bookedCount
+- `bookings` (Mongo): slotId, studentUsername, batchId, bookedAt — unique on (batchId, studentUsername)
+- `admin_config` (Mongo): slot release batches (`type: 'slot_release'`), each holding the exact `{date, hourBlocks}` payload an admin submitted
 - `Credentials` tab (Google Sheet): username, password, studentName — read live on every login
 - `BookingLog` tab (Google Sheet): async mirror of `bookings`, non-blocking
 
@@ -29,12 +29,13 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 ## Critical Business Rules (re-read before touching booking logic)
 1. Students log in with credentials ADMIN creates/provides — no self-signup.
 2. After login, students see available slots and can book one.
-3. Bookable days: Saturday and Sunday only, starting 12 September 2025.
-4. Slots are released in phases — admin opens the next 4 weekends first, then opens further weekends later (rolling, admin-controlled).
+3. Bookable days: any calendar date the admin explicitly picks — there is no Saturday/Sunday restriction.
+4. Slots are released in admin-picked date-range batches (one `POST /admin/slots/release` call = one batch); admin controls exactly which dates and hours each batch covers.
 5. Each slot is exactly 1 hour long.
 6. Admin controls which slots (date + hour) are open/visible to students — nothing is bookable unless admin has explicitly enabled it.
 7. Booking: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 5 students/slot; full slot shows FULL/blocked.
-8. All data (students, slots, bookings, admin config) is stored in a structured, normalized way — split across MongoDB collections and Google Sheets tabs (see Data Model Summary), never as one messy flat store.
+8. A student may hold at most one booking per batch — booking a different slot in the same batch is rejected, but a student can book again once a different batch is released.
+9. All data (students, slots, bookings, admin config) is stored in a structured, normalized way — split across MongoDB collections and Google Sheets tabs (see Data Model Summary), never as one messy flat store.
 
 ## Conventions
 - Naming: camelCase for JS/TS, snake_case is not used — MongoDB fields also use camelCase (e.g. `startHour`, `bookedCount`)
@@ -57,7 +58,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 - Do NOT run `git push` (or any command that pushes to a remote) for any reason — the user pushes manually, always.
 - Do NOT let a slot's `bookedCount` exceed 5 under any circumstance, including concurrent requests — capacity checks must be atomic (a single conditional DB operation), never a separate read-then-write.
 - Do NOT allow booking on a slot the admin has not explicitly opened (`isOpenByAdmin: true`), checked server-side on every write — never trust a client-side filtered list.
-- Do NOT allow the same student to book the same slot twice — enforced via a unique index on `(slotId, studentUsername)`, not just an application-level check.
+- Do NOT allow a student to hold more than one booking per batch (this also blocks booking the same slot twice, since a slot's batch never changes) — enforced via a unique index on `(batchId, studentUsername)`, not just an application-level check.
 - Do NOT lose or block a booking because of a Google Sheets failure, timeout, or rate limit — the Sheets sync is async and best-effort; MongoDB is the sole source of truth for bookings.
 - Do NOT cache student credentials — always read the Google Sheet live on login, per the agreed design.
 - Do NOT introduce a local file-based datastore (e.g. .xlsx) — the deployment target (Vercel serverless) has no persistent local filesystem.

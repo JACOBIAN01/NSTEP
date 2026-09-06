@@ -3,14 +3,15 @@
 ## Business rules (fixed scope)
 1. Students log in with credentials ADMIN creates/provides — no self-signup.
 2. After login, students see available slots and can book one.
-3. Bookable days: Saturday and Sunday only, starting 12 September 2025.
-4. Slots released in phases: admin opens the next 4 weekends first, then opens further weekends later (rolling, admin-controlled).
+3. Bookable days: any calendar date the admin explicitly picks, via a start/end date range — no Saturday/Sunday restriction.
+4. Slots are released in admin-picked date-range batches (one release action = one batch, covering explicit dates and hours the admin chose that call); admin controls exactly which dates and hours each batch covers.
 5. Each slot is exactly 1 hour long.
 6. Admin controls which slots (date + hour) are open/visible to students — nothing is bookable unless admin explicitly enabled it.
 7. Booking logic: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 5 students/slot; full slot shows FULL/blocked.
-8. Timezone: IST (Asia/Kolkata) for all slot times.
-9. Slot hours are configurable by admin, not hardcoded (admin defines the hour-block template).
-10. Admin gets a minimal UI: open/close slots, view bookings — not a manually-edited file.
+8. A student may hold at most one booking per batch — booking a different slot in the same batch is rejected, but a student can book again once a different batch is released.
+9. Timezone: IST (Asia/Kolkata) for all slot times.
+10. Slot hours are configurable by admin per release, either the same hours for every day in the range or custom hours per individual day — not hardcoded.
+11. Admin gets a minimal UI: pick a date range and hours, open/close slots, view bookings — not a manually-edited file.
 
 ## Data store decisions
 - Student credentials: Google Sheet, read live via Sheets API on every login. No MongoDB cache.

@@ -35,6 +35,5 @@ Before pointing real students at the deployed app:
 
 - [ ] Remove the `teststudent` row from the `Credentials` tab (used throughout development/testing — see the "NSTEP MasterSheet reference" note) and confirm the `BookingLog` tab has no leftover test rows.
 - [ ] Confirm the `nstep` MongoDB database is empty of test data (`slots`, `bookings`, `adminconfigs`, `syncfailures` collections) — the admin should start from a clean slate.
-- [ ] Admin sets the real slot-hour template (`PUT /api/admin/slot-template`) before releasing any weekends.
 - [ ] Confirm `CRON_SECRET` in Vercel matches nowhere else but the Vercel project config (it's the only credential this app exposes as a bearer token rather than a cookie).
 - [ ] Populate the `Credentials` tab with real student rows.

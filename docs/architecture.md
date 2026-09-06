@@ -41,7 +41,7 @@ An Express `authGuard` middleware checks the JWT cookie's `role` claim: `student
 | File | Mounted at | Covers |
 |---|---|---|
 | `routes/student.routes.js` | `/api` | Student auth (`/auth/login`, `/auth/logout`, `/auth/me`), `GET /slots`, `POST /bookings`, `GET /bookings/me` |
-| `routes/admin.routes.js` | `/api/admin` | Admin auth (`/auth/login`, `/auth/logout`), `/me`, slot-template CRUD, weekend release, slot toggle, `/bookings` |
+| `routes/admin.routes.js` | `/api/admin` | Admin auth (`/auth/login`, `/auth/logout`), `/me`, date-range slot release, slot toggle, `/bookings` |
 | `routes/cron.routes.js` | `/api/cron` | `GET /retry-sync`, bearer-token guarded |
 
 Full request/response bodies and error codes for every route: [api-spec.md](api-spec.md).
@@ -50,7 +50,7 @@ Full request/response bodies and error codes for every route: [api-spec.md](api-
 ```
 client/                  # React + Tailwind SPA (Vite)
   src/
-    pages/                # StudentLogin, BookSlot, MyBookings, AdminLogin, AdminSlotTemplate, AdminSlotGrid, AdminBookings
+    pages/                # StudentLogin, BookSlot, MyBookings, AdminLogin, AdminSlotGrid, AdminBookings
     components/           # RequireStudent, RequireAdmin, StudentNav, AdminNav
     lib/                  # api.js (fetch wrapper)
 server/                  # Node + Express API
@@ -59,7 +59,7 @@ server/                  # Node + Express API
     auth/                 # jwt.js (sign/verify), cookies.js (set/clear)
     models/               # Slot.js, Booking.js, AdminConfig.js, SyncFailure.js (Mongoose schemas)
     services/
-      slotService.js       # hour-template + release/open logic
+      slotService.js       # date-range slot release + open/close logic
       bookingService.js     # atomic booking + join-existing-slot logic
       sheetsSyncService.js  # live credential check + async booking-log append + retry
     routes/               # student.routes.js, admin.routes.js, cron.routes.js

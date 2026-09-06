@@ -28,7 +28,7 @@ The parts of this codebase most worth reading first:
 - **[`bookingService.bookSlot`](server/src/services/bookingService.js)**: a single MongoDB transaction that atomically gates capacity (`bookedCount < 5`) and rejects double-booking through a unique index on `(slotId, studentUsername)`. The capacity increment is automatically rolled back if the booking insert fails, eliminating the read-then-write race window entirely. See [ADR 0003](docs/architecture-decision-record/0003-atomic-transactional-booking.md).
 - **A reproduced concurrency defect, identified and resolved.** By default, `session.withTransaction()` silently retries a write-conflicted transaction for up to two minutes, a behavior confirmed by inspecting the MongoDB driver source after investigating intermittent test hangs. The fix applies a bounded `timeoutMS`, so a losing request now fails quickly with a typed, retryable error instead of hanging. Documented in [`architecture.md`](docs/architecture.md#bounding-the-transaction-against-contention).
 - **A fire-and-forget synchronization mechanism that cannot lose data.** Every booking is mirrored to a Google Sheet for administrative visibility, but Google Sheets is never on the critical path. A failed append is persisted to a `sync_failures` collection and drained by a scheduled retry job, so a third-party outage degrades reporting latency without ever affecting booking correctness. See [ADR 0005](docs/architecture-decision-record/0005-async-best-effort-sheets-sync.md).
-- **Twenty-six tests across three categories, run against one real database.** Unit tests cover every booking rule, a concurrency test issues twenty genuinely parallel booking requests against a single slot, and integration tests boot the real Express application and exercise it over HTTP. All three suites run against an isolated database on the actual MongoDB Atlas cluster; none rely on mocks. See [Testing](#testing).
+- **Forty-two tests across three categories, run against one real database.** Unit tests cover every booking rule (including the batch-scoped booking limit), a concurrency test issues twenty genuinely parallel booking requests against a single slot, and integration tests boot the real Express application and exercise it over HTTP. All three suites run against an isolated database on the actual MongoDB Atlas cluster; none rely on mocks. See [Testing](#testing).
 
 ## Tech stack
 
@@ -88,23 +88,21 @@ The client dev-server proxy mirrors exactly how `vercel.json` routes client and 
 | `npm run dev` | `client/`, `server/` | Dev server, auto-restart and HMR |
 | `npm run build` | `client/` | Production static build |
 | `npm start` | `server/` | Production server, no watch |
-| `npm test` | `server/` | 26 tests against an isolated `nstep_test` database, never production |
+| `npm test` | `server/` | 42 tests against an isolated `nstep_test` database, never production |
 | `npm run lint` | `client/`, `server/` | oxlint |
 | `npx prettier --write .` | repo root | Format |
 
 ## API surface
 
-16 application endpoints spanning student authentication, admin slot management, and booking, plus one bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
+14 application endpoints spanning student authentication, admin slot management, and booking, plus one bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
 
 ```
 POST   /api/auth/login              POST   /api/admin/auth/login
 POST   /api/auth/logout             POST   /api/admin/auth/logout
 GET    /api/auth/me                 GET    /api/admin/me
-GET    /api/slots                   GET    /api/admin/slot-template
-POST   /api/bookings                PUT    /api/admin/slot-template
-GET    /api/bookings/me             GET    /api/admin/slots
-                                     POST   /api/admin/slots/release
-                                     PATCH  /api/admin/slots/:id
+GET    /api/slots                   GET    /api/admin/slots
+POST   /api/bookings                POST   /api/admin/slots/release
+GET    /api/bookings/me             PATCH  /api/admin/slots/:id
                                      GET    /api/admin/bookings
 
 GET    /api/cron/retry-sync         GET    /api/health
@@ -118,7 +116,7 @@ cd server && npm test
 
 | Suite | What it proves |
 |---|---|
-| `tests/unit/bookingService.test.js` | Every booking rule in isolation: empty slot, join under-capacity, reject full, reject not-open, reject already-booked, reject missing or invalid slot |
+| `tests/unit/bookingService.test.js` | Every booking rule in isolation: empty slot, join under-capacity, reject full, reject not-open, reject already-booked, reject a second slot in the same release batch, allow a booking in a different batch, reject missing or invalid slot |
 | `tests/unit/bookingService.concurrency.test.js` | Twenty truly parallel bookings never produce more than five committed, never duplicate a student, and `bookedCount` never drifts from actual `Booking` documents |
 | `tests/integration/*.test.js` | The real Express application, booted on an ephemeral port and driven over HTTP: authentication, role guarding, admin slot management, and the full booking flow's status codes |
 

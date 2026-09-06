@@ -22,8 +22,7 @@ Base path: `/api`. All request/response bodies are JSON. All endpoints are serve
 | `NOT_FOUND` | 404 | Referenced slot does not exist |
 | `NOT_OPEN` | 400 | Booking attempted on a slot the admin hasn't opened |
 | `FULL` | 409 | Booking attempted on a slot already at 5/5 |
-| `ALREADY_BOOKED` | 409 | Student already has a booking for this slot |
-| `TEMPLATE_NOT_SET` | 400 | Admin tried to release weekends before setting an hour-block template |
+| `ALREADY_BOOKED` | 409 | Student already has a booking in this slot's release batch (the same slot, or a different one in the same batch) |
 | `BOOKING_CONTENTION_TIMEOUT` | 503 | The booking transaction couldn't resolve write contention on this slot within its timeout — safe to retry (see [ADR 0003](architecture-decision-record/0003-atomic-transactional-booking.md)) |
 | `INTERNAL_ERROR` | 500 | Unexpected server error (never exposes internal detail) |
 
@@ -85,13 +84,15 @@ Success — `200`:
     {
       "date": "2025-09-13",
       "slots": [
-        { "id": "ObjectId", "startHour": 10, "endHour": 11, "bookedCount": 3 }
+        { "id": "ObjectId", "startHour": 10, "endHour": 11, "bookedCount": 3, "status": "open" }
       ]
     }
   ]
 }
 ```
-Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin` and `weekNumber` are intentionally not exposed to this endpoint.
+Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin` and `batchId` are intentionally not exposed to this endpoint.
+
+`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"blockedByOtherBooking"` (they hold a different booking in this slot's release batch), which beats `"full"` (`bookedCount` at 5), which beats `"open"`. The client never has to infer bookability itself.
 
 Errors: `UNAUTHENTICATED` (401).
 
@@ -113,7 +114,7 @@ Success — `201`:
 }
 ```
 
-Errors: `VALIDATION_ERROR` (400, missing/invalid slotId) · `FORBIDDEN` (403, an admin cookie hit this route) · `NOT_FOUND` (404) · `NOT_OPEN` (400) · `FULL` (409) · `ALREADY_BOOKED` (409) · `BOOKING_CONTENTION_TIMEOUT` (503).
+Errors: `VALIDATION_ERROR` (400, missing/invalid slotId) · `FORBIDDEN` (403, an admin cookie hit this route) · `NOT_FOUND` (404) · `NOT_OPEN` (400) · `FULL` (409) · `ALREADY_BOOKED` (409, the student already has a booking in this slot's release batch — either this exact slot or a different one in the same batch) · `BOOKING_CONTENTION_TIMEOUT` (503).
 
 A successful booking also triggers a fire-and-forget append to the Google Sheets `BookingLog` tab (see [ADR 0005](architecture-decision-record/0005-async-best-effort-sheets-sync.md)) — this never affects the response above, success or failure.
 
@@ -166,32 +167,6 @@ Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, valid student cookie).
 
 ## Admin slot management — `/api/admin`
 
-### `GET /api/admin/slot-template`
-Returns the current hour-block template (the most recently saved `slot_hour_template` config — see [data-model.md](data-model.md)).
-
-Auth: admin role required.
-
-Success — `200`:
-```json
-{ "hourBlocks": [{ "startHour": 10, "endHour": 11 }] }
-```
-`hourBlocks` is `[]` if no template has ever been saved.
-
-### `PUT /api/admin/slot-template`
-Replaces the template (append-only under the hood — this writes a new `slot_hour_template` config doc, it does not mutate the previous one).
-
-Auth: admin role required.
-
-Request body:
-```json
-{ "hourBlocks": [{ "startHour": 10, "endHour": 11 }] }
-```
-Validation: `hourBlocks` must be an array (empty is valid — it means "no hours configured"); each block needs an integer `startHour` (0-22) and `endHour === startHour + 1`; no duplicate `startHour` values.
-
-Success — `200`: `{ "hourBlocks": [...] }` (saved, sorted by `startHour`).
-
-Errors: `VALIDATION_ERROR` (400).
-
 ### `GET /api/admin/slots`
 List every slot document that has ever been created (not just open ones), unfiltered — the admin-facing view.
 
@@ -214,15 +189,24 @@ Success — `200`:
 ```
 
 ### `POST /api/admin/slots/release`
-Release the next N weekends' slots (rolling — always continues from the highest weekNumber already released, so re-releasing never touches already-released weeks). Creates one `Slot` document per (date × hour-block) if it doesn't already exist, and sets `isOpenByAdmin: true` on it either way.
+Release slots for an explicit set of calendar dates and hours in one call (one call = one "batch" — see [data-model.md](data-model.md)). Creates one `Slot` document per (date × hour-block) if it doesn't already exist, and sets `isOpenByAdmin: true` on it either way; re-releasing an already-existing date+hour never changes which batch it belongs to.
 
 Auth: admin role required.
 
-Request body: `{ "count": 4 }` — optional, integer, defaults to `4` if omitted or not an integer.
+Request body:
+```json
+{
+  "days": [
+    { "date": "2027-03-10", "hourBlocks": [{ "startHour": 10, "endHour": 11 }] },
+    { "date": "2027-03-11", "hourBlocks": [{ "startHour": 10, "endHour": 11 }, { "startHour": 14, "endHour": 15 }] }
+  ]
+}
+```
+Any calendar date is allowed — there is no day-of-week restriction. Validation: `days` must be a non-empty array of at most 90 entries; no two entries may repeat the same `date`; each `date` must be a real calendar date on or after today (IST); each entry's `hourBlocks` must be a non-empty array with the same per-block rules as before (integer `startHour` 0-22, `endHour === startHour + 1`, no duplicate `startHour` within the day). The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
 
-Success — `200`: `{ "weekNumbers": [5, 6, 7, 8] }` — the week numbers just released.
+Success — `200`: `{ "success": true, "batchId": "ObjectId", "slotCount": 3 }` — `slotCount` counts (date × hour-block) pairs processed, not distinct dates.
 
-Errors: `TEMPLATE_NOT_SET` (400, no hour-block template saved yet).
+Errors: `VALIDATION_ERROR` (400, any of the validation rules above).
 
 ### `PATCH /api/admin/slots/:id`
 Toggle a single slot's open/closed state directly.

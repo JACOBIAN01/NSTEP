@@ -14,7 +14,7 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 
 - Slots
 - Bookings
-- Admin config (slot-hour template, weekend release log)
+- Admin config (slot release batches — one document per admin release action)
 - Sync failure records (`sync_failures`)
 
 **Google Sheets** stores admin-managed, low-write-volume data:
@@ -80,21 +80,21 @@ Database constraints and application logic must work together to protect the cor
 
 * A slot's `bookedCount` must never exceed 5.
 * A slot is not bookable unless `isOpenByAdmin: true`.
-* A student cannot book the same slot twice.
+* A student cannot hold more than one booking per release batch (which also covers "cannot book the same slot twice," since a slot's batch never changes).
 * `bookedCount` must always stay consistent with the actual number of `Booking` documents for that slot (see rule 6 on atomic operations).
 
 ---
 
 ## 6. Booking Uniqueness
 
-`(slotId, studentUsername)` is the primary uniqueness constraint for a booking.
+`(batchId, studentUsername)` is the primary uniqueness constraint for a booking — a student may hold at most one booking per admin release batch, not per slot. Since a slot's `batchId` is fixed at creation and never changes, this also blocks the narrower case of double-booking the same slot; one index covers both.
 
-A duplicate booking attempt (double-click, retry, concurrent request) must not create a second `Booking` document for the same student on the same slot.
+A duplicate booking attempt (double-click, retry, concurrent request, or a second attempt at a different slot in the same batch) must not create a second `Booking` document for the same student in the same batch.
 
 Prefer a database-level unique index over an application-level check alone:
 
 ```text
-Bookings.createIndex({ slotId: 1, studentUsername: 1 }, { unique: true })
+Bookings.createIndex({ batchId: 1, studentUsername: 1 }, { unique: true })
 ```
 
 ---
@@ -160,7 +160,7 @@ Do not store meaningless placeholder values such as `""`, `"N/A"`, or `"unknown"
 
 Validate important data before persistence:
 
-* `date` is a valid Saturday or Sunday on/after 12 September 2025
+* `date` is a valid calendar date, not in the past (IST) — any day of the week is allowed
 * `startHour`/`endHour` form exactly a 1-hour block
 * `studentUsername` is non-empty and matches the format used in the Credentials sheet
 * `slotId` is a valid ObjectId referencing an existing slot
@@ -184,9 +184,9 @@ Do not introduce an additional `status` string field that duplicates what `isOpe
 
 ---
 
-## 13. Weekend Release Model
+## 13. Slot Release Batches
 
-The "next 4 weekends, then rolling release" rule is implemented via the `admin_config` release-log document (`type: 'weekend_release'`), not by hardcoding a date range in application code.
+One admin release action (`POST /admin/slots/release`) creates one `admin_config` document (`type: 'slot_release'`) holding the exact `{date, hourBlocks}` payload submitted. That document's `_id` is the batch's `batchId`, stamped onto every `Slot` the call produces (via `$setOnInsert`, so a later re-release of the same date+hour never reassigns it) — not computed from a hardcoded anchor date or a `weekNumber` counter.
 
 Do not introduce multiple representations of the same release state.
 
@@ -198,7 +198,7 @@ Add indexes that support real query patterns:
 
 ```text
 slots:     (date, startHour) unique
-bookings:  (slotId, studentUsername) unique
+bookings:  (batchId, studentUsername) unique
 sync_failures: resolvedAt (for the retry job's query)
 ```
 
@@ -227,9 +227,11 @@ Maintain the clear relationship chain:
 ```text
 Google Sheet Credentials row (studentUsername)
   ↓
-Booking (slotId, studentUsername)
+Booking (slotId, studentUsername, batchId)
   ↓
-Slot (date, startHour, endHour)
+Slot (date, startHour, endHour, batchId)
+  ↓
+AdminConfig (type: 'slot_release') — the release that created the slot; its _id is the batchId
 ```
 
 A booking should always be traceable to the correct slot and student. Do not create ambiguous relationships (e.g. never store a booking without a valid `slotId`).
@@ -243,7 +245,7 @@ The booking write is the one place a MongoDB transaction is required: the capaci
 ```text
 session.startTransaction()
   Slot.findOneAndUpdate({ _id, isOpenByAdmin: true, bookedCount: { $lt: 5 } }, { $inc: { bookedCount: 1 } })
-  Booking.create({ slotId, studentUsername, bookedAt })
+  Booking.create({ slotId, studentUsername, batchId, bookedAt })
 session.commitTransaction()
 ```
 
@@ -339,7 +341,7 @@ Never hardcode connection strings, and never commit real credentials for the Mon
 Database-related tests should prioritize:
 
 * Booking creation under the capacity cap
-* Concurrency: parallel booking attempts on one slot never exceed 5, and never create a duplicate `(slotId, studentUsername)` pair
+* Concurrency: parallel booking attempts on one slot never exceed 5, and never create a duplicate `(batchId, studentUsername)` pair
 * Rejection of bookings on unopened slots
 * `bookedCount` staying consistent with actual `Booking` document counts after concurrent writes
 * Invalid input handling

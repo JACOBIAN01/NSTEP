@@ -142,11 +142,11 @@ Empty states should explain what is missing and, where relevant, what happens ne
 Examples:
 
 ```text
-No slots are open for booking yet. Check back once the admin releases the next weekend.
+No slots are open for booking yet. Check back once the admin releases more slots.
 
 You haven't booked a slot yet.
 
-No bookings yet for this weekend.
+No bookings yet for this release.
 ```
 
 Avoid blank screens.

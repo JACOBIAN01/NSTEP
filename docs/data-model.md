@@ -10,10 +10,10 @@ Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to 
 | field | type | notes |
 |---|---|---|
 | `_id` | ObjectId | |
-| `date` | string (`YYYY-MM-DD`, IST) | must be a Saturday or Sunday |
+| `date` | string (`YYYY-MM-DD`, IST) | any calendar date the admin picked; no day-of-week restriction |
 | `startHour` | number (0-23) | IST |
 | `endHour` | number (0-23) | always `startHour + 1` |
-| `weekNumber` | number | for grouping into "next 4 weekends" releases |
+| `batchId` | ObjectId (ref `admin_config`) | the release that first created this slot; set once via `$setOnInsert`, never changed by a later re-release |
 | `isOpenByAdmin` | boolean | default `false` — nothing is bookable until admin flips this |
 | `bookedCount` | number | default `0`; atomically incremented on booking, the concurrency-safe capacity gate (see architecture.md) |
 | `createdAt` | Date | |
@@ -26,17 +26,18 @@ Unique index: `(date, startHour)`.
 | `_id` | ObjectId | |
 | `slotId` | ObjectId (ref `slots`) | |
 | `studentUsername` | string | matches the Sheets credential row |
+| `batchId` | ObjectId (ref `admin_config`) | copied from the slot's `batchId` at booking time |
 | `bookedAt` | Date | |
 
-Unique index: `(slotId, studentUsername)` — prevents the same student double-booking one slot.
+Unique index: `(batchId, studentUsername)` — a student may hold at most one booking per release batch. This is a strict superset of "no double-booking one slot" (a slot's batch never changes after creation, so the same slot always implies the same batch), which is why one index covers both rules.
 
 ### `admin_config`
-Single collection holding two document "types" via a `type` field, since both are small admin-authored records:
+Holds one document per admin release ("batch"):
 | field | type | notes |
 |---|---|---|
-| `_id` | ObjectId | |
-| `type` | `'slot_hour_template'` \| `'weekend_release'` | |
-| `data` | mixed | template: `[{ startHour, endHour }]`; release: `{ weekNumbers: number[] }` |
+| `_id` | ObjectId | doubles as the batch's `batchId`, referenced by every `Slot`/`Booking` it produced |
+| `type` | `'slot_release'` | |
+| `data` | mixed | the exact submitted payload: `{ days: [{ date, hourBlocks: [{ startHour, endHour }] }] }` |
 | `changedBy` | string | admin identifier |
 | `changedAt` | Date | |
 
