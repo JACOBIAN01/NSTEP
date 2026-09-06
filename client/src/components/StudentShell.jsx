@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { AppShell } from './AppShell'
+import { StudentBookingsProvider } from './StudentBookingsProvider'
 
 const links = [
   { to: '/book', label: 'Book a Slot' },
@@ -20,8 +21,10 @@ export function StudentShell({ username, children }) {
   }
 
   return (
-    <AppShell title="NSTEP" links={links} identity={username} onLogout={handleLogout}>
-      {children}
-    </AppShell>
+    <StudentBookingsProvider>
+      <AppShell title="NSTEP" links={links} identity={username} onLogout={handleLogout}>
+        {children}
+      </AppShell>
+    </StudentBookingsProvider>
   )
 }

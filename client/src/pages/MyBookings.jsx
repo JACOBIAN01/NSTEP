@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
 import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
@@ -7,27 +5,12 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { VivaCountdown } from '../components/VivaCountdown'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
+import { useStudentBookings } from '../lib/studentBookings'
 
 export function MyBookings() {
-  const [bookings, setBookings] = useState([])
-  // How far this browser's clock sits from the server's, measured once from the
-  // response. Every countdown below is corrected by it.
-  const [clockOffsetMs, setClockOffsetMs] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    api
-      .get('/bookings/me')
-      .then((data) => {
-        setBookings(data.bookings)
-        if (data.now) {
-          setClockOffsetMs(Date.parse(data.now) - Date.now())
-        }
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [])
+  // Shared with the app bar's viva countdown, so this page adds no second
+  // request for the same data.
+  const { bookings, clockOffsetMs, loading, error } = useStudentBookings()
 
   if (loading) {
     return <LoadingState label="Loading your bookings..." />
