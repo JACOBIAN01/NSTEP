@@ -43,7 +43,7 @@ export function createSlot(Slot, overrides = {}) {
     date: '2025-09-13',
     startHour: 10,
     endHour: 11,
-    weekNumber: 1,
+    batchId: new mongoose.Types.ObjectId(),
     isOpenByAdmin: true,
     bookedCount: 0,
     ...overrides,

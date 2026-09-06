@@ -1,5 +1,6 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
 import {
   startTestServer,
   apiRequest,
@@ -140,6 +141,61 @@ test('booking the same slot twice returns 409 ALREADY_BOOKED', async () => {
   )
   assert.equal(second.status, 409)
   assert.equal(second.data.error.code, 'ALREADY_BOOKED')
+})
+
+test('booking a different slot in the same batch returns 409, but a different batch still succeeds', async () => {
+  const batchId = new mongoose.Types.ObjectId()
+  const slotOne = await createSlot({ batchId, startHour: 10, endHour: 11 })
+  const slotTwo = await createSlot({ batchId, startHour: 14, endHour: 15 })
+  const slotInAnotherBatch = await createSlot({ startHour: 16, endHour: 17 })
+
+  const first = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slotOne._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(first.status, 201)
+  createdBookingIds.push(first.data.booking.id)
+
+  const sameBatch = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slotTwo._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(sameBatch.status, 409)
+  assert.equal(sameBatch.data.error.code, 'ALREADY_BOOKED')
+
+  const otherBatch = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slotInAnotherBatch._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(otherBatch.status, 201, 'a booking in a different batch must still succeed')
+  createdBookingIds.push(otherBatch.data.booking.id)
+})
+
+test('GET /slots reflects bookedByMe and blockedByOtherBooking after a booking', async () => {
+  const batchId = new mongoose.Types.ObjectId()
+  const slotOne = await createSlot({ batchId, startHour: 10, endHour: 11 })
+  const slotTwo = await createSlot({ batchId, startHour: 14, endHour: 15 })
+
+  const book = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slotOne._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(book.status, 201)
+  createdBookingIds.push(book.data.booking.id)
+
+  const list = await apiRequest(server.baseUrl, '/slots', {}, studentCookie)
+  const seen = list.data.slots.flatMap((group) => group.slots)
+
+  assert.equal(seen.find((s) => s.id === slotOne._id.toString()).status, 'bookedByMe')
+  assert.equal(seen.find((s) => s.id === slotTwo._id.toString()).status, 'blockedByOtherBooking')
 })
 
 test('booking without a slotId returns 400 VALIDATION_ERROR', async () => {

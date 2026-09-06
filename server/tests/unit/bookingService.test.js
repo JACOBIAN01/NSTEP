@@ -90,6 +90,34 @@ test('rejects a student double-booking the same slot', async () => {
   assert.equal(updated.bookedCount, 1, 'the capacity increment must roll back with the failed insert')
 })
 
+test('rejects booking a second, different slot in the same batch', async () => {
+  const batchId = new mongoose.Types.ObjectId()
+  const slotOne = await createSlot({ batchId, startHour: 10, endHour: 11 })
+  const slotTwo = await createSlot({ batchId, startHour: 14, endHour: 15 })
+
+  await bookSlot(slotOne._id.toString(), 'henry')
+
+  await assert.rejects(
+    () => bookSlot(slotTwo._id.toString(), 'henry'),
+    (err) => assertAppError(err, 'ALREADY_BOOKED', 409),
+  )
+
+  const updatedTwo = await Slot.findById(slotTwo._id)
+  assert.equal(updatedTwo.bookedCount, 0, 'the second slot must not show a booking that failed')
+})
+
+test('allows booking slots in two different batches', async () => {
+  const slotInBatchA = await createSlot({ startHour: 10, endHour: 11 })
+  const slotInBatchB = await createSlot({ startHour: 14, endHour: 15 })
+
+  const bookingA = await bookSlot(slotInBatchA._id.toString(), 'iris')
+  const bookingB = await bookSlot(slotInBatchB._id.toString(), 'iris')
+
+  assert.equal(bookingA.studentUsername, 'iris')
+  assert.equal(bookingB.studentUsername, 'iris')
+  assert.notEqual(bookingA.batchId.toString(), bookingB.batchId.toString())
+})
+
 test('rejects booking a slot that does not exist', async () => {
   const missingId = new mongoose.Types.ObjectId().toString()
 

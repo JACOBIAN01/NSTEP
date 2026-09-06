@@ -30,50 +30,115 @@ after(async () => {
   await disconnectTestDb()
 })
 
-test('admin can set and read back the slot-hour template', async () => {
-  const put = await apiRequest(
-    server.baseUrl,
-    '/admin/slot-template',
-    { method: 'PUT', body: JSON.stringify({ hourBlocks: [{ startHour: 10, endHour: 11 }] }) },
-    adminCookie,
-  )
-  assert.equal(put.status, 200)
-  assert.deepEqual(put.data.hourBlocks, [{ startHour: 10, endHour: 11 }])
-
-  const get = await apiRequest(server.baseUrl, '/admin/slot-template', {}, adminCookie)
-  assert.equal(get.status, 200)
-  assert.deepEqual(get.data.hourBlocks, [{ startHour: 10, endHour: 11 }])
-})
-
-test('admin can release weekends and see the resulting slots', async () => {
-  await apiRequest(
-    server.baseUrl,
-    '/admin/slot-template',
-    { method: 'PUT', body: JSON.stringify({ hourBlocks: [{ startHour: 10, endHour: 11 }] }) },
-    adminCookie,
-  )
-
-  const release = await apiRequest(
+function release(days) {
+  return apiRequest(
     server.baseUrl,
     '/admin/slots/release',
-    { method: 'POST', body: JSON.stringify({ count: 1 }) },
+    { method: 'POST', body: JSON.stringify({ days }) },
     adminCookie,
   )
-  assert.equal(release.status, 200)
-  assert.equal(release.data.weekNumbers.length, 1)
+}
+
+test('admin can release slots for an explicit, arbitrary date range', async () => {
+  // 2027-03-10 is a Wednesday — proves the release is no longer weekend-only.
+  const res = await release([
+    { date: '2027-03-10', hourBlocks: [{ startHour: 10, endHour: 11 }] },
+    { date: '2027-03-11', hourBlocks: [{ startHour: 10, endHour: 11 }] },
+  ])
+  assert.equal(res.status, 200)
+  assert.ok(res.data.batchId)
+  assert.equal(res.data.slotCount, 2)
 
   const list = await apiRequest(server.baseUrl, '/admin/slots', {}, adminCookie)
   assert.equal(list.status, 200)
-  assert.equal(list.data.slots.length, 2, 'one slot per weekend day (Sat + Sun)')
+  assert.equal(list.data.slots.length, 2)
   assert.ok(list.data.slots.every((s) => s.isOpenByAdmin))
 })
 
+test('admin can give different days different hours in one release', async () => {
+  const res = await release([
+    { date: '2027-04-01', hourBlocks: [{ startHour: 9, endHour: 10 }] },
+    {
+      date: '2027-04-02',
+      hourBlocks: [
+        { startHour: 9, endHour: 10 },
+        { startHour: 14, endHour: 15 },
+      ],
+    },
+  ])
+  assert.equal(res.status, 200)
+  assert.equal(res.data.slotCount, 3)
+
+  const slots = await Slot.find({ batchId: res.data.batchId }).sort({ date: 1, startHour: 1 })
+  assert.equal(slots.length, 3)
+  assert.deepEqual(
+    slots.map((s) => `${s.date} ${s.startHour}`),
+    ['2027-04-01 9', '2027-04-02 9', '2027-04-02 14'],
+  )
+})
+
+test('release rejects a past date and writes nothing', async () => {
+  const res = await release([{ date: '2020-01-01', hourBlocks: [{ startHour: 10, endHour: 11 }] }])
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+  assert.equal(await Slot.countDocuments({}), 0)
+})
+
+test('release rejects a duplicate date within the same call', async () => {
+  const res = await release([
+    { date: '2027-05-01', hourBlocks: [{ startHour: 10, endHour: 11 }] },
+    { date: '2027-05-01', hourBlocks: [{ startHour: 14, endHour: 15 }] },
+  ])
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+  assert.equal(await Slot.countDocuments({}), 0)
+})
+
+test('release rejects an invalid hour block partway through and writes nothing at all', async () => {
+  const res = await release([
+    { date: '2027-06-01', hourBlocks: [{ startHour: 10, endHour: 11 }] },
+    { date: '2027-06-02', hourBlocks: [{ startHour: 25, endHour: 26 }] },
+  ])
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+  assert.equal(await Slot.countDocuments({}), 0, 'the whole call must fail closed, not partially write')
+})
+
+test('release rejects a range longer than the safety cap', async () => {
+  const days = Array.from({ length: 91 }, (_, i) => {
+    const date = new Date(Date.UTC(2028, 0, 1 + i)).toISOString().slice(0, 10)
+    return { date, hourBlocks: [{ startHour: 10, endHour: 11 }] }
+  })
+
+  const res = await release(days)
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('two concurrent releases targeting the same not-yet-existing slot never crash or duplicate', async () => {
+  const day = { date: '2027-07-04', hourBlocks: [{ startHour: 10, endHour: 11 }] }
+
+  const [first, second] = await Promise.all([release([day]), release([day])])
+
+  assert.equal(first.status, 200)
+  assert.equal(second.status, 200)
+
+  const slots = await Slot.find({ date: '2027-07-04', startHour: 10 })
+  assert.equal(slots.length, 1, 'the same date+hour must never produce two Slot documents')
+  assert.ok(
+    slots[0].batchId.toString() === first.data.batchId.toString() ||
+      slots[0].batchId.toString() === second.data.batchId.toString(),
+    "the slot's batch must be whichever release actually won the insert race",
+  )
+})
+
 test('admin can toggle a slot closed and back open', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
     date: '2025-09-13',
     startHour: 10,
     endHour: 11,
-    weekNumber: 1,
+    batchId: config._id,
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -98,11 +163,12 @@ test('admin can toggle a slot closed and back open', async () => {
 })
 
 test('toggling a slot rejects a non-boolean isOpenByAdmin', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
     date: '2025-09-13',
     startHour: 10,
     endHour: 11,
-    weekNumber: 1,
+    batchId: config._id,
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -129,11 +195,12 @@ test('toggling a slot rejects a malformed id instead of throwing an uncaught Cas
 })
 
 test('slot list and toggle responses return a clean shape, not raw Mongoose fields', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
     date: '2025-09-13',
     startHour: 10,
     endHour: 11,
-    weekNumber: 1,
+    batchId: config._id,
     isOpenByAdmin: true,
     bookedCount: 0,
   })
