@@ -6,7 +6,7 @@ import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
-import { createSlots, setSlotOpenState, listSlots } from '../services/slotService.js'
+import { createSlots, setSlotOpenState, listSlots, deleteSlot } from '../services/slotService.js'
 import { listAllBookings } from '../services/bookingService.js'
 
 const router = Router()
@@ -49,6 +49,16 @@ router.patch(
 
     const slot = await setSlotOpenState(req.params.id, isOpenByAdmin)
     res.json({ slot })
+  }),
+)
+
+router.delete(
+  '/slots/:id',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { removedBookings } = await deleteSlot(req.params.id, req.user.role)
+    res.json({ success: true, removedBookings })
   }),
 )
 
