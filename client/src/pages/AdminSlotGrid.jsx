@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { PageHeader } from '../components/PageHeader'
+import { Card } from '../components/Card'
+import { Badge } from '../components/Badge'
+import { Button } from '../components/Button'
+import { Field } from '../components/Field'
+import { EmptyState } from '../components/EmptyState'
+import { LoadingState } from '../components/LoadingState'
+import { formatDate, formatHour } from '../lib/format'
 
 // Mirrors the server's cap in slotService.js — kept in sync manually since the
 // two run in different runtimes and this is purely UI guardrail, not a source
@@ -7,9 +15,9 @@ import { api } from '../lib/api'
 const MAX_DAYS_PER_RELEASE = 90
 
 function statusFor(slot) {
-  if (!slot.isOpenByAdmin) return { label: 'Closed', className: 'text-[#5B6B7A]' }
-  if (slot.bookedCount >= 5) return { label: 'Full', className: 'text-amber-700' }
-  return { label: 'Open', className: 'text-green-700' }
+  if (!slot.isOpenByAdmin) return { label: 'Closed', tone: 'closed' }
+  if (slot.bookedCount >= 5) return { label: 'Full', tone: 'full' }
+  return { label: 'Open', tone: 'open' }
 }
 
 function addOneDay(dateStr) {
@@ -55,20 +63,24 @@ function HourBlockEditor({ blocks, onChange }) {
   return (
     <div>
       {blocks.length === 0 ? (
-        <p className="mb-2 text-sm text-[#5B6B7A]">No hour blocks yet.</p>
+        <p className="mb-2 text-sm text-ink-muted">No hour blocks yet.</p>
       ) : (
-        <ul className="mb-2 divide-y divide-[#D9E2EC] rounded border border-[#D9E2EC]">
+        <ul className="mb-3 flex flex-wrap gap-2">
           {blocks.map((block) => (
-            <li key={block.startHour} className="flex items-center justify-between px-3 py-1.5 text-sm">
+            <li
+              key={block.startHour}
+              className="flex items-center gap-2 rounded-full bg-surface-subtle py-1 pr-1 pl-3 text-sm text-ink"
+            >
               <span>
-                {block.startHour}:00 - {block.endHour}:00
+                {formatHour(block.startHour)} - {formatHour(block.endHour)}
               </span>
               <button
                 type="button"
                 onClick={() => handleRemove(block.startHour)}
-                className="text-red-600 hover:underline"
+                aria-label={`Remove the ${formatHour(block.startHour)} block`}
+                className="rounded-full px-1.5 text-ink-muted transition duration-200 ease-smooth hover:bg-danger-soft hover:text-danger"
               >
-                Remove
+                &times;
               </button>
             </li>
           ))}
@@ -82,15 +94,12 @@ function HourBlockEditor({ blocks, onChange }) {
           value={startHour}
           onChange={(e) => setStartHour(e.target.value)}
           placeholder="Start hour (0-22)"
-          className="w-40 rounded border border-[#D9E2EC] px-2 py-1 text-sm focus:border-[#2B78BC] focus:outline-none"
+          aria-label="Start hour"
+          className="w-44 rounded-control border border-border bg-surface px-3 py-1.5 text-sm transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
         />
-        <button
-          type="button"
-          onClick={handleAdd}
-          className="rounded border border-[#D9E2EC] px-3 py-1 text-sm text-[#174473] hover:bg-[#F5F9FC]"
-        >
+        <Button variant="secondary" size="sm" onClick={handleAdd}>
           Add Block
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -112,41 +121,40 @@ function ConfirmDeleteDialog({ slot, deleting, error, onCancel, onConfirm }) {
         'Those students can then book another slot in the same release.'
 
   return (
-    <div className="fixed inset-0 z-10 flex items-center justify-center bg-[#172B4D]/40 p-4">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-slot-title"
-        className="w-full max-w-md rounded border border-[#D9E2EC] bg-white p-5 shadow-lg"
+        className="w-full max-w-md rounded-card border border-border bg-surface p-6 shadow-overlay"
       >
-        <h2 id="delete-slot-title" className="mb-2 text-base font-semibold text-[#172B4D]">
+        <h2 id="delete-slot-title" className="text-title font-semibold text-ink">
           Remove this slot?
         </h2>
-        <p className="mb-2 text-sm text-[#172B4D]">
-          {slot.date}, {slot.startHour}:00 - {slot.endHour}:00
+        <p className="mt-2 text-sm font-medium text-ink">
+          {formatDate(slot.date)}, {formatHour(slot.startHour)} - {formatHour(slot.endHour)}
         </p>
-        <p className="mb-5 text-sm text-[#5B6B7A]">{bookingWarning} This cannot be undone.</p>
+        <p className="mt-1 mb-5 text-sm text-ink-muted">{bookingWarning} This cannot be undone.</p>
 
-        {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
+        {error && (
+          <p role="alert" className="mb-4 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={deleting}
-            className="rounded border border-[#D9E2EC] px-3 py-2 text-sm text-[#174473] hover:bg-[#F5F9FC] disabled:opacity-50"
-          >
+          <Button variant="secondary" onClick={onCancel} disabled={deleting}>
             Cancel
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="destructive"
             onClick={onConfirm}
-            disabled={deleting}
+            loading={deleting}
+            loadingLabel="Removing..."
             autoFocus
-            className="rounded bg-red-700 px-3 py-2 text-sm text-white hover:bg-red-800 disabled:opacity-50"
           >
-            {deleting ? 'Removing...' : 'Remove Slot'}
-          </button>
+            Remove Slot
+          </Button>
         </div>
       </div>
     </div>
@@ -261,139 +269,163 @@ export function AdminSlotGrid() {
   }
 
   if (loading) {
-    return <p className="p-6 text-[#5B6B7A]">Loading slots...</p>
+    return <LoadingState label="Loading slots..." />
   }
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="mb-4 text-xl font-semibold text-[#172B4D]">Release/Manage Slots</h1>
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <PageHeader
+        title="Release / Manage Slots"
+        description="Pick a date range, choose the hours, and release them to students."
+      />
 
-      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
-      {notice && <p className="mb-4 text-sm text-green-700">{notice}</p>}
+      {error && (
+        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="mb-4 rounded-control bg-success-soft px-4 py-3 text-sm text-success">
+          {notice}
+        </p>
+      )}
 
-      <form onSubmit={handleRelease} className="mb-8 space-y-4 rounded border border-[#D9E2EC] p-4">
-        <div className="flex flex-wrap gap-4">
-          <div>
-            <label htmlFor="startDate" className="mb-1 block text-sm text-[#5B6B7A]">
-              Start date
-            </label>
-            <input
+      <Card className="mb-8">
+        <form onSubmit={handleRelease} className="space-y-5">
+          <div className="flex flex-wrap gap-4">
+            <Field
+              label="Start date"
               id="startDate"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               required
-              className="rounded border border-[#D9E2EC] px-3 py-2 focus:border-[#2B78BC] focus:outline-none"
+              className="w-full sm:w-48"
             />
-          </div>
-          <div>
-            <label htmlFor="endDate" className="mb-1 block text-sm text-[#5B6B7A]">
-              End date
-            </label>
-            <input
+            <Field
+              label="End date"
               id="endDate"
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               required
-              className="rounded border border-[#D9E2EC] px-3 py-2 focus:border-[#2B78BC] focus:outline-none"
+              className="w-full sm:w-48"
             />
           </div>
-        </div>
 
-        <div className="flex gap-4 text-sm text-[#172B4D]">
-          <label className="flex items-center gap-1.5">
-            <input type="radio" checked={mode === 'bulk'} onChange={() => setMode('bulk')} />
-            Same hours for every day
-          </label>
-          <label className="flex items-center gap-1.5">
-            <input type="radio" checked={mode === 'perDay'} onChange={() => setMode('perDay')} />
-            Custom hours per day
-          </label>
-        </div>
+          <fieldset className="flex flex-wrap gap-4 text-sm text-ink">
+            <legend className="mb-1.5 text-sm font-medium text-ink">Hours</legend>
+            <label className="flex items-center gap-1.5">
+              <input type="radio" checked={mode === 'bulk'} onChange={() => setMode('bulk')} />
+              Same hours for every day
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="radio" checked={mode === 'perDay'} onChange={() => setMode('perDay')} />
+              Custom hours per day
+            </label>
+          </fieldset>
 
-        {!startDate || !endDate ? (
-          <p className="text-sm text-[#5B6B7A]">Pick a start and end date to configure hours.</p>
-        ) : dateRange.length === 0 ? (
-          <p className="text-sm text-red-600">End date must be on or after the start date.</p>
-        ) : dateRange.length > MAX_DAYS_PER_RELEASE ? (
-          <p className="text-sm text-red-600">
-            That range covers more than {MAX_DAYS_PER_RELEASE} days — a single release can't cover that much at
-            once. Pick a shorter range.
-          </p>
-        ) : mode === 'bulk' ? (
-          <HourBlockEditor blocks={bulkHours} onChange={setBulkHours} />
-        ) : (
-          <div className="space-y-4">
-            {dateRange.map((date) => (
-              <div key={date}>
-                <p className="mb-1 text-sm font-medium text-[#172B4D]">{date}</p>
-                <HourBlockEditor blocks={perDayHours[date] ?? []} onChange={(blocks) => updateDayBlocks(date, blocks)} />
-              </div>
-            ))}
-          </div>
-        )}
+          {!startDate || !endDate ? (
+            <p className="text-sm text-ink-muted">Pick a start and end date to configure hours.</p>
+          ) : dateRange.length === 0 ? (
+            <p className="text-sm text-danger">End date must be on or after the start date.</p>
+          ) : dateRange.length > MAX_DAYS_PER_RELEASE ? (
+            <p className="text-sm text-danger">
+              That range covers more than {MAX_DAYS_PER_RELEASE} days — a single release can't cover that
+              much at once. Pick a shorter range.
+            </p>
+          ) : mode === 'bulk' ? (
+            <HourBlockEditor blocks={bulkHours} onChange={setBulkHours} />
+          ) : (
+            <div className="space-y-4">
+              {dateRange.map((date) => (
+                <div key={date} className="rounded-control bg-canvas p-3">
+                  <p className="mb-2 text-sm font-medium text-ink">{formatDate(date)}</p>
+                  <HourBlockEditor
+                    blocks={perDayHours[date] ?? []}
+                    onChange={(blocks) => updateDayBlocks(date, blocks)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
 
-        <button
-          type="submit"
-          disabled={releasing}
-          className="rounded bg-[#174473] px-4 py-2 text-white hover:bg-[#2B78BC] disabled:opacity-50"
-        >
-          {releasing ? 'Releasing...' : 'Release'}
-        </button>
-      </form>
+          <Button type="submit" loading={releasing} loadingLabel="Releasing...">
+            Release Slots
+          </Button>
+        </form>
+      </Card>
 
       {slots.length === 0 ? (
-        <p className="text-[#5B6B7A]">No slots have been released yet.</p>
+        <EmptyState
+          title="No slots have been released yet"
+          description="Use the form above to release your first set of slots."
+        />
       ) : (
-        <table className="w-full border-collapse overflow-hidden rounded border border-[#D9E2EC] text-left text-sm">
-          <thead className="bg-[#F5F9FC]">
-            <tr>
-              <th className="px-4 py-2 font-medium text-[#172B4D]">Date</th>
-              <th className="px-4 py-2 font-medium text-[#172B4D]">Hour</th>
-              <th className="px-4 py-2 font-medium text-[#172B4D]">Capacity</th>
-              <th className="px-4 py-2 font-medium text-[#172B4D]">Status</th>
-              <th className="px-4 py-2 font-medium text-[#172B4D]">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#D9E2EC]">
-            {slots.map((slot) => {
-              const status = statusFor(slot)
-              return (
-                <tr key={slot.id}>
-                  <td className="px-4 py-2">{slot.date}</td>
-                  <td className="px-4 py-2">
-                    {slot.startHour}:00 - {slot.endHour}:00
-                  </td>
-                  <td className="px-4 py-2">{slot.bookedCount}/5</td>
-                  <td className={`px-4 py-2 font-medium ${status.className}`}>{status.label}</td>
-                  <td className="space-x-3 px-4 py-2">
-                    <button
-                      type="button"
-                      onClick={() => handleToggle(slot)}
-                      disabled={togglingId === slot.id}
-                      className="text-sm text-[#2B78BC] hover:underline disabled:opacity-50"
-                    >
-                      {slot.isOpenByAdmin ? 'Close' : 'Open'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNotice('')
-                        setDeleteError('')
-                        setSlotToDelete(slot)
-                      }}
-                      className="text-sm text-red-700 hover:underline"
-                    >
-                      Remove
-                    </button>
-                  </td>
+        <Card padded={false} className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border bg-surface-subtle/60">
+                <tr>
+                  <th className="px-4 py-3 font-medium text-ink-muted">Date</th>
+                  <th className="px-4 py-3 font-medium text-ink-muted">Hour</th>
+                  <th className="px-4 py-3 font-medium text-ink-muted">Capacity</th>
+                  <th className="px-4 py-3 font-medium text-ink-muted">Status</th>
+                  <th className="px-4 py-3 text-right font-medium text-ink-muted">Actions</th>
                 </tr>
-              )
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {slots.map((slot) => {
+                  const status = statusFor(slot)
+                  return (
+                    <tr
+                      key={slot.id}
+                      className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
+                    >
+                      <td className="px-4 py-3 whitespace-nowrap text-ink">{formatDate(slot.date)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink">
+                        {formatHour(slot.startHour)} - {formatHour(slot.endHour)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
+                        {slot.bookedCount}/5
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={status.tone}>{status.label}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleToggle(slot)}
+                            loading={togglingId === slot.id}
+                            loadingLabel="..."
+                          >
+                            {slot.isOpenByAdmin ? 'Close' : 'Open'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger hover:bg-danger-soft hover:text-danger"
+                            onClick={() => {
+                              setNotice('')
+                              setDeleteError('')
+                              setSlotToDelete(slot)
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
+
       {slotToDelete && (
         <ConfirmDeleteDialog
           slot={slotToDelete}
