@@ -5,6 +5,7 @@ import {
   startTestServer,
   apiRequest,
   disconnectTestDb,
+  TEST_ADMIN,
   readBookingLogIds,
   deleteBookingLogRowsByBookingId,
 } from '../helpers.js'
@@ -26,7 +27,7 @@ before(async () => {
 
   const login = await apiRequest(server.baseUrl, '/admin/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
+    body: JSON.stringify(TEST_ADMIN),
   })
   adminCookie = login.cookie
 

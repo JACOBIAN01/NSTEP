@@ -1,6 +1,5 @@
 import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
-import { secureCompare } from '../utils/secureCompare.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
@@ -8,11 +7,12 @@ import { adminGuard } from '../middleware/adminGuard.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { createSlots, setSlotOpenState, listSlots, deleteSlot } from '../services/slotService.js'
 import { listAllBookings } from '../services/bookingService.js'
+import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 
 const router = Router()
 
 router.get('/me', authGuard, adminGuard, (req, res) => {
-  res.json({ role: req.user.role })
+  res.json({ role: req.user.role, username: req.user.username })
 })
 
 router.get(
@@ -31,7 +31,7 @@ router.post(
   adminGuard,
   asyncHandler(async (req, res) => {
     const { days } = req.body ?? {}
-    const result = await createSlots({ days, changedBy: req.user.role })
+    const result = await createSlots({ days, changedBy: req.user.username })
     res.json({ success: true, ...result })
   }),
 )
@@ -57,7 +57,7 @@ router.delete(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    const { removedBookings } = await deleteSlot(req.params.id, req.user.role)
+    const { removedBookings } = await deleteSlot(req.params.id, req.user.username)
     res.json({ success: true, removedBookings })
   }),
 )
@@ -82,22 +82,35 @@ router.get(
   }),
 )
 
-router.post('/auth/login', (req, res) => {
-  const { password } = req.body ?? {}
+router.post(
+  '/auth/login',
+  asyncHandler(async (req, res) => {
+    const { username, password } = req.body ?? {}
 
-  if (typeof password !== 'string' || password.length === 0) {
-    throw new AppError('Password is required.', 400, 'VALIDATION_ERROR')
-  }
+    if (
+      typeof username !== 'string' ||
+      username.length === 0 ||
+      typeof password !== 'string' ||
+      password.length === 0
+    ) {
+      throw new AppError('Username and password are required.', 400, 'VALIDATION_ERROR')
+    }
 
-  if (!secureCompare(password, process.env.ADMIN_PASSWORD)) {
-    throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS')
-  }
+    // Verified against the Admin sheet tab, so an administrator can be added or
+    // removed without a redeploy. There is deliberately no env-var fallback:
+    // a second working password outside the sheet is the thing this replaced.
+    const admin = await verifyAdminCredentials(username, password)
 
-  const token = signToken({ role: 'admin' })
-  setAuthCookie(res, token)
+    if (!admin) {
+      throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS')
+    }
 
-  res.json({ success: true, role: 'admin' })
-})
+    const token = signToken({ role: 'admin', username: admin.username })
+    setAuthCookie(res, token)
+
+    res.json({ success: true, role: 'admin', username: admin.username })
+  }),
+)
 
 router.post('/auth/logout', (req, res) => {
   clearAuthCookie(res)

@@ -7,6 +7,10 @@ dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 
 export const TEST_DB_NAME = 'nstep_test'
 
+// The Admin sheet row seeded by scripts/setupSheets.js. Admin login reads the
+// sheet rather than an env var, so the suite needs a known row to sign in with.
+export const TEST_ADMIN = { username: 'testadmin', password: 'TestAdmin@1234' }
+
 // Opt-in for tests that call bookSlot() directly (not through a real login) and
 // don't need Sheets reachable at all — points the fire-and-forget booking-log
 // append at a spreadsheet id that can't exist, so it always fails fast and

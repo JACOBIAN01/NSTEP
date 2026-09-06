@@ -7,6 +7,7 @@ import {
   createSlot as createSlotWith,
   disconnectTestDb,
   deleteBookingLogRowsByBookingId,
+  TEST_ADMIN,
 } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
@@ -27,7 +28,7 @@ before(async () => {
 
   const adminLogin = await apiRequest(server.baseUrl, '/admin/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
+    body: JSON.stringify(TEST_ADMIN),
   })
   adminCookie = adminLogin.cookie
 

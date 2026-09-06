@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { startTestServer, apiRequest, disconnectTestDb } from '../helpers.js'
+import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN } from '../helpers.js'
 
 let server
 
@@ -16,7 +16,7 @@ after(async () => {
 test('admin login succeeds with the correct password and issues a cookie', async () => {
   const res = await apiRequest(server.baseUrl, '/admin/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
+    body: JSON.stringify(TEST_ADMIN),
   })
 
   assert.equal(res.status, 200)
@@ -27,11 +27,44 @@ test('admin login succeeds with the correct password and issues a cookie', async
 test('admin login rejects the wrong password', async () => {
   const res = await apiRequest(server.baseUrl, '/admin/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ password: 'definitely-wrong-password' }),
+    body: JSON.stringify({ username: TEST_ADMIN.username, password: 'definitely-wrong-password' }),
   })
 
   assert.equal(res.status, 401)
   assert.equal(res.data.error.code, 'INVALID_CREDENTIALS')
+})
+
+test('admin login rejects a username that is not in the Admin tab', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'not-an-admin', password: TEST_ADMIN.password }),
+  })
+
+  assert.equal(res.status, 401)
+  assert.equal(res.data.error.code, 'INVALID_CREDENTIALS')
+})
+
+test('admin login requires a username, not just a password', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ password: TEST_ADMIN.password }),
+  })
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('a successful admin login reports the signed-in username', async () => {
+  const login = await apiRequest(server.baseUrl, '/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(TEST_ADMIN),
+  })
+  assert.equal(login.status, 200)
+  assert.equal(login.data.username, TEST_ADMIN.username)
+
+  const me = await apiRequest(server.baseUrl, '/admin/me', {}, login.cookie)
+  assert.equal(me.status, 200)
+  assert.equal(me.data.username, TEST_ADMIN.username, 'the JWT must carry the admin identity')
 })
 
 test('student login succeeds against the real, live-verified Sheet credentials', async () => {
@@ -73,7 +106,7 @@ test('an admin-only route rejects a valid student cookie', async () => {
 test('a student-only route rejects a valid admin cookie', async () => {
   const login = await apiRequest(server.baseUrl, '/admin/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
+    body: JSON.stringify(TEST_ADMIN),
   })
 
   const res = await apiRequest(
@@ -89,7 +122,7 @@ test('a student-only route rejects a valid admin cookie', async () => {
 test('logout clears the cookie so a subsequent protected call is rejected', async () => {
   const login = await apiRequest(server.baseUrl, '/admin/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
+    body: JSON.stringify(TEST_ADMIN),
   })
 
   const meBefore = await apiRequest(server.baseUrl, '/admin/me', {}, login.cookie)

@@ -6,6 +6,7 @@ import { Field } from '../components/Field'
 import { Button } from '../components/Button'
 
 export function AdminLogin() {
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -16,7 +17,7 @@ export function AdminLogin() {
     setError('')
     setLoading(true)
     try {
-      await api.post('/admin/auth/login', { password })
+      await api.post('/admin/auth/login', { username, password })
       navigate('/admin/slots')
     } catch (err) {
       setError(err.message)
@@ -35,6 +36,15 @@ export function AdminLogin() {
 
         <Card>
           <form onSubmit={handleSubmit} className="space-y-4">
+            <Field
+              label="Username"
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+            />
             <Field
               label="Password"
               id="password"

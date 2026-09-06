@@ -7,7 +7,7 @@ const links = [
   { to: '/admin/bookings', label: 'Bookings' },
 ]
 
-export function AdminShell({ children }) {
+export function AdminShell({ username, children }) {
   const navigate = useNavigate()
 
   async function handleLogout() {
@@ -18,9 +18,13 @@ export function AdminShell({ children }) {
     }
   }
 
-  // The admin has no username — the role is the identity (see /admin/me).
   return (
-    <AppShell title="NSTEP Admin" links={links} identity="Administrator" onLogout={handleLogout}>
+    <AppShell
+      title="NSTEP Admin"
+      links={links}
+      identity={username || 'Administrator'}
+      onLogout={handleLogout}
+    >
       {children}
     </AppShell>
   )
