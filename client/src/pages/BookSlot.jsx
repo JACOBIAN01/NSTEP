@@ -6,7 +6,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
-import { formatDate, formatHour } from '../lib/format'
+import { formatDate, formatSlotTimes } from '../lib/format'
 
 function statusFor(slot) {
   switch (slot.status) {
@@ -47,7 +47,7 @@ export function BookSlot() {
     setMessage('')
     try {
       await api.post('/bookings', { slotId: slot.id })
-      setMessage(`Booked ${formatHour(slot.startHour)} - ${formatHour(slot.endHour)}.`)
+      setMessage(`Booked ${formatSlotTimes(slot)}.`)
       await loadSlots()
     } catch (err) {
       setError(err.message)
@@ -112,7 +112,7 @@ export function BookSlot() {
                         className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition duration-200 ease-smooth hover:bg-surface-subtle/60"
                       >
                         <span className="font-medium text-ink">
-                          {formatHour(slot.startHour)} - {formatHour(slot.endHour)}
+                          {formatSlotTimes(slot)}
                         </span>
 
                         <Badge tone={status.tone}>{status.label}</Badge>

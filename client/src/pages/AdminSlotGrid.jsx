@@ -7,7 +7,7 @@ import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
-import { formatDate, formatHour } from '../lib/format'
+import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS } from '../lib/format'
 
 // Mirrors the server's cap in slotService.js — kept in sync manually since the
 // two run in different runtimes and this is purely UI guardrail, not a source
@@ -41,23 +41,39 @@ function getDateRange(start, end) {
   return dates
 }
 
+// Blocks are identified by their whole start time, since a date can now hold
+// both a 10:00 and a 10:15 block.
+function startMinutesOf(block) {
+  return block.startHour * 60 + (block.startMinute ?? 0)
+}
+
 function HourBlockEditor({ blocks, onChange }) {
-  const [startHour, setStartHour] = useState('')
+  const [startTime, setStartTime] = useState('')
 
   function handleAdd(e) {
     e.preventDefault()
-    const hour = Number(startHour)
+    const option = START_TIME_OPTIONS.find((o) => String(o.minutes) === startTime)
 
-    if (!Number.isInteger(hour) || hour < 0 || hour > 22 || blocks.some((b) => b.startHour === hour)) {
+    if (!option || blocks.some((b) => startMinutesOf(b) === option.minutes)) {
       return
     }
 
-    setStartHour('')
-    onChange([...blocks, { startHour: hour, endHour: hour + 1 }].sort((a, b) => a.startHour - b.startHour))
+    setStartTime('')
+    onChange(
+      [
+        ...blocks,
+        {
+          startHour: option.hour,
+          endHour: option.hour + 1,
+          startMinute: option.minute,
+          endMinute: option.minute,
+        },
+      ].sort((a, b) => startMinutesOf(a) - startMinutesOf(b)),
+    )
   }
 
-  function handleRemove(hour) {
-    onChange(blocks.filter((b) => b.startHour !== hour))
+  function handleRemove(minutes) {
+    onChange(blocks.filter((b) => startMinutesOf(b) !== minutes))
   }
 
   return (
@@ -68,16 +84,14 @@ function HourBlockEditor({ blocks, onChange }) {
         <ul className="mb-3 flex flex-wrap gap-2">
           {blocks.map((block) => (
             <li
-              key={block.startHour}
+              key={startMinutesOf(block)}
               className="flex items-center gap-2 rounded-full bg-surface-subtle py-1 pr-1 pl-3 text-sm text-ink"
             >
-              <span>
-                {formatHour(block.startHour)} - {formatHour(block.endHour)}
-              </span>
+              <span>{formatSlotTimes(block)}</span>
               <button
                 type="button"
-                onClick={() => handleRemove(block.startHour)}
-                aria-label={`Remove the ${formatHour(block.startHour)} block`}
+                onClick={() => handleRemove(startMinutesOf(block))}
+                aria-label={`Remove the ${formatTime(block.startHour, block.startMinute)} block`}
                 className="rounded-full px-1.5 text-ink-muted transition duration-200 ease-smooth hover:bg-danger-soft hover:text-danger"
               >
                 &times;
@@ -87,16 +101,23 @@ function HourBlockEditor({ blocks, onChange }) {
         </ul>
       )}
       <div className="flex items-end gap-2">
-        <input
-          type="number"
-          min="0"
-          max="22"
-          value={startHour}
-          onChange={(e) => setStartHour(e.target.value)}
-          placeholder="Start hour (0-22)"
-          aria-label="Start hour"
+        <select
+          value={startTime}
+          onChange={(e) => setStartTime(e.target.value)}
+          aria-label="Start time"
           className="w-44 rounded-control border border-border bg-surface px-3 py-1.5 text-sm transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
-        />
+        >
+          <option value="">Start time</option>
+          {START_TIME_OPTIONS.map((option) => (
+            <option
+              key={option.minutes}
+              value={option.minutes}
+              disabled={blocks.some((b) => startMinutesOf(b) === option.minutes)}
+            >
+              {option.label}
+            </option>
+          ))}
+        </select>
         <Button variant="secondary" size="sm" onClick={handleAdd}>
           Add Block
         </Button>
@@ -132,7 +153,7 @@ function ConfirmDeleteDialog({ slot, deleting, error, onCancel, onConfirm }) {
           Remove this slot?
         </h2>
         <p className="mt-2 text-sm font-medium text-ink">
-          {formatDate(slot.date)}, {formatHour(slot.startHour)} - {formatHour(slot.endHour)}
+          {formatDate(slot.date)}, {formatSlotTimes(slot)}
         </p>
         <p className="mt-1 mb-5 text-sm text-ink-muted">{bookingWarning} This cannot be undone.</p>
 
@@ -384,7 +405,7 @@ export function AdminSlotGrid() {
                     >
                       <td className="px-4 py-3 whitespace-nowrap text-ink">{formatDate(slot.date)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink">
-                        {formatHour(slot.startHour)} - {formatHour(slot.endHour)}
+                        {formatSlotTimes(slot)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
                         {slot.bookedCount}/5

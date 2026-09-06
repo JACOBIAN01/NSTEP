@@ -7,7 +7,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
-import { formatDate, formatHour } from '../lib/format'
+import { formatDate, formatSlotTimes } from '../lib/format'
 
 const ALL_DATES = 'all'
 
@@ -174,7 +174,7 @@ export function AdminSessions() {
                           {formatDate(session.slot.date)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-ink">
-                          {formatHour(session.slot.startHour)} - {formatHour(session.slot.endHour)}
+                          {formatSlotTimes(session.slot)}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-2">

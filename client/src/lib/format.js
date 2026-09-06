@@ -11,18 +11,35 @@ export function formatDate(dateStr) {
   })
 }
 
-export function formatHour(hour) {
+// Slots start on a quarter hour, so a time is an hour and a minute together.
+// The minute is optional throughout: absent means on the hour, which is what
+// every slot released before quarter-hour starts existed already meant.
+export function formatTime(hour, minute = 0) {
   const suffix = hour < 12 ? 'AM' : 'PM'
   const display = hour % 12 === 0 ? 12 : hour % 12
-  return `${display}:00 ${suffix}`
+  return `${display}:${String(minute ?? 0).padStart(2, '0')} ${suffix}`
+}
+
+export function formatSlotTimes(slot) {
+  return `${formatTime(slot.startHour, slot.startMinute)} - ${formatTime(slot.endHour, slot.endMinute)}`
 }
 
 export function formatSlotRange(slot) {
   if (!slot) {
     return 'Unknown slot'
   }
-  return `${formatDate(slot.date)}, ${formatHour(slot.startHour)} - ${formatHour(slot.endHour)}`
+  return `${formatDate(slot.date)}, ${formatSlotTimes(slot)}`
 }
+
+// Quarter-hour start times an admin can release, as minutes past midnight.
+// Capped at 22:45 so a one-hour slot still ends within the day, which is the
+// same bound the server enforces.
+export const START_TIME_OPTIONS = Array.from({ length: 23 * 4 }, (_, i) => i * 15).map((minutes) => ({
+  minutes,
+  hour: Math.floor(minutes / 60),
+  minute: minutes % 60,
+  label: formatTime(Math.floor(minutes / 60), minutes % 60),
+}))
 
 // bookedAt is a real instant, so it genuinely converts into IST rather than
 // being pinned to UTC like the calendar dates above.
