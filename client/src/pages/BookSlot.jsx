@@ -2,8 +2,16 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 
 function statusFor(slot) {
-  if (slot.bookedCount >= 5) return { label: 'Full', className: 'text-amber-700' }
-  return { label: 'Open', className: 'text-green-700' }
+  switch (slot.status) {
+    case 'bookedByMe':
+      return { label: 'Booked', className: 'text-[#174473]' }
+    case 'blockedByOtherBooking':
+      return { label: 'Unavailable', className: 'text-[#5B6B7A]' }
+    case 'full':
+      return { label: 'Full', className: 'text-amber-700' }
+    default:
+      return { label: 'Open', className: 'text-green-700' }
+  }
 }
 
 export function BookSlot() {
@@ -54,7 +62,7 @@ export function BookSlot() {
 
       {dateGroups.length === 0 ? (
         <p className="text-[#5B6B7A]">
-          No slots are open for booking yet. Check back once the admin releases the next weekend.
+          No slots are open for booking yet. Check back once the admin releases more slots.
         </p>
       ) : (
         <div className="space-y-6">
@@ -64,8 +72,8 @@ export function BookSlot() {
               <ul className="divide-y divide-[#D9E2EC] rounded border border-[#D9E2EC]">
                 {group.slots.map((slot) => {
                   const status = statusFor(slot)
-                  const isFull = slot.bookedCount >= 5
                   const isBooking = bookingSlotId === slot.id
+                  const canBook = slot.status === 'open'
 
                   return (
                     <li key={slot.id} className="flex items-center justify-between gap-4 px-4 py-3">
@@ -74,14 +82,16 @@ export function BookSlot() {
                       </span>
                       <span className="text-sm text-[#5B6B7A]">{slot.bookedCount}/5</span>
                       <span className={`text-sm font-medium ${status.className}`}>{status.label}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleBook(slot)}
-                        disabled={isFull || isBooking}
-                        className="rounded bg-[#174473] px-3 py-1 text-sm text-white hover:bg-[#2B78BC] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isBooking ? 'Booking...' : isFull ? 'Full' : 'Book'}
-                      </button>
+                      {canBook && (
+                        <button
+                          type="button"
+                          onClick={() => handleBook(slot)}
+                          disabled={isBooking}
+                          className="rounded bg-[#174473] px-3 py-1 text-sm text-white hover:bg-[#2B78BC] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isBooking ? 'Booking...' : 'Book'}
+                        </button>
+                      )}
                     </li>
                   )
                 })}
