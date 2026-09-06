@@ -4,6 +4,7 @@ import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog } from './sheetsSyncService.js'
+import { assignVivaWindows } from './vivaSchedule.js'
 
 // session.withTransaction() retries the whole transaction on a write conflict
 // (TransientTransactionError) and, left to its own default, keeps retrying
@@ -99,6 +100,46 @@ export async function bookSlot(slotId, studentUsername) {
 
 export async function listMyBookings(studentUsername) {
   return Booking.find({ studentUsername }).populate('slotId', 'date startHour endHour').sort({ bookedAt: -1 })
+}
+
+/**
+ * A student's bookings, each carrying the twelve-minute viva window their
+ * position in the slot earns them.
+ *
+ * The position depends on every booking on the slot, not just this student's,
+ * so the slot's full roster is fetched in one $in query rather than one query
+ * per booking.
+ */
+export async function listMyBookingsWithViva(studentUsername) {
+  const myBookings = await listMyBookings(studentUsername)
+
+  if (myBookings.length === 0) {
+    return []
+  }
+
+  const slotIds = myBookings.filter((b) => b.slotId).map((b) => b.slotId._id)
+  const slotRoster = await Booking.find({ slotId: { $in: slotIds } }, 'slotId bookedAt')
+
+  const rosterBySlot = new Map()
+  for (const booking of slotRoster) {
+    const key = booking.slotId.toString()
+    if (!rosterBySlot.has(key)) {
+      rosterBySlot.set(key, [])
+    }
+    rosterBySlot.get(key).push(booking)
+  }
+
+  return myBookings.map((booking) => {
+    if (!booking.slotId) {
+      return { booking, viva: null }
+    }
+
+    const roster = rosterBySlot.get(booking.slotId._id.toString()) ?? []
+    const windows = assignVivaWindows(booking.slotId.startHour, roster)
+    const mine = windows.find((w) => w.booking._id.toString() === booking._id.toString())
+
+    return { booking, viva: mine?.viva ?? null }
+  })
 }
 
 export async function listAllBookings() {

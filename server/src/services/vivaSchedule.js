@@ -1,0 +1,49 @@
+// A slot is one hour shared by up to five students, so each student gets a
+// twelve-minute window inside it. The window is derived from booking order
+// rather than stored: nothing about a slot can reorder its bookings, because
+// there is no partial-removal path — only whole-slot deletion, which takes
+// every booking with it.
+
+export const SLOT_CAPACITY = 5
+export const SLOT_MINUTES = 60
+export const MINUTES_PER_STUDENT = SLOT_MINUTES / SLOT_CAPACITY
+
+/**
+ * Returns the viva window for the student at `position` (zero-based) in a slot
+ * starting at `startHour`, as IST wall-clock minutes past midnight.
+ */
+export function vivaWindowFor(startHour, position) {
+  const startMinutes = startHour * 60 + position * MINUTES_PER_STUDENT
+
+  return {
+    position,
+    startMinutes,
+    endMinutes: startMinutes + MINUTES_PER_STUDENT,
+    startLabel: formatMinutes(startMinutes),
+    endLabel: formatMinutes(startMinutes + MINUTES_PER_STUDENT),
+  }
+}
+
+function formatMinutes(totalMinutes) {
+  const hour = Math.floor(totalMinutes / 60) % 24
+  const minute = totalMinutes % 60
+  const suffix = hour < 12 ? 'AM' : 'PM'
+  const display = hour % 12 === 0 ? 12 : hour % 12
+
+  return `${display}:${String(minute).padStart(2, '0')} ${suffix}`
+}
+
+/**
+ * Assigns each booking on one slot its position and window, ordered by
+ * `bookedAt` ascending — first to book is seen first. `_id` breaks a tie so the
+ * ordering is total and stable across calls even if two bookings share a
+ * millisecond.
+ */
+export function assignVivaWindows(startHour, bookings) {
+  return [...bookings]
+    .sort((a, b) => {
+      const byTime = new Date(a.bookedAt).getTime() - new Date(b.bookedAt).getTime()
+      return byTime !== 0 ? byTime : String(a._id).localeCompare(String(b._id))
+    })
+    .map((booking, position) => ({ booking, viva: vivaWindowFor(startHour, position) }))
+}
