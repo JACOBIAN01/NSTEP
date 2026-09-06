@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**47 / 47 done.** All phases complete.
+**47 / 57 done.** Phases 48-57 (visual system) are pending approval.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -21,6 +21,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Slot release redesign (29-38) | 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | — | — |
 | Admin slot deletion (39-44) | 39, 40, 41, 42, 43, 44 | — | — |
 | Booking-log cleanup on deletion (45-47) | 45, 46, 47 | — | — |
+| Visual system (48-57) | — | — | 48, 49, 50, 51, 52, 53, 54, 55, 56, 57 |
 
 ## Scaffold
 
@@ -145,3 +146,35 @@ Constraints this inherits from the existing design:
 | 45 | Done | `sheetsSyncService.deleteBookingLogRows(bookingIds)`: look up the BookingLog tab, match column A against the given ids, delete those rows highest-index-first; `tests/helpers.js`'s existing copy of this logic delegates to it instead of duplicating it | Deleting a known set of ids removes exactly those rows; unknown ids are a no-op; the integration suite's BookingLog cleanup still works through the shared implementation |
 | 46 | Done | `deleteSlot` collects the removed bookings' ids, deletes their unresolved `sync_failures` rows inside the transaction, and fires the sheet cleanup best-effort after commit | A deletion removes the slot's rows from the sheet; a simulated Sheets failure logs and still returns a successful deletion; no `sync_failures` row survives for a deleted booking |
 | 47 | Done | Documentation: reverse Phase 44's "the mirror is deliberately not reconciled" wording in `docs/api-spec.md` and `.claude/rules/database.md`, and describe the new cleanup | No doc still claims deleted bookings keep their sheet rows |
+
+## Visual system
+
+The client was built correctly but never designed: `index.css` is a bare `@import "tailwindcss"`, there are **99 raw hex literals** spread across 13 files, **zero** transition utilities, one shadow in the entire app, and no shared UI components — `Button`, `Card`, `Badge` and table markup are re-inlined on every page. The result reads flat and unfinished.
+
+Direction agreed with the user: a restrained, Apple-influenced treatment — typographic hierarchy, generous spacing, grouped inset lists, hairline separators, soft elevation, and fast (150-250ms) ease-out motion. This is compatible with, not a departure from, [ui-ux.md](rules/ui-ux.md)'s "academic, professional, mature" mandate; Apple's language is restraint, not decoration.
+
+Scope decisions:
+
+- **All six pages**, foundation first. Repainting page by page would re-scatter the same problem.
+- **The navy stays.** `#174473` / `#2B78BC` remain the brand and the primary action. The change comes from type, spacing, depth and motion — not new hues.
+- **Light mode only.** No dark-mode tokens; it doubles the surface for little benefit on a tool students open occasionally.
+
+Constraints:
+
+- No new dependencies — Tailwind v4 `@theme` provides the token layer, so no UI framework, no animation library (`ui-ux.md` rule 32).
+- Status must never be conveyed by color alone (`ui-ux.md` rule 15) — the current text+color pairing is already correct and must survive.
+- Motion must honour `prefers-reduced-motion`.
+- No behaviour changes. These phases move markup and classes only; no API calls, state shape, or business logic change.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 48 | Pending | Token layer in `client/src/index.css` via Tailwind v4 `@theme`: semantic color names for the existing 6 hexes plus surface/canvas roles, a type scale, radii, soft shadows, motion durations/easings, and an explicit system font stack | Tokens resolve in a built stylesheet and are usable as utilities; no component consumes them yet, so the app renders exactly as before |
+| 49 | Pending | `Button` (primary/secondary/destructive/ghost variants, sizes, disabled and loading states) and `Badge` (Open/Full/Closed/Booked, text + color, never color alone) | Both render every variant; keyboard focus is clearly visible; no page uses them yet |
+| 50 | Pending | `Card`, `PageHeader`, `EmptyState`, `LoadingState` | Each renders standalone with the token styles |
+| 51 | Pending | `Field` — label, input, description, error and focus states, wrapping the pattern both login forms currently duplicate | Renders valid and error states with an accessible label association |
+| 52 | Pending | `AppShell` plus reworked `StudentNav`/`AdminNav`: identity ("signed in as …", from the existing `GET /auth/me`), clear active-page treatment, responsive behaviour | Both roles get a shell that names the signed-in user; student and admin navigation stay visually distinct; no backend change needed |
+| 53 | Pending | Apply to `StudentLogin` and `AdminLogin` using `Field`, `Button`, `Card` | Both logins work exactly as before, with no raw hex literals left in either file |
+| 54 | Pending | Apply to `BookSlot` — the centrepiece: dates as grouped inset lists, capacity and status as `Badge`, `Book` as `Button`, real empty/loading states | All four slot states still render correctly; booking still works end-to-end |
+| 55 | Pending | Apply to `MyBookings` and `AdminBookings` | Both lists render with the new system, including empty and loading states |
+| 56 | Pending | Apply to `AdminSlotGrid` — widen the layout off `max-w-3xl` (per `ui-ux.md` rule 6, data-heavy screens should not sit in a narrow centred column), restyle the release form, the slot table and the delete dialog | Release, toggle and delete all still work; the grid uses the available width |
+| 57 | Pending | Update `.claude/rules/ui-ux.md` to describe the delivered system (radii, elevation, motion, type scale, token names) and reconcile the rules that currently forbid what the redesign introduces | No rule contradicts the shipped UI; `grep` finds no remaining raw hex literals in `client/src` |
