@@ -31,9 +31,13 @@ export function countdownStateFor(viva, now) {
   return { phase: remainingMs > LIVE_WINDOW_MS ? 'scheduled' : 'soon', remainingMs }
 }
 
+// Inside this much, seconds start to matter — a student is deciding whether
+// they have time to walk somewhere, not whether to plan their afternoon.
+export const PRECISE_WINDOW_MS = 15 * 60 * 1000
+
 /**
- * Coarse above a minute, precise below it — a number that changes every second
- * for an hour reads as noise, and the same number in the final minute reads as
+ * Coarse far out, precise close in — a number that changes every second for an
+ * hour reads as noise, and the same number in the last quarter hour reads as
  * urgency.
  */
 export function formatRemaining(remainingMs) {
@@ -44,6 +48,10 @@ export function formatRemaining(remainingMs) {
   }
 
   const minutes = Math.floor(seconds / 60)
+
+  if (seconds <= PRECISE_WINDOW_MS / 1000) {
+    return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`
+  }
 
   if (minutes < 60) {
     return `${minutes}m`
@@ -61,7 +69,9 @@ export function tickIntervalFor(state) {
     return null
   }
 
-  if (state.phase === 'soon' && state.remainingMs <= 60_000) {
+  // Whenever seconds are on screen they have to tick, or they are just a stale
+  // number that happens to have two parts.
+  if (state.phase === 'soon' && state.remainingMs <= PRECISE_WINDOW_MS) {
     return 1_000
   }
 
