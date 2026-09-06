@@ -5,6 +5,8 @@ import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
+import { assignVivaWindows } from './vivaSchedule.js'
+import { listStudentProfiles } from './studentDirectoryService.js'
 
 function toSlotDTO(slot) {
   return {
@@ -273,4 +275,48 @@ export async function setSlotOpenState(slotId, isOpenByAdmin) {
   }
 
   return toSlotDTO(slot)
+}
+
+/**
+ * One slot with everyone booked into it: viva window, directory details and
+ * existing marks per student.
+ *
+ * The directory is read once for the whole roster rather than once per student,
+ * so the page costs a fixed two round trips no matter how many are booked.
+ */
+export async function getSlotRoster(slotId) {
+  if (!mongoose.isValidObjectId(slotId)) {
+    throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
+  }
+
+  const slot = await Slot.findById(slotId)
+
+  if (!slot) {
+    throw new AppError('Slot not found.', 404, 'NOT_FOUND')
+  }
+
+  const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt')
+  const ordered = assignVivaWindows(slot.startHour, bookings)
+  const profiles = await listStudentProfiles(ordered.map(({ booking }) => booking.studentUsername))
+
+  return {
+    slot: toSlotDTO(slot),
+    students: ordered.map(({ booking, viva }) => {
+      const profile = profiles.get(booking.studentUsername) ?? null
+
+      return {
+        bookingId: booking._id,
+        userId: booking.studentUsername,
+        // A booking whose student is missing from the directory still has to
+        // render — the booking is the authoritative record, not the sheet row.
+        name: profile?.name ?? '',
+        enrollmentNo: profile?.enrollmentNo ?? '',
+        email: profile?.email ?? '',
+        inDirectory: profile !== null,
+        bookedAt: booking.bookedAt,
+        viva: { position: viva.position, startLabel: viva.startLabel, endLabel: viva.endLabel },
+        evaluations: profile?.evaluations ?? null,
+      }
+    }),
+  }
 }

@@ -5,10 +5,17 @@ import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
-import { createSlots, setSlotOpenState, listSlots, deleteSlot } from '../services/slotService.js'
+import {
+  createSlots,
+  setSlotOpenState,
+  listSlots,
+  deleteSlot,
+  getSlotRoster,
+} from '../services/slotService.js'
 import { listAllBookings } from '../services/bookingService.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
-import { getStudentProfile } from '../services/studentDirectoryService.js'
+import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
+import { EVALUATIONS } from '../config/rubrics.js'
 
 const router = Router()
 
@@ -80,6 +87,50 @@ router.get(
           : null,
       })),
     })
+  }),
+)
+
+router.get('/rubrics', authGuard, adminGuard, (req, res) => {
+  res.json({ evaluations: EVALUATIONS })
+})
+
+router.get(
+  '/slots/:id/roster',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    res.json(await getSlotRoster(req.params.id))
+  }),
+)
+
+router.post(
+  '/slots/:id/marks',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { evaluationId, marks } = req.body ?? {}
+
+    // The roster is the authority on who may be marked here: it stops a request
+    // writing marks for a student who is not actually in this slot.
+    const { students } = await getSlotRoster(req.params.id)
+    const inSlot = new Set(students.map((s) => s.userId))
+
+    if (!Array.isArray(marks) || marks.length === 0) {
+      throw new AppError('marks must be a non-empty array.', 400, 'VALIDATION_ERROR')
+    }
+
+    for (const entry of marks) {
+      if (!inSlot.has(String(entry?.userId))) {
+        throw new AppError(
+          `"${entry?.userId}" is not booked into this slot.`,
+          400,
+          'VALIDATION_ERROR',
+        )
+      }
+    }
+
+    const result = await writeMarks(evaluationId, marks)
+    res.json({ success: true, ...result })
   }),
 )
 

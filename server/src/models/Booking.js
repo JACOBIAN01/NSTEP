@@ -11,5 +11,9 @@ const bookingSchema = new mongoose.Schema({
 
 bookingSchema.index({ batchId: 1, studentUsername: 1 }, { unique: true })
 
+// Not a uniqueness constraint — this supports the per-slot lookups that the
+// deletion cascade and the slot-details view both perform.
+bookingSchema.index({ slotId: 1 })
+
 export const Booking = mongoose.model('Booking', bookingSchema)
 export default Booking
