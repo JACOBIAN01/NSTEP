@@ -300,6 +300,8 @@ Use the `Badge` component. Its tones map to the states the app actually has:
 
 The student's four slot states (`open`, `full`, `bookedByMe`, `blockedByOtherBooking`) come from the API and map to tones in `statusFor`. Keep that mapping in one function per page rather than inline in JSX.
 
+`VivaBar`'s countdown pill is the one status indicator that is not a `Badge`, because it is chrome rather than a row's state: `warning` while counting down, `success` while the window is open, and absent entirely otherwise. It obeys the same rule — the text says what is happening, the colour only reinforces it. Note the wording never claims a viva has *begun*, only that the window is open: the schedule is derived from booking order and real vivas overrun, so the app cannot know when an examiner actually calls someone.
+
 ---
 
 ## 16. Data Visualization
@@ -661,8 +663,13 @@ Everything lives in `client/src/components/`. Check here first.
 | `PageHeader` | Page title | Title, optional description and actions; owns its `mb-6` |
 | `EmptyState` | Nothing to show | Title, description, optional action |
 | `LoadingState` | View is loading | `role="status"`, labelled |
-| `AppShell` | Application chrome | Sticky translucent bar; renders no content container |
+| `AppShell` | Application chrome | Sticky translucent bar; renders no content container. Takes an optional `banner` node, rendered before the identity and never hidden |
 | `StudentShell` / `AdminShell` | Role configuration of `AppShell` | Links, identity, logout |
+| `RequireStudent` / `RequireAdmin` | Route guard | Checks `/auth/me`, renders the matching shell, redirects otherwise |
+| `EvaluationCard` | One evaluation's marks | Criterion rows and total, or an unevaluated state |
+| `StudentProfileView` | A student's directory record | Shared by the student's own profile and the admin's view of it |
+| `StudentBookingsProvider` | Fetches `/bookings/me` once per shell | Its context and hook live in `lib/studentBookings.js`, so the component file exports only a component |
+| `VivaBar` | The app bar's viva countdown | Renders only while counting down or while the window is open |
 
 Two page-local components are deliberately **not** shared, because there is exactly one use of each: `HourBlockEditor` and `ConfirmDeleteDialog`, both in `AdminSlotGrid.jsx`. Promote them only if a second real use appears — not speculatively.
 
