@@ -1,1 +1,81 @@
 @import "tailwindcss";
+
+/* Design tokens. Every colour here already existed in the app as a hardcoded
+   hex literal; this file gives each one a semantic name so a theme change is
+   one edit rather than a find-and-replace across every page. */
+@theme {
+  /* Typeface — SF on Apple platforms, with a real fallback chain elsewhere. */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+
+  /* Surfaces, from furthest back to nearest front. */
+  --color-canvas: #f5f9fc;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #eaf2f8;
+
+  /* Lines. */
+  --color-border: #d9e2ec;
+  --color-border-strong: #c3d0dd;
+
+  /* Text. */
+  --color-ink: #172b4d;
+  --color-ink-muted: #5b6b7a;
+
+  /* Brand. Reserved for the single primary action on a screen. */
+  --color-brand: #174473;
+  --color-brand-hover: #2b78bc;
+
+  /* Semantic. Each pairs a readable foreground with a tint for badge fills —
+     status is always text + colour, never colour alone. */
+  --color-success: #15803d;
+  --color-success-soft: #e8f5ed;
+  --color-warning: #b45309;
+  --color-warning-soft: #fdf3e7;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdecea;
+
+  /* Type scale. Tighter tracking as size grows, which is most of what makes
+     large text read as considered rather than merely big. */
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
+  --text-display--letter-spacing: -0.021em;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--letter-spacing: -0.014em;
+
+  /* Corners: softer than the 4px default, short of pill-shaped. */
+  --radius-control: 0.5rem;
+  --radius-card: 0.875rem;
+
+  /* Elevation. Deliberately faint — depth should be felt, not seen. */
+  --shadow-card: 0 1px 2px rgb(23 43 77 / 0.04), 0 1px 3px rgb(23 43 77 / 0.06);
+  --shadow-raised: 0 4px 12px rgb(23 43 77 / 0.08);
+  --shadow-overlay: 0 12px 32px rgb(23 43 77 / 0.16);
+
+  /* Motion. One curve, used everywhere, so transitions feel like one system. */
+  --ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    /* Thinner strokes; the single biggest contributor to the "Apple" feel on
+       macOS, and harmless elsewhere. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Respect a reader who has asked the OS for less movement. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
