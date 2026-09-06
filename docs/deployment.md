@@ -46,6 +46,14 @@ It is idempotent: an existing username means that student is already credentiale
 3. Verify `GET /api/health` returns `{ "status": "ok" }` on the deployed URL.
 4. Verify the cron job registered: Vercel dashboard → Project → Cron Jobs should show `/api/cron/retry-sync` on the schedule in `vercel.json`. Note: Vercel's Hobby plan restricts cron jobs to once per day regardless of the schedule string — the hourly schedule in `vercel.json` assumes a plan that supports it; adjust if needed.
 
+## One-off migrations
+
+Mongoose creates a missing index on its own but never drops one the schema no longer declares, so these are manual, run once against the target database. Each is safe to re-run.
+
+| Script | Why |
+|---|---|
+| `node server/scripts/migrateSlotStartMinute.js` | Drops the superseded `(date, startHour)` unique index on `slots`. Left in place it rejects a 10:15 slot on a date that already has 10:00, so quarter-hour start times silently fail to release. Slot documents themselves need no backfill — `startMinute` defaults to `0`, which is what every existing slot already meant. |
+
 ## Pre-launch checklist
 
 Before pointing real students at the deployed app:
@@ -55,4 +63,5 @@ Before pointing real students at the deployed app:
 - [ ] Confirm the `BookingLog` tab has no leftover test rows, and that no real student row has stray marks in `Students!E:R` from testing.
 - [ ] Confirm the `nstep` MongoDB database is empty of test data (`slots`, `bookings`, `adminconfigs`, `syncfailures` collections) — the admin should start from a clean slate.
 - [ ] Confirm `CRON_SECRET` in Vercel matches nowhere else but the Vercel project config (it's the only credential this app exposes as a bearer token rather than a cookie).
+- [ ] Run any pending one-off migration above against the production database.
 - [ ] Confirm every student in `Students` has a `Credentials` row (re-run `generateCredentials.js` — it will report `created 0` when complete).

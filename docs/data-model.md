@@ -13,12 +13,16 @@ Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to 
 | `date` | string (`YYYY-MM-DD`, IST) | any calendar date the admin picked; no day-of-week restriction |
 | `startHour` | number (0-23) | IST |
 | `endHour` | number (0-23) | always `startHour + 1` |
+| `startMinute` | number (0/15/30/45) | quarter-hour granularity; defaults to `0` |
+| `endMinute` | number (0/15/30/45) | always equals `startMinute` — a slot is exactly an hour |
 | `batchId` | ObjectId (ref `admin_config`) | the release that first created this slot; set once via `$setOnInsert`, never changed by a later re-release |
 | `isOpenByAdmin` | boolean | default `false` — nothing is bookable until admin flips this |
 | `bookedCount` | number | default `0`; atomically incremented on booking, the concurrency-safe capacity gate (see architecture.md) |
 | `createdAt` | Date | |
 
-Unique index: `(date, startHour)`.
+Unique index: `(date, startHour, startMinute)`. This supersedes a `(date, startHour)` index, which would reject a 10:15 slot on a date that already has a 10:00 one — `server/scripts/migrateSlotStartMinute.js` drops it.
+
+`startMinute` defaults to `0`, so a slot document written before quarter-hour starts existed still means exactly what it meant. Slots may now overlap (10:00 and 10:15 are both an hour long); the admin decides what to release, and nothing rejects an overlap.
 
 ### `bookings`
 | field | type | notes |
@@ -44,12 +48,12 @@ An append-only record of admin actions. Two document types share the collection,
 
 `slot_release` — `data` is the exact submitted payload:
 ```
-{ days: [{ date, hourBlocks: [{ startHour, endHour }] }] }
+{ days: [{ date, hourBlocks: [{ startHour, endHour, startMinute, endMinute }] }] }
 ```
 
 `slot_deletion` — `data` records what a slot deletion destroyed:
 ```
-{ slotId, date, startHour, endHour, removedBookings: [{ studentUsername, bookedAt }] }
+{ slotId, date, startHour, endHour, startMinute, endMinute, removedBookings: [{ studentUsername, bookedAt }] }
 ```
 Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
 
@@ -58,7 +62,7 @@ Written inside the delete transaction, before the bookings are removed. It exist
 |---|---|---|
 | `_id` | ObjectId | |
 | `bookingId` | ObjectId (ref `bookings`) | |
-| `payload` | object | the exact row that failed to append to the `BookingLog` tab — `{ bookingId, date, startHour, studentUsername, bookedAt, source }` |
+| `payload` | object | the exact row that failed to append to the `BookingLog` tab — `{ bookingId, date, startTime, studentUsername, bookedAt, source }` |
 | `attempts` | number | starts at `1` on first failure; incremented on each failed retry |
 | `lastError` | string | message from the most recent failed attempt |
 | `resolvedAt` | Date \| null | `null` until a retry succeeds |
@@ -103,7 +107,7 @@ That script is **idempotent by construction** — an existing username is the ma
 `userId` duplicates `username`, so the tab is readable standalone. The generator writes both from one source and never rewrites a row, so they cannot drift.
 
 ### `BookingLog` tab
-| bookingId | date | startHour | studentUsername | bookedAt | source |
+| bookingId | date | startTime | studentUsername | bookedAt | source |
 |---|---|---|---|---|---|
 Mirror of `bookings`, appended asynchronously after each successful booking commit. Rows are also removed (matched by `bookingId`) when an admin deletes a slot, so the tab reflects bookings that still exist — that cleanup is best-effort and never blocks the deletion. MongoDB is the source of truth; this tab is for admin visibility/reporting only.
 

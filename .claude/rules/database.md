@@ -169,7 +169,7 @@ Do not store meaningless placeholder values such as `""`, `"N/A"`, or `"unknown"
 Validate important data before persistence:
 
 * `date` is a valid calendar date, not in the past (IST) — any day of the week is allowed
-* `startHour`/`endHour` form exactly a 1-hour block
+* `startHour`/`endHour` form exactly a 1-hour block, and `startMinute`/`endMinute` are equal and on a quarter hour (`0`/`15`/`30`/`45`)
 * `studentUsername` is non-empty and matches the format used in the Credentials sheet
 * `slotId` is a valid ObjectId referencing an existing slot
 
@@ -205,7 +205,7 @@ Do not introduce multiple representations of the same release state.
 Add indexes that support real query patterns:
 
 ```text
-slots:     (date, startHour) unique
+slots:     (date, startHour, startMinute) unique
 bookings:  (batchId, studentUsername) unique
 sync_failures: resolvedAt (for the retry job's query)
 ```
@@ -237,7 +237,7 @@ Google Sheet Credentials row (studentUsername)
   ↓
 Booking (slotId, studentUsername, batchId)
   ↓
-Slot (date, startHour, endHour, batchId)
+Slot (date, startHour, endHour, startMinute, endMinute, batchId)
   ↓
 AdminConfig (type: 'slot_release') — the release that created the slot; its _id is the batchId
 ```

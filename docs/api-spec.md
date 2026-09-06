@@ -84,7 +84,7 @@ Success — `200`:
     {
       "date": "2025-09-13",
       "slots": [
-        { "id": "ObjectId", "startHour": 10, "endHour": 11, "bookedCount": 3, "status": "open" }
+        { "id": "ObjectId", "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15, "bookedCount": 3, "status": "open" }
       ]
     }
   ]
@@ -131,7 +131,7 @@ Success — `200`:
     {
       "id": "ObjectId",
       "bookedAt": "2026-01-01T00:00:00.000Z",
-      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 },
+      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11, "startMinute": 0, "endMinute": 0 },
       "viva": {
         "position": 0,
         "startLabel": "10:00 AM",
@@ -234,6 +234,8 @@ Success — `200`:
       "date": "2025-09-13",
       "startHour": 10,
       "endHour": 11,
+      "startMinute": 30,
+      "endMinute": 30,
       "isOpenByAdmin": true,
       "bookedCount": 3
     }
@@ -242,7 +244,7 @@ Success — `200`:
 ```
 
 ### `POST /api/admin/slots/release`
-Release slots for an explicit set of calendar dates and hours in one call (one call = one "batch" — see [data-model.md](data-model.md)). Creates one `Slot` document per (date × hour-block) if it doesn't already exist, and sets `isOpenByAdmin: true` on it either way; re-releasing an already-existing date+hour never changes which batch it belongs to.
+Release slots for an explicit set of calendar dates and hours in one call (one call = one "batch" — see [data-model.md](data-model.md)). Creates one `Slot` document per (date × start time) if it doesn't already exist, and sets `isOpenByAdmin: true` on it either way; re-releasing an already-existing date+start-time never changes which batch it belongs to.
 
 Auth: admin role required.
 
@@ -250,12 +252,20 @@ Request body:
 ```json
 {
   "days": [
-    { "date": "2027-03-10", "hourBlocks": [{ "startHour": 10, "endHour": 11 }] },
-    { "date": "2027-03-11", "hourBlocks": [{ "startHour": 10, "endHour": 11 }, { "startHour": 14, "endHour": 15 }] }
+    { "date": "2027-03-10", "hourBlocks": [{ "startHour": 10, "endHour": 11, "startMinute": 0, "endMinute": 0 }] },
+    {
+      "date": "2027-03-11",
+      "hourBlocks": [
+        { "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15 },
+        { "startHour": 14, "endHour": 15, "startMinute": 0, "endMinute": 0 }
+      ]
+    }
   ]
 }
 ```
-Any calendar date is allowed — there is no day-of-week restriction. Validation: `days` must be a non-empty array of at most 90 entries; no two entries may repeat the same `date`; each `date` must be a real calendar date on or after today (IST); each entry's `hourBlocks` must be a non-empty array with the same per-block rules as before (integer `startHour` 0-22, `endHour === startHour + 1`, no duplicate `startHour` within the day). The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
+Any calendar date is allowed — there is no day-of-week restriction. Validation: `days` must be a non-empty array of at most 90 entries; no two entries may repeat the same `date`; each `date` must be a real calendar date on or after today (IST); each entry's `hourBlocks` must be a non-empty array whose blocks each have an integer `startHour` 0-22 with `endHour === startHour + 1`, a `startMinute` of `0`/`15`/`30`/`45` with `endMinute === startMinute`, and no duplicate *start time* within the day.
+
+`startMinute`/`endMinute` may be omitted, meaning on the hour. `startHour` stays capped at 22 because a slot is still exactly an hour, so the latest start is 22:45 and the latest end 23:45. Two blocks that overlap (10:00 and 10:15) are both accepted — releasing overlapping slots is an admin decision, not a validation error. The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
 
 Success — `200`: `{ "success": true, "batchId": "ObjectId", "slotCount": 3 }` — `slotCount` counts (date × hour-block) pairs processed, not distinct dates.
 
@@ -313,7 +323,7 @@ Auth: admin role required.
 Success — `200`:
 ```json
 {
-  "slot": { "id": "ObjectId", "date": "2026-01-01", "startHour": 10, "endHour": 11, "isOpenByAdmin": true, "bookedCount": 2 },
+  "slot": { "id": "ObjectId", "date": "2026-01-01", "startHour": 10, "endHour": 11, "startMinute": 0, "endMinute": 0, "isOpenByAdmin": true, "bookedCount": 2 },
   "students": [
     {
       "bookingId": "ObjectId",
@@ -367,7 +377,7 @@ Success — `200`:
 {
   "sessions": [
     {
-      "slot": { "id": "ObjectId", "date": "2026-09-09", "startHour": 14, "endHour": 15 },
+      "slot": { "id": "ObjectId", "date": "2026-09-09", "startHour": 14, "endHour": 15, "startMinute": 30, "endMinute": 30 },
       "studentCount": 2,
       "students": [
         { "userId": "1777481", "name": "string" },

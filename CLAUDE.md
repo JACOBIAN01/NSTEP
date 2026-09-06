@@ -18,7 +18,7 @@ A slot-booking system for students, where an admin pre-provisions login credenti
 See [docs/architecture.md](docs/architecture.md) and [docs/data-model.md](docs/data-model.md) for full detail.
 
 ## Data Model Summary
-- `slots` (Mongo): date, startHour, endHour, batchId, isOpenByAdmin, bookedCount
+- `slots` (Mongo): date, startHour, endHour, startMinute, endMinute, batchId, isOpenByAdmin, bookedCount — start times are quarter-hourly (`:00`/`:15`/`:30`/`:45`), and a slot is always exactly one hour
 - `bookings` (Mongo): slotId, studentUsername, batchId, bookedAt — unique on (batchId, studentUsername)
 - `admin_config` (Mongo): slot release batches (`type: 'slot_release'`), each holding the exact `{date, hourBlocks}` payload an admin submitted
 - `Credentials` tab (Google Sheet): username, password, studentName — read live on every login
@@ -31,7 +31,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 2. After login, students see available slots and can book one.
 3. Bookable days: any calendar date the admin explicitly picks — there is no Saturday/Sunday restriction.
 4. Slots are released in admin-picked date-range batches (one `POST /admin/slots/release` call = one batch); admin controls exactly which dates and hours each batch covers.
-5. Each slot is exactly 1 hour long.
+5. Each slot is exactly 1 hour long. It may start on any quarter hour (`:00`, `:15`, `:30`, `:45`), so two released slots can overlap — that is the admin's call, not an error.
 6. Admin controls which slots (date + hour) are open/visible to students — nothing is bookable unless admin has explicitly enabled it.
 7. Booking: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 5 students/slot; full slot shows FULL/blocked.
 8. A student may hold at most one booking per batch — booking a different slot in the same batch is rejected, but a student can book again once a different batch is released.
