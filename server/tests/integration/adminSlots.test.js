@@ -237,7 +237,16 @@ test('slot list and toggle responses return a clean shape, not raw Mongoose fiel
   assert.equal(list.status, 200)
   const listed = list.data.slots.find((s) => s.id === slot._id.toString())
   assert.ok(listed, 'the created slot should appear, addressable by "id"')
-  assert.deepEqual(Object.keys(listed).sort(), ['bookedCount', 'date', 'endHour', 'id', 'isOpenByAdmin', 'startHour'])
+  assert.deepEqual(Object.keys(listed).sort(), [
+    'bookedCount',
+    'date',
+    'endHour',
+    'endMinute',
+    'id',
+    'isOpenByAdmin',
+    'startHour',
+    'startMinute',
+  ])
 
   const toggle = await apiRequest(
     server.baseUrl,
@@ -249,7 +258,7 @@ test('slot list and toggle responses return a clean shape, not raw Mongoose fiel
   assert.equal(toggle.data.slot.id, slot._id.toString())
   assert.deepEqual(
     Object.keys(toggle.data.slot).sort(),
-    ['bookedCount', 'date', 'endHour', 'id', 'isOpenByAdmin', 'startHour'],
+    ['bookedCount', 'date', 'endHour', 'endMinute', 'id', 'isOpenByAdmin', 'startHour', 'startMinute'],
   )
 })
 
@@ -374,4 +383,77 @@ test('removing a slot also removes its rows from the BookingLog sheet', async ()
   }
 
   assert.ok(!ids.includes(bookingId), 'the mirrored row must be gone from the sheet')
+})
+
+test('two slots an hour apart in start minute coexist on one date', async () => {
+  const res = await release([
+    {
+      date: '2027-08-12',
+      hourBlocks: [
+        { startHour: 10, endHour: 11, startMinute: 0, endMinute: 0 },
+        { startHour: 10, endHour: 11, startMinute: 15, endMinute: 15 },
+        { startHour: 10, endHour: 11, startMinute: 45, endMinute: 45 },
+      ],
+    },
+  ])
+  assert.equal(res.status, 200)
+  assert.equal(res.data.slotCount, 3)
+
+  const list = await apiRequest(server.baseUrl, '/admin/slots', {}, adminCookie)
+  const onTheDay = list.data.slots.filter((s) => s.date === '2027-08-12')
+
+  assert.deepEqual(
+    onTheDay.map((s) => s.startMinute),
+    [0, 15, 45],
+    'the list must be ordered by whole start time, not by hour alone',
+  )
+  assert.deepEqual(
+    onTheDay.map((s) => s.endMinute),
+    [0, 15, 45],
+    'a block is still exactly an hour, so it ends on the minute it started',
+  )
+})
+
+test('an omitted start minute still means on the hour', async () => {
+  const res = await release([{ date: '2027-08-13', hourBlocks: [{ startHour: 9, endHour: 10 }] }])
+  assert.equal(res.status, 200)
+
+  const list = await apiRequest(server.baseUrl, '/admin/slots', {}, adminCookie)
+  const slot = list.data.slots.find((s) => s.date === '2027-08-13')
+
+  assert.equal(slot.startMinute, 0)
+  assert.equal(slot.endMinute, 0)
+})
+
+test('a start minute off the quarter hour is rejected', async () => {
+  const res = await release([
+    { date: '2027-08-14', hourBlocks: [{ startHour: 9, endHour: 10, startMinute: 20, endMinute: 20 }] },
+  ])
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('a block that does not end on the minute it started is rejected', async () => {
+  const res = await release([
+    { date: '2027-08-15', hourBlocks: [{ startHour: 9, endHour: 10, startMinute: 15, endMinute: 30 }] },
+  ])
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('the same start time twice in one day is rejected', async () => {
+  const res = await release([
+    {
+      date: '2027-08-16',
+      hourBlocks: [
+        { startHour: 9, endHour: 10, startMinute: 30, endMinute: 30 },
+        { startHour: 9, endHour: 10, startMinute: 30, endMinute: 30 },
+      ],
+    },
+  ])
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
 })

@@ -115,7 +115,14 @@ router.get(
         id: b._id,
         bookedAt: b.bookedAt,
         slot: b.slotId
-          ? { id: b.slotId._id, date: b.slotId.date, startHour: b.slotId.startHour, endHour: b.slotId.endHour }
+          ? {
+              id: b.slotId._id,
+              date: b.slotId.date,
+              startHour: b.slotId.startHour,
+              endHour: b.slotId.endHour,
+              startMinute: b.slotId.startMinute,
+              endMinute: b.slotId.endMinute,
+            }
           : null,
         viva: viva && {
           position: viva.position,

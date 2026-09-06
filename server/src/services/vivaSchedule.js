@@ -24,6 +24,17 @@ export function vivaWindowFor(startHour, position) {
   }
 }
 
+/**
+ * A slot's start as minutes past midnight IST. The one place the hour and the
+ * minute are combined, so they cannot drift apart at each call site.
+ *
+ * `startMinute` is absent on slots written before quarter-hour starts existed,
+ * where it means on the hour.
+ */
+export function slotStartMinutes(slot) {
+  return slot.startHour * 60 + (slot.startMinute ?? 0)
+}
+
 // IST has no daylight saving and has held a single UTC+5:30 offset since the
 // timezone was defined, so converting a slot's wall-clock minute to an instant
 // is arithmetic rather than a timezone lookup.

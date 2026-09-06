@@ -14,6 +14,8 @@ function toSlotDTO(slot) {
     date: slot.date,
     startHour: slot.startHour,
     endHour: slot.endHour,
+    startMinute: slot.startMinute,
+    endMinute: slot.endMinute,
     isOpenByAdmin: slot.isOpenByAdmin,
     bookedCount: slot.bookedCount,
   }
@@ -21,6 +23,8 @@ function toSlotDTO(slot) {
 
 // Fat-finger insurance (e.g. a wrong end-year), not a business rule.
 const MAX_DAYS_PER_RELEASE = 90
+
+const QUARTER_HOURS = [0, 15, 30, 45]
 
 function todayIST() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -44,12 +48,18 @@ function validateDayHourBlocks(hourBlocks) {
     throw new AppError('Each day needs a non-empty array of hour blocks.', 400, 'VALIDATION_ERROR')
   }
 
-  const seenStartHours = new Set()
+  const seenStartTimes = new Set()
 
   for (const block of hourBlocks) {
     const { startHour, endHour } = block ?? {}
+    // Absent means on the hour, so a payload written before start minutes
+    // existed still describes the slot it always described.
+    const startMinute = block?.startMinute ?? 0
+    const endMinute = block?.endMinute ?? 0
 
-    // Capped at 22 so endHour (startHour + 1) never exceeds the Slot model's max of 23.
+    // Capped at 22 so endHour (startHour + 1) never exceeds the Slot model's max
+    // of 23 — a 22:45 start still ends at 23:45, so the cap is unchanged by
+    // minutes.
     if (
       !Number.isInteger(startHour) ||
       !Number.isInteger(endHour) ||
@@ -64,11 +74,28 @@ function validateDayHourBlocks(hourBlocks) {
       )
     }
 
-    if (seenStartHours.has(startHour)) {
-      throw new AppError(`Duplicate hour block for startHour ${startHour}.`, 400, 'VALIDATION_ERROR')
+    // A block is still exactly one hour, so its end minute always matches its
+    // start minute — anything else would be a different duration, not a
+    // different start time.
+    if (!QUARTER_HOURS.includes(startMinute) || endMinute !== startMinute) {
+      throw new AppError(
+        `Each hour block must start on a quarter hour (${QUARTER_HOURS.join(', ')}) and end on the same minute.`,
+        400,
+        'VALIDATION_ERROR',
+      )
     }
 
-    seenStartHours.add(startHour)
+    const startTime = startHour * 60 + startMinute
+
+    if (seenStartTimes.has(startTime)) {
+      throw new AppError(
+        `Duplicate hour block starting at ${startHour}:${String(startMinute).padStart(2, '0')}.`,
+        400,
+        'VALIDATION_ERROR',
+      )
+    }
+
+    seenStartTimes.add(startTime)
   }
 }
 
@@ -86,11 +113,15 @@ function validateDay(day) {
   validateDayHourBlocks(hourBlocks)
 }
 
-async function upsertSlot({ date, startHour, endHour, batchId }) {
+async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, batchId }) {
+  // Matches on the whole start time, so 10:00 and 10:15 on one date are two
+  // slots rather than one being mistaken for the other.
+  const identity = { date, startHour, startMinute }
+
   try {
     await Slot.findOneAndUpdate(
-      { date, startHour },
-      { $setOnInsert: { endHour, batchId }, $set: { isOpenByAdmin: true } },
+      identity,
+      { $setOnInsert: { endHour, endMinute, batchId }, $set: { isOpenByAdmin: true } },
       { upsert: true },
     )
   } catch (err) {
@@ -99,7 +130,7 @@ async function upsertSlot({ date, startHour, endHour, batchId }) {
     }
     // Lost a race with a concurrent release targeting the same not-yet-existing
     // slot — the other call's insert already exists now, so just reopen it.
-    await Slot.findOneAndUpdate({ date, startHour }, { $set: { isOpenByAdmin: true } })
+    await Slot.findOneAndUpdate(identity, { $set: { isOpenByAdmin: true } })
   }
 }
 
@@ -128,8 +159,15 @@ export async function createSlots({ days, changedBy }) {
   let slotCount = 0
 
   for (const { date, hourBlocks } of days) {
-    for (const { startHour, endHour } of hourBlocks) {
-      await upsertSlot({ date, startHour, endHour, batchId })
+    for (const block of hourBlocks) {
+      await upsertSlot({
+        date,
+        startHour: block.startHour,
+        endHour: block.endHour,
+        startMinute: block.startMinute ?? 0,
+        endMinute: block.endMinute ?? 0,
+        batchId,
+      })
       slotCount += 1
     }
   }
@@ -138,12 +176,12 @@ export async function createSlots({ days, changedBy }) {
 }
 
 export async function listSlots() {
-  const slots = await Slot.find().sort({ date: 1, startHour: 1 })
+  const slots = await Slot.find().sort({ date: 1, startHour: 1, startMinute: 1 })
   return slots.map(toSlotDTO)
 }
 
 export async function listOpenSlots(studentUsername) {
-  const slots = await Slot.find({ isOpenByAdmin: true }).sort({ date: 1, startHour: 1 })
+  const slots = await Slot.find({ isOpenByAdmin: true }).sort({ date: 1, startHour: 1, startMinute: 1 })
 
   const myBookings = await Booking.find({ studentUsername }, 'slotId batchId')
   const bookedSlotIds = new Set(myBookings.map((b) => b.slotId.toString()))
@@ -171,6 +209,8 @@ export async function listOpenSlots(studentUsername) {
       id: slot._id,
       startHour: slot.startHour,
       endHour: slot.endHour,
+      startMinute: slot.startMinute,
+      endMinute: slot.endMinute,
       bookedCount: slot.bookedCount,
       status,
     })
@@ -219,6 +259,8 @@ export async function deleteSlot(slotId, changedBy) {
                 date: slot.date,
                 startHour: slot.startHour,
                 endHour: slot.endHour,
+                startMinute: slot.startMinute,
+                endMinute: slot.endMinute,
                 removedBookings: bookings.map((b) => ({
                   studentUsername: b.studentUsername,
                   bookedAt: b.bookedAt,

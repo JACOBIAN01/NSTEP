@@ -69,7 +69,18 @@ export async function verifyAdminCredentials(username, password) {
   return { username: match[0] }
 }
 
-export async function appendBookingLog({ bookingId, date, startHour, studentUsername, bookedAt, source }) {
+export async function appendBookingLog({
+  bookingId,
+  date,
+  startTime,
+  startHour,
+  studentUsername,
+  bookedAt,
+  source,
+}) {
+  // A sync_failures row queued before slots had start minutes replays a payload
+  // carrying startHour instead, and must still drain rather than log a blank.
+  const loggedStartTime = startTime ?? startHour
   const sheets = getSheetsClient()
   const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
@@ -80,7 +91,7 @@ export async function appendBookingLog({ bookingId, date, startHour, studentUser
       valueInputOption: 'RAW',
       insertDataOption: 'INSERT_ROWS',
       requestBody: {
-        values: [[bookingId, date, startHour, studentUsername, bookedAt.toISOString(), source]],
+        values: [[bookingId, date, loggedStartTime, studentUsername, bookedAt.toISOString(), source]],
       },
     }),
     'Sheets booking-log append',

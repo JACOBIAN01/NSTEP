@@ -4,7 +4,7 @@ import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog } from './sheetsSyncService.js'
-import { assignVivaWindows } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
 // session.withTransaction() retries the whole transaction on a write conflict
@@ -76,7 +76,9 @@ export async function bookSlot(slotId, studentUsername) {
   const bookingLogPayload = {
     bookingId: booking._id.toString(),
     date: bookedSlot.date,
-    startHour: bookedSlot.startHour,
+    // A slot can start at 10:15, so the mirror logs the whole start time rather
+    // than an hour that would silently round it.
+    startTime: formatStartTime(bookedSlot),
     studentUsername: booking.studentUsername,
     bookedAt: booking.bookedAt,
     source: 'booking',
@@ -99,8 +101,16 @@ export async function bookSlot(slotId, studentUsername) {
   return booking
 }
 
+// 24-hour HH:MM for the BookingLog mirror, which is read in a spreadsheet where
+// an unambiguous, sortable time matters more than a friendly one.
+function formatStartTime(slot) {
+  return `${String(slot.startHour).padStart(2, '0')}:${String(slot.startMinute ?? 0).padStart(2, '0')}`
+}
+
 export async function listMyBookings(studentUsername) {
-  return Booking.find({ studentUsername }).populate('slotId', 'date startHour endHour').sort({ bookedAt: -1 })
+  return Booking.find({ studentUsername })
+    .populate('slotId', 'date startHour endHour startMinute endMinute')
+    .sort({ bookedAt: -1 })
 }
 
 /**
@@ -156,7 +166,7 @@ export async function listMyBookingsWithViva(studentUsername) {
 export async function listSessions() {
   const bookings = await Booking.find({}, 'slotId studentUsername bookedAt').populate(
     'slotId',
-    'date startHour endHour bookedCount',
+    'date startHour endHour startMinute endMinute bookedCount',
   )
 
   const bySlot = new Map()
@@ -185,6 +195,8 @@ export async function listSessions() {
         id: slot._id,
         date: slot.date,
         startHour: slot.startHour,
+        startMinute: slot.startMinute,
+        endMinute: slot.endMinute,
         endHour: slot.endHour,
       },
       studentCount: slotBookings.length,
@@ -196,7 +208,7 @@ export async function listSessions() {
     }))
     .sort((a, b) =>
       a.slot.date === b.slot.date
-        ? a.slot.startHour - b.slot.startHour
+        ? slotStartMinutes(a.slot) - slotStartMinutes(b.slot)
         : a.slot.date.localeCompare(b.slot.date),
     )
 }

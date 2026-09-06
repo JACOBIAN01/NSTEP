@@ -10,7 +10,7 @@ const { EVALUATIONS } = await import('../src/config/rubrics.js')
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
 const CREDENTIALS_HEADER = ['username', 'password', 'studentName', 'userId', 'enrollmentNo', 'email']
-const BOOKING_LOG_HEADER = ['bookingId', 'date', 'startHour', 'studentUsername', 'bookedAt', 'source']
+const BOOKING_LOG_HEADER = ['bookingId', 'date', 'startTime', 'studentUsername', 'bookedAt', 'source']
 const ADMIN_HEADER = ['username', 'password']
 
 // Only the marks half of the Students tab. Columns A:D are the identity fields

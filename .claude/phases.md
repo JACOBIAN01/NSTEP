@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**83 / 87 done.** Phases 84-87 remain.
+**84 / 87 done.** Phases 85-87 remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour).
 
@@ -32,7 +32,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Session list (75-78) | 75, 76, 77, 78 | — | — |
 | Session rename (79) | 79 | — | — |
 | Viva countdown (80-82) | 80, 81, 82 | — | — |
-| Quarter-hour slot start times (83-87) | 83 | — | 84, 85, 86, 87 |
+| Quarter-hour slot start times (83-87) | 83, 84 | — | 85, 86, 87 |
 
 ## Scaffold
 
@@ -327,7 +327,7 @@ The one thing that is **not** automatic: the old `(date, startHour)` unique inde
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
 | 83 | Done | `Slot` gains `startMinute`/`endMinute` (quarter-hour values, default `0`) and its unique index becomes `(date, startHour, startMinute)`. `server/scripts/migrateSlotStartMinute.js` drops the superseded two-field index | Two slots an hour apart in start minute coexist on one date; a slot written before this phase still reads correctly, as `:00` |
-| 84 | Pending | `slotService`: an hour block carries `startMinute`/`endMinute`, validated as one of `0/15/30/45` with `endMinute` matching and the block still exactly an hour. Duplicate detection keys on the whole start time, `upsertSlot` matches on it, and every slot the service returns projects it | A release at 10:15 and one at 10:00 on the same date both survive; a `startMinute` of 20 is rejected; an omitted `startMinute` still means `:00` |
+| 84 | Done | `slotService`: an hour block carries `startMinute`/`endMinute`, validated as one of `0/15/30/45` with `endMinute` matching and the block still exactly an hour. Duplicate detection keys on the whole start time, `upsertSlot` matches on it, and every slot the service returns projects it | A release at 10:15 and one at 10:00 on the same date both survive; a `startMinute` of 20 is rejected; an omitted `startMinute` still means `:00` |
 | 85 | Pending | `vivaSchedule`: `vivaWindowFor` takes minutes past midnight rather than an hour, so windows are offset from the slot's real start. `slotStartMinutes(slot)` is the one place the two fields are combined | A 10:15 slot's third student is at 10:39, and its instants convert accordingly |
 | 86 | Pending | Client: `format.js` renders a time from hour and minute together; the release editor's typed hour becomes a **Start time** dropdown of quarter-hour options | An admin picks 9:30 AM from a list, the chip reads `9:30 AM - 10:30 AM`, and every slot display across the four pages shows real minutes |
 | 87 | Pending | Docs: `docs/data-model.md`, `docs/api-spec.md`, `docs/deployment.md` (the index migration is a deploy step, not an automatic one), and `CLAUDE.md`'s data-model summary | The documented schema and payloads match the code, and the migration is written down where a deployer will find it |
