@@ -323,6 +323,7 @@ Auth: admin role required.
 Success — `200`:
 ```json
 {
+  "now": "2026-01-01T04:35:00.000Z",
   "slot": { "id": "ObjectId", "date": "2026-01-01", "startHour": 10, "endHour": 11, "startMinute": 0, "endMinute": 0, "isOpenByAdmin": true, "bookedCount": 2 },
   "students": [
     {
@@ -333,12 +334,20 @@ Success — `200`:
       "email": "string",
       "inDirectory": true,
       "bookedAt": "2026-01-01T00:00:00.000Z",
-      "viva": { "position": 0, "startLabel": "10:00 AM", "endLabel": "10:12 AM" },
+      "viva": {
+        "position": 0,
+        "startLabel": "10:00 AM",
+        "endLabel": "10:12 AM",
+        "startsAt": "2026-01-01T04:30:00.000Z",
+        "endsAt": "2026-01-01T04:42:00.000Z"
+      },
       "evaluations": { "midPoint": null, "final": null }
     }
   ]
 }
 ```
+
+`startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same twelve-minute window as absolute instants, and `now` is the server's clock at the moment of the response. Together they let the page tint each student's card by whether their window is `Ongoing`, `Next` or `Done`, without trusting the browser's clock.
 
 The directory is read once for the whole roster, so the response costs a fixed two round trips regardless of how many students are booked. A booking whose student has no directory row still appears, with `inDirectory: false` and empty identity fields — the booking is the authoritative record, not the sheet row.
 
@@ -375,20 +384,44 @@ Grouped by slot rather than listed per booking, because a slot is what an examin
 Success — `200`:
 ```json
 {
+  "now": "2026-09-09T08:45:00.000Z",
   "sessions": [
     {
-      "slot": { "id": "ObjectId", "date": "2026-09-09", "startHour": 14, "endHour": 15, "startMinute": 30, "endMinute": 30 },
+      "slot": {
+        "id": "ObjectId",
+        "date": "2026-09-09",
+        "startHour": 14,
+        "endHour": 15,
+        "startMinute": 30,
+        "endMinute": 30,
+        "startsAt": "2026-09-09T09:00:00.000Z",
+        "endsAt": "2026-09-09T10:00:00.000Z"
+      },
       "studentCount": 2,
       "students": [
-        { "userId": "1777481", "name": "string" },
-        { "userId": "1901202", "name": "string" }
+        {
+          "userId": "1777481",
+          "name": "string",
+          "inDirectory": true,
+          "marked": { "midPoint": true, "final": false }
+        },
+        {
+          "userId": "1901202",
+          "name": "string",
+          "inDirectory": true,
+          "marked": { "midPoint": false, "final": false }
+        }
       ]
     }
   ]
 }
 ```
 
-Sessions are ordered by date then start hour; the students inside one are in viva order, so the list reads the same as `GET /api/admin/slots/:id/roster`. Names are joined from the `Students` directory in a single read for the whole list. A student with no directory row still appears, with an empty `name`.
+`startsAt`/`endsAt` are the slot's hour as absolute instants, and `now` is the server's clock at the moment of the response — together they let the list colour each row `Ongoing` / `Next` / `Done` without trusting the browser's clock. The end is derived from the start plus the slot length rather than read from `endHour`, so it can never disagree with the viva windows laid forward from that same start.
+
+`marked` reports, per evaluation id, whether that student already has marks recorded — read from the directory fetch the endpoint already made, with no extra Sheets call. `inDirectory` rides alongside because a student with no directory row has nowhere for marks to be written, and must not hold a session permanently short of them.
+
+Sessions are ordered by date then start time; the students inside one are in viva order, so the list reads the same as `GET /api/admin/slots/:id/roster`. Names are joined from the `Students` directory in a single read for the whole list. A student with no directory row still appears, with an empty `name`.
 
 `bookedAt` is deliberately absent: it differs per student, so it cannot describe a session. It is returned per student by the roster endpoint.
 

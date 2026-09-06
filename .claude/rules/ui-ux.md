@@ -300,6 +300,22 @@ Use the `Badge` component. Its tones map to the states the app actually has:
 
 The student's four slot states (`open`, `full`, `bookedByMe`, `blockedByOtherBooking`) come from the API and map to tones in `statusFor`. Keep that mapping in one function per page rather than inline in JSX.
 
+The admin views add a second, time-derived status, mapped onto the same five tones rather than new ones:
+
+| Status | Tone | Label | Where |
+|---|---|---|---|
+| `ongoing` | `open` | Ongoing | The session, or the student, being examined now |
+| `next` | `full` | Next | The single earliest not-yet-started one |
+| `scheduled` | `closed` (list) / `booked` (roster) | Scheduled | Anything further out |
+| `done` | `closed` | Done | Finished, with nothing outstanding |
+| `unmarked` | `danger` | Marks pending | Finished, but marks are still missing |
+
+Red is reserved for the one state that is *actionable*. Colouring every past session red would leave the list mostly red within a week, at which point red distinguishes nothing. `scheduled` and `done` deliberately share a tone in the list: the word and the row tint separate them, and it is the word that carries the meaning.
+
+`unmarked` exists only on the sessions list, never on the roster — the roster *is* the marking screen, so flagging a student there would restate what the admin is already looking at.
+
+These statuses come from `client/src/lib/sessionStatus.js`, which delegates its instant comparison to `vivaCountdown.js` rather than repeating it. The tone and class maps stay page-local, one table per page.
+
 `VivaBar`'s countdown pill is the one status indicator that is not a `Badge`, because it is chrome rather than a row's state: `warning` while counting down, `success` while the window is open, and absent entirely otherwise. It obeys the same rule — the text says what is happening, the colour only reinforces it. Note the wording never claims a viva has *begun*, only that the window is open: the schedule is derived from booking order and real vivas overrun, so the app cannot know when an examiner actually calls someone.
 
 ---
