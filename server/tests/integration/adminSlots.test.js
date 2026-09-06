@@ -1,12 +1,15 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
 import { startTestServer, apiRequest, disconnectTestDb } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { AdminConfig } = await import('../../src/models/AdminConfig.js')
+const { Booking } = await import('../../src/models/Booking.js')
 
 let server
 let adminCookie
+let studentCookie
 
 before(async () => {
   server = await startTestServer()
@@ -16,16 +19,24 @@ before(async () => {
     body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
   })
   adminCookie = login.cookie
+
+  const studentLogin = await apiRequest(server.baseUrl, '/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'teststudent', password: 'Test@1234' }),
+  })
+  studentCookie = studentLogin.cookie
 })
 
 beforeEach(async () => {
   await Slot.deleteMany({})
   await AdminConfig.deleteMany({})
+  await Booking.deleteMany({})
 })
 
 after(async () => {
   await Slot.deleteMany({})
   await AdminConfig.deleteMany({})
+  await Booking.deleteMany({})
   await server.close()
   await disconnectTestDb()
 })
@@ -223,4 +234,80 @@ test('slot list and toggle responses return a clean shape, not raw Mongoose fiel
     Object.keys(toggle.data.slot).sort(),
     ['bookedCount', 'date', 'endHour', 'id', 'isOpenByAdmin', 'startHour'],
   )
+})
+
+function removeSlot(id, cookie) {
+  return apiRequest(server.baseUrl, `/admin/slots/${id}`, { method: 'DELETE' }, cookie)
+}
+
+test('admin can remove a released slot and its bookings in one call', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
+  const slot = await Slot.create({
+    date: '2027-08-01',
+    startHour: 10,
+    endHour: 11,
+    batchId: config._id,
+    isOpenByAdmin: true,
+    bookedCount: 2,
+  })
+  await Booking.create([
+    { slotId: slot._id, studentUsername: 'alice', batchId: config._id, bookedAt: new Date() },
+    { slotId: slot._id, studentUsername: 'bob', batchId: config._id, bookedAt: new Date() },
+  ])
+
+  const res = await removeSlot(slot._id, adminCookie)
+
+  assert.equal(res.status, 200)
+  assert.equal(res.data.success, true)
+  assert.equal(res.data.removedBookings, 2)
+
+  const list = await apiRequest(server.baseUrl, '/admin/slots', {}, adminCookie)
+  assert.equal(list.data.slots.length, 0)
+  assert.equal(await Booking.countDocuments({ slotId: slot._id }), 0)
+})
+
+test('removing a slot rejects a malformed id', async () => {
+  const res = await removeSlot('not-an-object-id', adminCookie)
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('removing a slot that does not exist returns 404', async () => {
+  const res = await removeSlot(new mongoose.Types.ObjectId(), adminCookie)
+  assert.equal(res.status, 404)
+  assert.equal(res.data.error.code, 'NOT_FOUND')
+})
+
+test('a student cannot remove a slot', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
+  const slot = await Slot.create({
+    date: '2027-08-02',
+    startHour: 10,
+    endHour: 11,
+    batchId: config._id,
+    isOpenByAdmin: true,
+    bookedCount: 0,
+  })
+
+  const res = await removeSlot(slot._id, studentCookie)
+
+  assert.equal(res.status, 403)
+  assert.equal(await Slot.countDocuments({ _id: slot._id }), 1, 'the slot must survive a rejected delete')
+})
+
+test('an unauthenticated request cannot remove a slot', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
+  const slot = await Slot.create({
+    date: '2027-08-03',
+    startHour: 10,
+    endHour: 11,
+    batchId: config._id,
+    isOpenByAdmin: true,
+    bookedCount: 0,
+  })
+
+  const res = await removeSlot(slot._id)
+
+  assert.equal(res.status, 401)
+  assert.equal(await Slot.countDocuments({ _id: slot._id }), 1)
 })
