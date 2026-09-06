@@ -33,7 +33,9 @@ export function MyBookings() {
               <span className="font-medium text-[#172B4D]">
                 {b.slot ? `${b.slot.date}, ${b.slot.startHour}:00 - ${b.slot.endHour}:00` : 'Unknown slot'}
               </span>
-              <span className="text-sm text-[#5B6B7A]">Booked {new Date(b.bookedAt).toLocaleString()}</span>
+              <span className="text-sm text-[#5B6B7A]">
+                Booked {new Date(b.bookedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+              </span>
             </li>
           ))}
         </ul>

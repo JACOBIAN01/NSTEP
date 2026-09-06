@@ -42,7 +42,9 @@ export function AdminBookings() {
                 <td className="px-4 py-2">
                   {b.slot ? `${b.slot.date}, ${b.slot.startHour}:00 - ${b.slot.endHour}:00` : 'Unknown slot'}
                 </td>
-                <td className="px-4 py-2">{new Date(b.bookedAt).toLocaleString()}</td>
+                <td className="px-4 py-2">
+                  {new Date(b.bookedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                </td>
               </tr>
             ))}
           </tbody>
