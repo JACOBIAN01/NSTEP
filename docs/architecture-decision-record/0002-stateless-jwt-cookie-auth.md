@@ -7,7 +7,7 @@ The API needs to authenticate two roles (student, admin) and runs as a Vercel se
 
 ## Decision
 Sign a JWT server-side (`jsonwebtoken`, `{ role, username }` payload, 7-day expiry) and store it in an httpOnly cookie. An Express `authGuard` middleware verifies the JWT on every protected request — no session lookup, no shared server-side state. `adminGuard` checks `role === 'admin'` on top of that.
-- Admin: single password from `ADMIN_PASSWORD` env var, no separate admin user record — there is exactly one admin.
+- Admin: username/password checked live against the `Admin` sheet tab. (Originally a single password from an `ADMIN_PASSWORD` env var; superseded once administrators needed to be added without a redeploy. The env var no longer gates login.)
 - Student: username/password checked live against the Google Sheet on every login (see [0001](0001-mongodb-and-google-sheets-hybrid-datastore.md)), then a student-role JWT is issued the same way.
 - Cookie flags: `httpOnly` (unreadable by client JS), `secure` in production, `sameSite: 'lax'`.
 

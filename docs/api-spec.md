@@ -130,26 +130,68 @@ Success — `200`:
     {
       "id": "ObjectId",
       "bookedAt": "2026-01-01T00:00:00.000Z",
-      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 }
+      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 },
+      "viva": { "position": 0, "startLabel": "10:00 AM", "endLabel": "10:12 AM" }
     }
   ]
 }
 ```
 
+`viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 5-student cap gives 12 minutes each, assigned in `bookedAt` order. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
+
 Errors: `UNAUTHENTICATED` (401).
+
+---
+
+## Student profile — `/api`
+
+### `GET /api/students/me`
+The signed-in student's directory record and evaluation results.
+
+Auth: student role required.
+
+The `User ID` is taken from the verified JWT, never from the request, so there is no parameter a student could change to read another student's marks.
+
+Success — `200`:
+```json
+{
+  "profile": {
+    "userId": "1777481",
+    "enrollmentNo": "2024-B-28112005",
+    "name": "string",
+    "email": "string",
+    "evaluations": {
+      "midPoint": {
+        "label": "Mid-Point Review Presentation",
+        "criteria": [{ "key": "presentationContent", "label": "Presentation content", "max": 10, "score": 9 }],
+        "total": 40,
+        "maxTotal": 50,
+        "markedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "final": null
+    }
+  }
+}
+```
+
+Each criterion carries its own label and max, so a consumer renders a full breakdown from the profile alone without also fetching the rubric. An evaluation reads `null` until someone has been marked — distinguishable from a genuine zero.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, an admin cookie — admins have no student profile) · `NOT_FOUND` (404, the username has no row in the `Students` tab).
 
 ---
 
 ## Admin auth — `/api/admin/auth`
 
 ### `POST /api/admin/auth/login`
-Auth: none.
+Authenticate an administrator against the `Admin` sheet tab.
 
-Request body: `{ "password": "string, required" }` — checked against the `ADMIN_PASSWORD` env var (single admin, no separate credential record).
+Request body: `{ "username": "string", "password": "string" }` — both required.
 
-Success — `200`: `{ "success": true, "role": "admin" }`. Sets the `token` cookie.
+Verified live against the `Admin` tab on every attempt, compared in constant time. There is **no environment-variable fallback**: `ADMIN_PASSWORD` no longer gates login, so an administrator is added or removed by editing the sheet.
 
-Errors: `VALIDATION_ERROR` (400) · `INVALID_CREDENTIALS` (401).
+Success — `200`: `{ "success": true, "role": "admin", "username": "string" }`, plus the auth cookie. The JWT carries the username, so slot release and deletion audit records name the actual administrator.
+
+Errors: `VALIDATION_ERROR` (400, either field missing or empty) · `INVALID_CREDENTIALS` (401, no matching row, or the password does not match).
 
 ### `POST /api/admin/auth/logout`
 Auth: none required.
@@ -157,11 +199,13 @@ Auth: none required.
 Success — `200`: `{ "success": true }`. Clears the `token` cookie.
 
 ### `GET /api/admin/me`
+The current admin session.
+
 Auth: admin role required.
 
-Success — `200`: `{ "role": "admin" }`.
+Success — `200`: `{ "role": "admin", "username": "string" }`.
 
-Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, valid student cookie).
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie).
 
 ---
 
@@ -234,6 +278,74 @@ Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `NOT_FOUND` (
 
 After the transaction commits, the deleted bookings' rows are removed from the `BookingLog` Google Sheet tab, matched by `bookingId`. That cleanup is best-effort and fires after the response is decided: a Sheets outage leaves stale rows in the sheet but never fails the deletion. MongoDB remains the source of truth, and the `slot_deletion` audit doc remains the permanent record of what was removed.
 
+### `GET /api/admin/students/:userId`
+Any student's directory record and evaluation results.
+
+Auth: admin role required.
+
+Success — `200`: the same `{ profile }` shape as `GET /api/students/me`.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `NOT_FOUND` (404).
+
+### `GET /api/admin/rubrics`
+The evaluation definitions the marks form renders its inputs from.
+
+Auth: admin role required.
+
+Success — `200`: `{ "evaluations": [{ "id", "label", "criteria": [{ "key", "label", "max" }], "firstColumn" }] }`.
+
+The maxima are served rather than duplicated client-side, so the two evaluations' differing limits cannot drift out of sync with the validation that enforces them.
+
+### `GET /api/admin/slots/:id/roster`
+Everyone booked into one slot, in viva order.
+
+Auth: admin role required.
+
+Success — `200`:
+```json
+{
+  "slot": { "id": "ObjectId", "date": "2026-01-01", "startHour": 10, "endHour": 11, "isOpenByAdmin": true, "bookedCount": 2 },
+  "students": [
+    {
+      "bookingId": "ObjectId",
+      "userId": "1777481",
+      "name": "string",
+      "enrollmentNo": "string",
+      "email": "string",
+      "inDirectory": true,
+      "bookedAt": "2026-01-01T00:00:00.000Z",
+      "viva": { "position": 0, "startLabel": "10:00 AM", "endLabel": "10:12 AM" },
+      "evaluations": { "midPoint": null, "final": null }
+    }
+  ]
+}
+```
+
+The directory is read once for the whole roster, so the response costs a fixed two round trips regardless of how many students are booked. A booking whose student has no directory row still appears, with `inDirectory: false` and empty identity fields — the booking is the authoritative record, not the sheet row.
+
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404).
+
+### `POST /api/admin/slots/:id/marks`
+Record rubric marks for the students in one slot.
+
+Auth: admin role required.
+
+Request body:
+```json
+{
+  "evaluationId": "midPoint",
+  "marks": [{ "userId": "1777481", "scores": { "presentationContent": 9, "communication": 8, "workValidation": 7, "learningProgress": 6, "contribution": 10 } }]
+}
+```
+
+Every criterion must be present as a whole number between 0 and its max for that evaluation. **The total is always recomputed server-side** and a client-supplied total is ignored.
+
+Validation is complete before anything is written: a bad score, an unknown student, a duplicate entry, or a student who is not booked into this slot rejects the entire submission rather than leaving half a slot marked. Re-submitting overwrites the previous marks for that evaluation and re-stamps `Marked At`.
+
+Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint", "markedAt": "2026-01-01T00:00:00.000Z" }`.
+
+Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, the slot, or a student with no directory row).
+
 ### `GET /api/admin/bookings`
 List every booking, across all students and slots.
 
@@ -247,11 +359,14 @@ Success — `200`:
       "id": "ObjectId",
       "studentUsername": "string",
       "bookedAt": "2026-01-01T00:00:00.000Z",
-      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 }
+      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11 },
+      "viva": { "position": 0, "startLabel": "10:00 AM", "endLabel": "10:12 AM" }
     }
   ]
 }
 ```
+
+`viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 5-student cap gives 12 minutes each, assigned in `bookedAt` order. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
 Internal fields (Mongo `_id` naming, sync-failure metadata) are never exposed here.
 
 ---

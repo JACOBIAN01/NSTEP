@@ -25,6 +25,11 @@ const STUDENT_MARKS_HEADER = EVALUATIONS.flatMap((evaluation) => [
 // reads the sheet instead of ADMIN_PASSWORD. Not a real administrator.
 const TEST_ADMIN = ['testadmin', 'TestAdmin@1234']
 
+// The seeded test student needs a directory row too, or the profile endpoints
+// have no student to resolve in tests. Like the Credentials seed row, this is a
+// fixture — see deployment.md for removing both before production.
+const TEST_STUDENT_ROW = ['teststudent', 'TEST-ENROLLMENT', 'Test Student', 'teststudent@example.test']
+
 const REQUIRED_TABS = ['Credentials', 'BookingLog', 'Students', 'Admin']
 
 async function main() {
@@ -109,6 +114,25 @@ async function main() {
     console.log('Inserted the test admin row.')
   } else {
     console.log('Test admin row already present, left as-is.')
+  }
+
+  const { data: existingStudents } = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: 'Students!A2:A',
+  })
+  const studentIds = (existingStudents.values ?? []).map((row) => String(row[0] ?? '').trim())
+
+  if (!studentIds.includes(TEST_STUDENT_ROW[0])) {
+    await sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: 'Students!A:D',
+      valueInputOption: 'RAW',
+      insertDataOption: 'INSERT_ROWS',
+      requestBody: { values: [TEST_STUDENT_ROW] },
+    })
+    console.log('Inserted the test student directory row.')
+  } else {
+    console.log('Test student directory row already present, left as-is.')
   }
 
   console.log(`Admin tab now has ${adminRows.length + 1} row(s). Add your own administrator there.`)

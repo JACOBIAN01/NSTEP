@@ -11,6 +11,24 @@ export const TEST_DB_NAME = 'nstep_test'
 // sheet rather than an env var, so the suite needs a known row to sign in with.
 export const TEST_ADMIN = { username: 'testadmin', password: 'TestAdmin@1234' }
 
+// Clears both evaluations' columns for one student, so a directory test starts
+// and finishes with an unmarked row.
+export async function clearStudentMarks(userId) {
+  const { getSheetsClient } = await import('../src/config/sheetsClient.js')
+  const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
+  const { data } = await sheets.spreadsheets.values.get({ spreadsheetId, range: 'Students!A2:A' })
+  const rowIndex = (data.values ?? []).findIndex((row) => String(row[0] ?? '').trim() === String(userId))
+
+  if (rowIndex === -1) {
+    return
+  }
+
+  const rowNumber = rowIndex + 2
+  await sheets.spreadsheets.values.clear({ spreadsheetId, range: `Students!E${rowNumber}:R${rowNumber}` })
+}
+
 // Opt-in for tests that call bookSlot() directly (not through a real login) and
 // don't need Sheets reachable at all — points the fire-and-forget booking-log
 // append at a spreadsheet id that can't exist, so it always fails fast and

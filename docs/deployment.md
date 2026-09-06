@@ -10,7 +10,7 @@ Set these in the Vercel project's Environment Variables settings (never commit t
 |---|---|
 | `MONGODB_URI` | Atlas connection string, including the `nstep` database name in the path |
 | `JWT_SECRET` | Long random string — generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `ADMIN_PASSWORD` | The single admin's login password |
+| `ADMIN_PASSWORD` | **No longer gates admin login** — administrators are rows in the `Admin` sheet tab. Kept only as the seed value `scripts/setupSheets.js` writes, so it can be omitted in Vercel entirely. |
 | `GOOGLE_SHEETS_CLIENT_EMAIL` | Service account email |
 | `GOOGLE_SHEETS_PRIVATE_KEY` | Service account private key (keep the literal `\n` sequences — the app un-escapes them at runtime) |
 | `GOOGLE_SHEETS_SPREADSHEET_ID` | The MasterSheet's id |
@@ -20,7 +20,24 @@ Set these in the Vercel project's Environment Variables settings (never commit t
 
 ## Google Sheets prerequisites
 
-The service account (`GOOGLE_SHEETS_CLIENT_EMAIL`) needs **Editor** access on the target spreadsheet — share the sheet with that email directly. The spreadsheet needs two tabs already created with header rows: `Credentials` (`username`, `password`, `studentName`) and `BookingLog` (`bookingId`, `date`, `startHour`, `studentUsername`, `bookedAt`, `source`) — see [data-model.md](data-model.md).
+The service account (`GOOGLE_SHEETS_CLIENT_EMAIL`) needs **Editor** access on the target spreadsheet — share the sheet with that email directly.
+
+The spreadsheet needs four tabs. Run `node scripts/setupSheets.js` from `server/` to create any that are missing and write every header row; it is safe to re-run and never overwrites existing data. Column lists are in [data-model.md](data-model.md).
+
+| Tab | Purpose |
+|---|---|
+| `Students` | The student directory (`A:D`, admin-populated) plus VIVA marks (`E:R`, written by the app) |
+| `Credentials` | Generated logins — one row per `User ID`, produced by `scripts/generateCredentials.js` |
+| `Admin` | Administrator logins, read live on every admin login |
+| `BookingLog` | Async mirror of bookings |
+
+**Sheet access is login access.** Passwords for all students and administrators are stored in plaintext in this spreadsheet, so anyone who can view it can sign in as anyone. Restrict sharing to the people who genuinely need it before generating credentials.
+
+### One-time credential generation
+
+With the `Students` tab populated, run `node scripts/generateCredentials.js` from `server/`. It appends one credential row per `User ID` with a random 8-character password.
+
+It is idempotent: an existing username means that student is already credentialed, so a re-run appends nothing and **rotates no live password**. Run `--dry-run` first to see the count without writing.
 
 ## Deploying
 
@@ -33,7 +50,9 @@ The service account (`GOOGLE_SHEETS_CLIENT_EMAIL`) needs **Editor** access on th
 
 Before pointing real students at the deployed app:
 
-- [ ] Remove the `teststudent` row from the `Credentials` tab (used throughout development/testing — see the "NSTEP MasterSheet reference" note) and confirm the `BookingLog` tab has no leftover test rows.
+- [ ] Add at least one real administrator row to the `Admin` tab. **Admin login reads only the sheet**, so an empty tab means nobody can sign in.
+- [ ] Remove the `testadmin` row from the `Admin` tab, and the `teststudent` rows from both `Credentials` and `Students` (all three are test fixtures written by `setupSheets.js`). Note the integration suite authenticates with them, so remove them only once you are done running tests against this spreadsheet.
+- [ ] Confirm the `BookingLog` tab has no leftover test rows, and that no real student row has stray marks in `Students!E:R` from testing.
 - [ ] Confirm the `nstep` MongoDB database is empty of test data (`slots`, `bookings`, `adminconfigs`, `syncfailures` collections) — the admin should start from a clean slate.
 - [ ] Confirm `CRON_SECRET` in Vercel matches nowhere else but the Vercel project config (it's the only credential this app exposes as a bearer token rather than a cookie).
-- [ ] Populate the `Credentials` tab with real student rows.
+- [ ] Confirm every student in `Students` has a `Credentials` row (re-run `generateCredentials.js` — it will report `created 0` when complete).

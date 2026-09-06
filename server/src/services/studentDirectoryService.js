@@ -79,7 +79,7 @@ function parseEvaluation(row, evaluation) {
   }
 }
 
-function toProfile(row) {
+export function parseProfileRow(row) {
   return {
     userId: cell(row, 0),
     enrollmentNo: cell(row, 1),
@@ -109,7 +109,7 @@ export async function getStudentProfile(userId) {
   const rows = await readDirectory()
   const row = rows.find((r) => cell(r, 0) === String(userId))
 
-  return row ? toProfile(row) : null
+  return row ? parseProfileRow(row) : null
 }
 
 // One sheet read for a whole slot rather than one per student — the directory
@@ -126,14 +126,14 @@ export async function listStudentProfiles(userIds) {
   for (const row of rows) {
     const id = cell(row, 0)
     if (wanted.has(id) && !found.has(id)) {
-      found.set(id, toProfile(row))
+      found.set(id, parseProfileRow(row))
     }
   }
 
   return found
 }
 
-function validateScores(evaluation, scores) {
+export function validateScores(evaluation, scores) {
   const validated = []
 
   for (const criterion of evaluation.criteria) {
@@ -151,6 +151,27 @@ function validateScores(evaluation, scores) {
   }
 
   return validated
+}
+
+/**
+ * The single-row update one student's marks produce: the A1 range confined to
+ * this evaluation's own seven columns, and the values to put in it.
+ *
+ * Kept separate from the I/O so the range arithmetic — the part that would
+ * silently write into the wrong evaluation, or into the identity columns — can
+ * be asserted without a network round trip.
+ */
+export function marksUpdateFor(evaluation, rowNumber, scores, markedAt = new Date().toISOString()) {
+  const startColumn = evaluation.firstColumn
+  const endColumn = indexToColumn(columnToIndex(startColumn) + COLUMNS_PER_EVALUATION - 1)
+
+  const validated = validateScores(evaluation, scores)
+  const total = validated.reduce((sum, value) => sum + value, 0)
+
+  return {
+    range: `Students!${startColumn}${rowNumber}:${endColumn}${rowNumber}`,
+    values: [[...validated, total, markedAt]],
+  }
 }
 
 /**
@@ -192,8 +213,6 @@ export async function writeMarks(evaluationId, entries) {
     }
   })
 
-  const startColumn = evaluation.firstColumn
-  const endColumn = indexToColumn(columnToIndex(startColumn) + COLUMNS_PER_EVALUATION - 1)
   const markedAt = new Date().toISOString()
 
   const data = entries.map((entry) => {
@@ -204,13 +223,7 @@ export async function writeMarks(evaluationId, entries) {
       throw new AppError(`No student row for "${userId}".`, 404, 'NOT_FOUND')
     }
 
-    const scores = validateScores(evaluation, entry.scores)
-    const total = scores.reduce((sum, value) => sum + value, 0)
-
-    return {
-      range: `Students!${startColumn}${rowNumber}:${endColumn}${rowNumber}`,
-      values: [[...scores, total, markedAt]],
-    }
+    return marksUpdateFor(evaluation, rowNumber, entry.scores, markedAt)
   })
 
   const sheets = getSheetsClient()

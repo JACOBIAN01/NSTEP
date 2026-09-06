@@ -1,0 +1,291 @@
+import { test, before, beforeEach, after } from 'node:test'
+import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
+import {
+  startTestServer,
+  apiRequest,
+  disconnectTestDb,
+  createSlot as createSlotWith,
+  deleteBookingLogRowsByBookingId,
+  clearStudentMarks,
+  TEST_ADMIN,
+} from '../helpers.js'
+
+const { Slot } = await import('../../src/models/Slot.js')
+const { Booking } = await import('../../src/models/Booking.js')
+const { SyncFailure } = await import('../../src/models/SyncFailure.js')
+
+// The seeded fixtures: a Credentials row and a matching Students directory row,
+// both written by scripts/setupSheets.js.
+const TEST_STUDENT = { username: 'teststudent', password: 'Test@1234' }
+
+let server
+let adminCookie
+let studentCookie
+
+const createdBookingIds = []
+
+before(async () => {
+  server = await startTestServer()
+
+  const adminLogin = await apiRequest(server.baseUrl, '/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(TEST_ADMIN),
+  })
+  adminCookie = adminLogin.cookie
+
+  const studentLogin = await apiRequest(server.baseUrl, '/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(TEST_STUDENT),
+  })
+  studentCookie = studentLogin.cookie
+
+  await clearStudentMarks(TEST_STUDENT.username)
+})
+
+beforeEach(async () => {
+  await Slot.deleteMany({})
+  await Booking.deleteMany({})
+  await SyncFailure.deleteMany({})
+})
+
+after(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  try {
+    await deleteBookingLogRowsByBookingId(createdBookingIds)
+  } catch (err) {
+    console.error('BookingLog cleanup failed (leftover test rows may remain):', err.message)
+  }
+
+  await clearStudentMarks(TEST_STUDENT.username)
+  await Slot.deleteMany({})
+  await Booking.deleteMany({})
+  await SyncFailure.deleteMany({})
+  await server.close()
+  await disconnectTestDb()
+})
+
+function createSlot(overrides = {}) {
+  return createSlotWith(Slot, overrides)
+}
+
+async function bookAs(cookie, slotId) {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId }) },
+    cookie,
+  )
+  if (res.data?.booking?.id) {
+    createdBookingIds.push(res.data.booking.id)
+  }
+  return res
+}
+
+test('a student reads their own profile', async () => {
+  const res = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+
+  assert.equal(res.status, 200)
+  assert.equal(res.data.profile.userId, TEST_STUDENT.username)
+  assert.ok(res.data.profile.name.length > 0)
+})
+
+test('a student cannot read another student through the admin route', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/students/1777481', {}, studentCookie)
+
+  assert.equal(res.status, 403)
+  assert.equal(res.data.error.code, 'FORBIDDEN')
+})
+
+test('an admin reads any student profile', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    adminCookie,
+  )
+
+  assert.equal(res.status, 200)
+  assert.equal(res.data.profile.userId, TEST_STUDENT.username)
+})
+
+test('an admin gets 404 for a user id that is not in the directory', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/students/0000000', {}, adminCookie)
+
+  assert.equal(res.status, 404)
+  assert.equal(res.data.error.code, 'NOT_FOUND')
+})
+
+test('an unauthenticated caller cannot read a profile', async () => {
+  const own = await apiRequest(server.baseUrl, '/students/me', {})
+  assert.equal(own.status, 401)
+
+  const any = await apiRequest(server.baseUrl, '/admin/students/1777481', {})
+  assert.equal(any.status, 401)
+})
+
+test('an admin cookie has no student profile of its own', async () => {
+  const res = await apiRequest(server.baseUrl, '/students/me', {}, adminCookie)
+
+  assert.equal(res.status, 403)
+  assert.equal(res.data.error.code, 'FORBIDDEN')
+})
+
+test('the rubrics endpoint serves both evaluations and is admin-only', async () => {
+  const asAdmin = await apiRequest(server.baseUrl, '/admin/rubrics', {}, adminCookie)
+  assert.equal(asAdmin.status, 200)
+  assert.deepEqual(
+    asAdmin.data.evaluations.map((e) => e.id),
+    ['midPoint', 'final'],
+  )
+
+  const asStudent = await apiRequest(server.baseUrl, '/admin/rubrics', {}, studentCookie)
+  assert.equal(asStudent.status, 403)
+})
+
+test('a booked student appears on the slot roster with a viva window', async () => {
+  const slot = await createSlot({ startHour: 10, endHour: 11 })
+  const booking = await bookAs(studentCookie, slot._id.toString())
+  assert.equal(booking.status, 201)
+
+  const res = await apiRequest(server.baseUrl, `/admin/slots/${slot._id}/roster`, {}, adminCookie)
+
+  assert.equal(res.status, 200)
+  assert.equal(res.data.students.length, 1)
+  assert.equal(res.data.students[0].userId, TEST_STUDENT.username)
+  assert.equal(res.data.students[0].viva.startLabel, '10:00 AM')
+  assert.equal(res.data.students[0].inDirectory, true)
+})
+
+test('the roster rejects a malformed id and an unknown slot', async () => {
+  const malformed = await apiRequest(server.baseUrl, '/admin/slots/not-an-id/roster', {}, adminCookie)
+  assert.equal(malformed.status, 400)
+  assert.equal(malformed.data.error.code, 'VALIDATION_ERROR')
+
+  const unknown = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${new mongoose.Types.ObjectId()}/roster`,
+    {},
+    adminCookie,
+  )
+  assert.equal(unknown.status, 404)
+})
+
+test('a student cannot read a slot roster', async () => {
+  const slot = await createSlot()
+  const res = await apiRequest(server.baseUrl, `/admin/slots/${slot._id}/roster`, {}, studentCookie)
+
+  assert.equal(res.status, 403)
+})
+
+test('submitting marks writes them to the directory and they read back on the profile', async () => {
+  const slot = await createSlot({ startHour: 15, endHour: 16 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  const submit = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [
+          {
+            userId: TEST_STUDENT.username,
+            scores: {
+              presentationContent: 9,
+              communication: 8,
+              workValidation: 7,
+              learningProgress: 6,
+              contribution: 10,
+            },
+          },
+        ],
+      }),
+    },
+    adminCookie,
+  )
+
+  assert.equal(submit.status, 200)
+  assert.equal(submit.data.updated, 1)
+
+  const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(profile.data.profile.evaluations.midPoint.total, 40)
+  assert.equal(profile.data.profile.evaluations.midPoint.maxTotal, 50)
+  assert.equal(profile.data.profile.evaluations.final, null, 'the other review stays unmarked')
+})
+
+test('marks cannot be submitted for a student who is not booked into the slot', async () => {
+  const slot = await createSlot({ startHour: 16, endHour: 17 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [
+          {
+            userId: '1777481',
+            scores: {
+              presentationContent: 5,
+              communication: 5,
+              workValidation: 5,
+              learningProgress: 5,
+              contribution: 5,
+            },
+          },
+        ],
+      }),
+    },
+    adminCookie,
+  )
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('a student cannot submit marks', async () => {
+  const slot = await createSlot({ startHour: 17, endHour: 18 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [
+          {
+            userId: TEST_STUDENT.username,
+            scores: {
+              presentationContent: 1,
+              communication: 1,
+              workValidation: 1,
+              learningProgress: 1,
+              contribution: 1,
+            },
+          },
+        ],
+      }),
+    },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 403)
+})
+
+test('a student sees their viva window on their own bookings', async () => {
+  const slot = await createSlot({ startHour: 9, endHour: 10 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  const res = await apiRequest(server.baseUrl, '/bookings/me', {}, studentCookie)
+
+  assert.equal(res.status, 200)
+  assert.equal(res.data.bookings[0].viva.position, 0)
+  assert.equal(res.data.bookings[0].viva.startLabel, '9:00 AM')
+  assert.equal(res.data.bookings[0].viva.endLabel, '9:12 AM')
+})

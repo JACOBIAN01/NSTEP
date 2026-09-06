@@ -69,10 +69,38 @@ Index: `resolvedAt` (supports the retry job's `{ resolvedAt: null }` query). Wri
 
 Both tabs live in the "NSTEP MasterSheet" spreadsheet (id in `GOOGLE_SHEETS_SPREADSHEET_ID`). The backend's Google service account has been granted **Editor** access on this spreadsheet, so both the live credential read and the async `BookingLog` append are backed by real permissions — no further sharing step needed before Phase 0.
 
-### `Credentials` tab
-| username | password | studentName |
+The spreadsheet has four tabs. Two are admin-owned inputs (`Students`, `Admin`), one is generated (`Credentials`), and one is a mirror (`BookingLog`).
+
+### `Students` tab
+The student directory, and the only place VIVA marks live.
+
+| Cols | Contents | Written by |
 |---|---|---|
-Admin-managed directly in the sheet. Read live on every student login — no DB cache.
+| A–D | `User ID`, `Enrollment No`, `Name`, `Email` | The admin, directly in the sheet. **The application never writes these.** |
+| E–I | Mid-Point Review: the five criteria | `studentDirectoryService.writeMarks` |
+| J–K | Mid-Point Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
+| L–P | Final Review: the five criteria | `studentDirectoryService.writeMarks` |
+| Q–R | Final Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
+
+`User ID` is the identity the whole system keys on: it becomes a student's login username and therefore the `studentUsername` on every booking.
+
+A marks write updates exactly one evaluation's seven columns on one located row, so the identity columns are never inside a write range. Totals are always recomputed server-side from the criteria; a client-supplied total is ignored. An evaluation whose criteria are all empty reads back as "not yet evaluated" rather than as zeroes.
+
+The two evaluations and their per-criterion maxima are defined once in [`server/src/config/rubrics.js`](../server/src/config/rubrics.js) — Mid-Point is 5 × 10 = 50, Final is 15/10/15/15/15 = 70. The column layout above is derived from that config, including the header row written by `scripts/setupSheets.js`.
+
+### `Admin` tab
+| username | password |
+|---|---|
+Admin-managed directly in the sheet, read live on every admin login. There is no environment-variable fallback — `ADMIN_PASSWORD` no longer gates login. Adding or removing an administrator is a sheet edit, not a redeploy.
+
+### `Credentials` tab
+| username | password | studentName | userId | enrollmentNo | email |
+|---|---|---|---|---|---|
+Read live on every student login — no DB cache. Rows are generated once from the `Students` tab by `scripts/setupSheets.js`'s companion, `scripts/generateCredentials.js`: one row per `User ID` with a random 8-character password.
+
+That script is **idempotent by construction** — an existing username is the marker that a student is already credentialed, so a re-run appends nothing and rotates no live password. It is an out-of-band script, not part of the running application; the app itself only ever reads this tab.
+
+`userId` duplicates `username`, so the tab is readable standalone. The generator writes both from one source and never rewrites a row, so they cannot drift.
 
 ### `BookingLog` tab
 | bookingId | date | startHour | studentUsername | bookedAt | source |

@@ -70,7 +70,7 @@ Each request produces one atomic write and, where applicable, one best-effort si
 
 ```bash
 # 1. Configure environment
-cp .env.example .env   # fill in MONGODB_URI, JWT_SECRET, ADMIN_PASSWORD, GOOGLE_SHEETS_*, CRON_SECRET
+cp .env.example .env   # fill in MONGODB_URI, JWT_SECRET, GOOGLE_SHEETS_*, CRON_SECRET_*, CRON_SECRET
 
 # 2. Install
 cd client && npm install

@@ -17,9 +17,11 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 - Admin config (slot release batches — one document per admin release action)
 - Sync failure records (`sync_failures`)
 
-**Google Sheets** stores admin-managed, low-write-volume data:
+**Google Sheets** stores admin-managed, low-write-volume data across four tabs:
 
-- Student credentials (`Credentials` tab) — source of truth, read live, never cached
+- Student credentials (`Credentials` tab) — source of truth for login, read live, never cached. Generated once from the `Students` tab by an out-of-band script; the running application only reads it.
+- Admin credentials (`Admin` tab) — source of truth for admin login, read live on every attempt. There is no environment-variable fallback.
+- The student directory and VIVA marks (`Students` tab) — identity columns `A:D` are admin-owned and never written by the app; the marks columns `E:R` are **written by the application and authoritative** (see rule 8).
 - A mirrored copy of bookings (`BookingLog` tab) — for admin visibility only, never authoritative. Appended on booking, and pruned when a slot deletion removes the bookings behind those rows (see rule 19)
 
 Do not store student credentials in MongoDB. Do not treat the `BookingLog` sheet as authoritative for anything — MongoDB `bookings` is the sole source of truth for booking data.
@@ -115,17 +117,23 @@ Any admin correction (e.g. removing a student from a slot) must be an explicit, 
 
 ## 8. External Data (Google Sheets)
 
-Student credentials originate from, and are owned by, the Google Sheet — the application never writes back to the `Credentials` tab.
+Credentials — student and admin alike — originate from the Google Sheet. The running application never writes to the `Credentials` or `Admin` tabs; the only writer is the out-of-band `scripts/generateCredentials.js`, run once.
 
-The `BookingLog` sheet tab is the one place the application pushes its own data outward, purely for admin visibility — it is a mirror, not a second source of truth.
+VIVA marks are the exception to "Sheets data is admin-owned". The `Students` tab's marks columns are written by the application and are the authoritative record of an evaluation — there is no MongoDB copy. The identity columns beside them are not, and must never appear in a write range.
 
 Clearly distinguish:
 
 ```text
-Sheets-owned data      → Credentials (read-only from the app's perspective)
-Application-owned data → Slots, Bookings, AdminConfig (MongoDB, read/write)
-Application-pushed mirror → BookingLog (write-only from the app's perspective, best-effort)
+Sheets-owned, app never writes → Credentials, Admin, Students A:D (identity)
+Application-owned              → Slots, Bookings, AdminConfig (MongoDB, read/write)
+Application-written, authoritative → Students E:R (VIVA marks)
+Application-pushed mirror      → BookingLog (write-only, best-effort)
 ```
+
+Two rules follow from putting authoritative data in a spreadsheet:
+
+- **A marks write targets one evaluation's own columns on one located row** — never a whole-row write, never an append. That is what makes a range mistake cosmetic rather than a corrupted directory.
+- **Totals are recomputed server-side on every write.** A client-supplied total is ignored, and a stored total is only trusted on read if it parses.
 
 Do not create a MongoDB copy of the Credentials sheet "for convenience" — this was an explicit decision (see rule 1 and the ADR), not an oversight.
 
@@ -302,7 +310,9 @@ Do not assume the database contains only newly created data once the system has 
 
 Do not store sensitive information unless required.
 
-* Student passwords are never stored in MongoDB — they exist only in the Google Sheet, read live (see rule 1).
+* Student and admin passwords are never stored in MongoDB — they exist only in the Google Sheet, read live (see rule 1).
+* Those passwords are stored in plaintext in the sheet, which makes **sheet access equivalent to login access for every account**. Restricting who can view the spreadsheet is a security control, not an administrative preference.
+* VIVA marks are personal data about a named student. A student may read only their own; the endpoint that serves them derives the identity from the verified JWT and never from a request parameter.
 * The JWT secret and Google service-account key are environment configuration, never database fields.
 * Do not store more student personal information than the product needs (username, name — nothing else).
 
@@ -365,7 +375,8 @@ Test important constraints rather than every trivial database operation.
 Before completing database work, verify:
 
 * The data model remains consistent with [docs/data-model.md](../../docs/data-model.md).
-* The MongoDB/Sheets split is respected (no credential caching, no Sheets writes for anything but the booking-log mirror).
+* The MongoDB/Sheets split is respected: no credential caching, no application write to the `Credentials` or `Admin` tabs, and no write to the `Students` identity columns.
+* Any marks write is confined to one evaluation's columns, with the total recomputed server-side.
 * Important business rules (capacity cap, admin-open check, no double-booking) are enforced.
 * Duplicate bookings cannot be created.
 * `bookedCount` stays consistent with `Booking` documents.
