@@ -56,6 +56,69 @@ export async function appendBookingLog({ bookingId, date, startHour, studentUser
   )
 }
 
+// Removes the mirrored rows for bookings that no longer exist, matched by the
+// bookingId in column A — the same key the append path writes, so this never
+// depends on row positions. Best-effort by contract: callers must not let a
+// failure here affect the outcome of the database work it mirrors.
+export async function deleteBookingLogRows(bookingIds) {
+  if (!bookingIds || bookingIds.length === 0) {
+    return { deleted: 0 }
+  }
+
+  const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
+  const meta = await withTimeout(sheets.spreadsheets.get({ spreadsheetId }), 'Sheets metadata read')
+  const sheet = meta.data.sheets.find((s) => s.properties.title === 'BookingLog')
+
+  if (!sheet) {
+    return { deleted: 0 }
+  }
+
+  const { data } = await withTimeout(
+    sheets.spreadsheets.values.get({ spreadsheetId, range: 'BookingLog!A:A' }),
+    'Sheets BookingLog read',
+  )
+
+  const idsToDelete = new Set(bookingIds.map(String))
+  const rowIndexesToDelete = []
+
+  ;(data.values ?? []).forEach((row, i) => {
+    if (idsToDelete.has(row[0])) {
+      rowIndexesToDelete.push(i)
+    }
+  })
+
+  if (rowIndexesToDelete.length === 0) {
+    return { deleted: 0 }
+  }
+
+  // Highest index first, so an earlier deletion never shifts the row number a
+  // later deletion in the same batch still needs to target.
+  rowIndexesToDelete.sort((a, b) => b - a)
+
+  await withTimeout(
+    sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: rowIndexesToDelete.map((rowIndex) => ({
+          deleteDimension: {
+            range: {
+              sheetId: sheet.properties.sheetId,
+              dimension: 'ROWS',
+              startIndex: rowIndex,
+              endIndex: rowIndex + 1,
+            },
+          },
+        })),
+      },
+    }),
+    'Sheets BookingLog row delete',
+  )
+
+  return { deleted: rowIndexesToDelete.length }
+}
+
 export async function retryFailedSyncs(limit = 20) {
   const failures = await SyncFailure.find({ resolvedAt: null }).sort({ _id: 1 }).limit(limit)
 

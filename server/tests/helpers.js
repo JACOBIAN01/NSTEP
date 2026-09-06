@@ -7,14 +7,6 @@ dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 
 export const TEST_DB_NAME = 'nstep_test'
 
-function withTimeout(promise, label, ms = 10000) {
-  let timer
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
-  })
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
-}
-
 // Opt-in for tests that call bookSlot() directly (not through a real login) and
 // don't need Sheets reachable at all — points the fire-and-forget booking-log
 // append at a spreadsheet id that can't exist, so it always fails fast and
@@ -89,57 +81,11 @@ export async function startTestServer() {
 // fire-and-forget BookingLog append (student login needs the real spreadsheet
 // id to be reachable, so disableSheetsWrites() isn't an option there). This
 // removes exactly the rows those test bookings wrote, by bookingId, leaving
-// everything else in the real sheet untouched.
+// everything else in the real sheet untouched. Delegates to the same function
+// the application uses when a slot deletion cleans up its mirrored rows.
 export async function deleteBookingLogRowsByBookingId(bookingIds) {
-  if (!bookingIds || bookingIds.length === 0) {
-    return
-  }
-
-  const { getSheetsClient } = await import('../src/config/sheetsClient.js')
-  const sheets = getSheetsClient()
-  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
-
-  const meta = await withTimeout(sheets.spreadsheets.get({ spreadsheetId }), 'Sheets metadata read')
-  const sheet = meta.data.sheets.find((s) => s.properties.title === 'BookingLog')
-  if (!sheet) {
-    return
-  }
-
-  const { data } = await withTimeout(
-    sheets.spreadsheets.values.get({ spreadsheetId, range: 'BookingLog!A:A' }),
-    'Sheets BookingLog read',
-  )
-  const rows = data.values ?? []
-  const idsToDelete = new Set(bookingIds)
-
-  const rowIndexesToDelete = []
-  rows.forEach((row, i) => {
-    if (idsToDelete.has(row[0])) {
-      rowIndexesToDelete.push(i)
-    }
-  })
-
-  if (rowIndexesToDelete.length === 0) {
-    return
-  }
-
-  // Delete highest index first so earlier deletions don't shift the row
-  // numbers a later deletion in the same batch still needs to target.
-  rowIndexesToDelete.sort((a, b) => b - a)
-
-  await withTimeout(
-    sheets.spreadsheets.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        requests: rowIndexesToDelete.map((rowIndex) => ({
-          deleteDimension: {
-            range: { sheetId: sheet.properties.sheetId, dimension: 'ROWS', startIndex: rowIndex, endIndex: rowIndex + 1 },
-          },
-        })),
-      },
-    }),
-    'Sheets BookingLog row delete',
-  )
+  const { deleteBookingLogRows } = await import('../src/services/sheetsSyncService.js')
+  await deleteBookingLogRows(bookingIds)
 }
 
 export async function apiRequest(baseUrl, path, opts = {}, cookie) {
