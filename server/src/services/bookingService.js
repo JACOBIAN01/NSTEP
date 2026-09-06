@@ -45,13 +45,14 @@ export async function bookSlot(slotId, studentUsername) {
       bookedSlot = slot
 
       try {
-        const created = await Booking.create([{ slotId, studentUsername, bookedAt: new Date() }], {
-          session,
-        })
+        const created = await Booking.create(
+          [{ slotId, studentUsername, batchId: slot.batchId, bookedAt: new Date() }],
+          { session },
+        )
         booking = created[0]
       } catch (err) {
         if (err.code === 11000) {
-          throw new AppError('You have already booked this slot.', 409, 'ALREADY_BOOKED')
+          throw new AppError('You already have a booking for this release.', 409, 'ALREADY_BOOKED')
         }
         throw err
       }
