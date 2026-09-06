@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**27 / 27 done.** All phases complete.
+**28 / 28 done.** All phases complete.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -17,6 +17,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Google Sheets booking-log sync (20-22) | 20, 21, 22 | — | — |
 | Tests (23-25) | 23, 24, 25 | — | — |
 | Post-launch UX gaps (26-27) | 26, 27 | — | — |
+| Security hardening (28) | 28 | — | — |
 
 ## Scaffold
 
@@ -79,3 +80,11 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 |---|---|---|---|
 | 26 | Done | Logout UI: a Logout action in both the admin nav and a new student nav, calling the already-built `/auth/logout` endpoints | Clicking Logout clears the session and redirects to the matching login page; a subsequent protected call is rejected |
 | 27 | Done | Student UI: My Bookings view (`GET /bookings/me`, already built) — a new page + route + nav link | A student can navigate to My Bookings and see their own booked slots (date, hour, booked-at), with loading/empty/error states |
+
+## Security hardening
+
+Found during a full manual security audit (auth, authorization, input validation, secrets handling, error handling) requested ahead of deploy.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 28 | Done | Four fixes: (1) validate `:id` as an ObjectId in `setSlotOpenState` instead of letting a malformed id throw an uncaught Mongoose `CastError`; (2) return a clean `{id, date, startHour, endHour, isOpenByAdmin, bookedCount}` shape from `GET /admin/slots` and the toggle response instead of raw Mongoose documents; (3) compare `ADMIN_PASSWORD` and `CRON_SECRET` with a new constant-time `secureCompare` utility instead of plain `!==`; (4) format `bookedAt` timestamps in `Asia/Kolkata` instead of the viewer's local browser timezone | A malformed slot id returns 400, not 500; the slot response shape has no raw Mongo fields and the client/docs match it; `secureCompare` has its own unit tests; booked-at times render in IST regardless of viewer timezone. Full suite green (33/33), both lints clean, client build succeeds |
