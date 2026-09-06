@@ -10,7 +10,7 @@ const linkClass = ({ isActive }) =>
 
 // Renders the application chrome only — pages keep control of their own content
 // container, since the admin grid needs far more width than the student views.
-export function AppShell({ title, links, identity, onLogout, children }) {
+export function AppShell({ title, links, identity, banner, onLogout, children }) {
   return (
     <div className="min-h-screen">
       {/* Translucent and blurred so content scrolling underneath stays hinted
@@ -28,6 +28,9 @@ export function AppShell({ title, links, identity, onLogout, children }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
+            {/* Before the identity, and never hidden: a countdown to something
+                imminent outranks knowing which account you are signed in as. */}
+            {banner}
             {identity && (
               <span className="hidden text-xs text-ink-muted sm:inline">
                 Signed in as <span className="font-medium text-ink">{identity}</span>

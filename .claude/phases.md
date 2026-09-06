@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**88 / 89 done.** Phase 89 remains.
+**89 / 89 done.** All phases complete.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar).
 
@@ -33,7 +33,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Session rename (79) | 79 | — | — |
 | Viva countdown (80-82) | 80, 81, 82 | — | — |
 | Quarter-hour slot start times (83-87) | 83, 84, 85, 86, 87 | — | — |
-| Viva countdown in the nav bar (88-89) | 88 | — | 89 |
+| Viva countdown in the nav bar (88-89) | 88, 89 | — | — |
 
 ## Scaffold
 
@@ -344,4 +344,4 @@ Phase 82 put the countdown inside the My Bookings row, where it is small and onl
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
 | 88 | Done | `StudentShell` fetches `/bookings/me` once and shares it through `lib/studentBookings.jsx`; My Bookings consumes that instead of fetching its own copy | The My Bookings page issues one `/bookings/me` request, not two, and still renders its loading, error and empty states |
-| 89 | Pending | `AppShell` takes a `banner` slot; `VivaBar` renders the next booking's countdown into it as a pill, and My Bookings drops its inline countdown | A student sees the countdown from any student page, it disappears more than two hours out and after the window elapses, and it turns green while the window is open |
+| 89 | Done | `AppShell` takes a `banner` slot; `VivaBar` renders the next booking's countdown into it as a pill, and My Bookings drops its inline countdown | A student sees the countdown from any student page, it disappears more than two hours out and after the window elapses, and it turns green while the window is open |
