@@ -5,17 +5,33 @@ import dotenv from 'dotenv'
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.env') })
 
 const { getSheetsClient } = await import('../src/config/sheetsClient.js')
+const { EVALUATIONS } = await import('../src/config/rubrics.js')
 
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
-const CREDENTIALS_HEADER = ['username', 'password', 'studentName']
+
+const CREDENTIALS_HEADER = ['username', 'password', 'studentName', 'userId', 'enrollmentNo', 'email']
 const BOOKING_LOG_HEADER = ['bookingId', 'date', 'startHour', 'studentUsername', 'bookedAt', 'source']
+const ADMIN_HEADER = ['username', 'password']
+
+// Only the marks half of the Students tab. Columns A:D are the identity fields
+// the admin owns, and this script never writes them.
+const STUDENT_MARKS_HEADER = EVALUATIONS.flatMap((evaluation) => [
+  ...evaluation.criteria.map((c) => `${evaluation.label}: ${c.label} (${c.max})`),
+  `${evaluation.label}: Total`,
+  `${evaluation.label}: Marked At`,
+])
+
+// Seeded so the integration suite has an admin to log in as once admin auth
+// reads the sheet instead of ADMIN_PASSWORD. Not a real administrator.
+const TEST_ADMIN = ['testadmin', 'TestAdmin@1234']
+
+const REQUIRED_TABS = ['Credentials', 'BookingLog', 'Students', 'Admin']
 
 async function main() {
   const sheets = getSheetsClient()
 
   const { data } = await sheets.spreadsheets.get({ spreadsheetId })
-  const existingSheets = data.sheets.map((s) => s.properties)
-  const byTitle = Object.fromEntries(existingSheets.map((p) => [p.title, p]))
+  const byTitle = Object.fromEntries(data.sheets.map((s) => [s.properties.title, s.properties]))
 
   const requests = []
 
@@ -26,58 +42,76 @@ async function main() {
         fields: 'title',
       },
     })
-  } else if (!byTitle.Credentials) {
-    requests.push({ addSheet: { properties: { title: 'Credentials' } } })
   }
 
-  if (!byTitle.BookingLog) {
-    requests.push({ addSheet: { properties: { title: 'BookingLog' } } })
+  for (const title of REQUIRED_TABS) {
+    if (!byTitle[title] && !(title === 'Credentials' && byTitle.Sheet1)) {
+      requests.push({ addSheet: { properties: { title } } })
+    }
   }
 
   if (requests.length > 0) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } })
     console.log('Created/renamed tabs:', requests.length)
   } else {
-    console.log('Credentials and BookingLog tabs already exist.')
+    console.log('All four tabs already exist.')
   }
 
-  await sheets.spreadsheets.values.update({
+  // One call for every header row. Students!E1 onward only — A1:D1 is the
+  // admin's own identity header and is deliberately not in this list.
+  await sheets.spreadsheets.values.batchUpdate({
     spreadsheetId,
-    range: 'Credentials!A1:C1',
-    valueInputOption: 'RAW',
-    requestBody: { values: [CREDENTIALS_HEADER] },
+    requestBody: {
+      valueInputOption: 'RAW',
+      data: [
+        { range: 'Credentials!A1:F1', values: [CREDENTIALS_HEADER] },
+        { range: 'BookingLog!A1:F1', values: [BOOKING_LOG_HEADER] },
+        { range: 'Admin!A1:B1', values: [ADMIN_HEADER] },
+        { range: 'Students!E1:R1', values: [STUDENT_MARKS_HEADER] },
+      ],
+    },
+  })
+  console.log('Header rows written.')
+
+  const { data: existingCredentials } = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: 'Credentials!A2:F2',
   })
 
-  await sheets.spreadsheets.values.update({
-    spreadsheetId,
-    range: 'BookingLog!A1:F1',
-    valueInputOption: 'RAW',
-    requestBody: { values: [BOOKING_LOG_HEADER] },
-  })
-
-  const { data: existingRows } = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: 'Credentials!A2:C2',
-  })
-
-  if (!existingRows.values || existingRows.values.length === 0) {
+  if (!existingCredentials.values || existingCredentials.values.length === 0) {
     await sheets.spreadsheets.values.append({
       spreadsheetId,
-      range: 'Credentials!A2:C2',
+      range: 'Credentials!A2:F2',
       valueInputOption: 'RAW',
-      requestBody: { values: [['teststudent', 'Test@1234', 'Test Student']] },
+      requestBody: {
+        values: [['teststudent', 'Test@1234', 'Test Student', 'teststudent', '', '']],
+      },
     })
-    console.log('Inserted a test credential row.')
+    console.log('Inserted the test credential row.')
   } else {
-    console.log('Row 2 already has data, left as-is.')
+    console.log('Credentials row 2 already has data, left as-is.')
   }
 
-  const { data: verify } = await sheets.spreadsheets.values.get({
+  const { data: existingAdmins } = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: 'Credentials!A2:C2',
+    range: 'Admin!A2:B',
   })
+  const adminRows = existingAdmins.values ?? []
 
-  console.log('Read back from Credentials tab:', verify.values)
+  if (!adminRows.some((row) => row[0] === TEST_ADMIN[0])) {
+    await sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: 'Admin!A2:B',
+      valueInputOption: 'RAW',
+      insertDataOption: 'INSERT_ROWS',
+      requestBody: { values: [TEST_ADMIN] },
+    })
+    console.log('Inserted the test admin row.')
+  } else {
+    console.log('Test admin row already present, left as-is.')
+  }
+
+  console.log(`Admin tab now has ${adminRows.length + 1} row(s). Add your own administrator there.`)
 }
 
 main().catch((err) => {
