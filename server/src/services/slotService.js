@@ -5,7 +5,7 @@ import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
 function toSlotDTO(slot) {
@@ -338,7 +338,7 @@ export async function getSlotRoster(slotId) {
   }
 
   const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt')
-  const ordered = assignVivaWindows(slot.startHour, bookings)
+  const ordered = assignVivaWindows(slotStartMinutes(slot), bookings)
   const profiles = await listStudentProfiles(ordered.map(({ booking }) => booking.studentUsername))
 
   return {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   vivaWindowFor,
   assignVivaWindows,
+  slotStartMinutes,
   instantFor,
   IST_OFFSET_MINUTES,
   MINUTES_PER_STUDENT,
@@ -15,13 +16,13 @@ test('an hour divided by the slot capacity gives each student twelve minutes', (
 })
 
 test('positions map to sequential twelve-minute windows', () => {
-  const labels = Array.from({ length: 5 }, (_, i) => vivaWindowFor(10, i).startLabel)
+  const labels = Array.from({ length: 5 }, (_, i) => vivaWindowFor(10 * 60, i).startLabel)
 
   assert.deepEqual(labels, ['10:00 AM', '10:12 AM', '10:24 AM', '10:36 AM', '10:48 AM'])
 })
 
 test('the last student in a slot finishes exactly when the slot ends', () => {
-  const last = vivaWindowFor(10, SLOT_CAPACITY - 1)
+  const last = vivaWindowFor(10 * 60, SLOT_CAPACITY - 1)
 
   assert.equal(last.endLabel, '11:00 AM')
   assert.equal(last.endMinutes, 11 * 60)
@@ -29,7 +30,7 @@ test('the last student in a slot finishes exactly when the slot ends', () => {
 
 test('formats midnight and noon as 12, not 0', () => {
   assert.equal(vivaWindowFor(0, 0).startLabel, '12:00 AM')
-  assert.equal(vivaWindowFor(12, 0).startLabel, '12:00 PM')
+  assert.equal(vivaWindowFor(12 * 60, 0).startLabel, '12:00 PM')
 })
 
 test('orders students by when they booked, not by the order given', () => {
@@ -39,7 +40,7 @@ test('orders students by when they booked, not by the order given', () => {
     { _id: 'second', bookedAt: '2027-01-01T10:00:02Z' },
   ]
 
-  const assigned = assignVivaWindows(14, bookings)
+  const assigned = assignVivaWindows(14 * 60, bookings)
 
   assert.deepEqual(
     assigned.map((a) => a.booking._id),
@@ -95,15 +96,15 @@ test('an early-morning window lands on the previous UTC day', () => {
 })
 
 test('a window derived for a position converts to an instant twelve minutes after its predecessor', () => {
-  const first = instantFor('2026-09-06', vivaWindowFor(14, 0).startMinutes)
-  const second = instantFor('2026-09-06', vivaWindowFor(14, 1).startMinutes)
+  const first = instantFor('2026-09-06', vivaWindowFor(14 * 60, 0).startMinutes)
+  const second = instantFor('2026-09-06', vivaWindowFor(14 * 60, 1).startMinutes)
 
   assert.equal(second - first, MINUTES_PER_STUDENT * 60_000)
   assert.equal(first.toISOString(), '2026-09-06T08:30:00.000Z')
 })
 
 test("a window's end is its start plus twelve minutes", () => {
-  const window = vivaWindowFor(9, 3)
+  const window = vivaWindowFor(9 * 60, 3)
 
   assert.equal(
     instantFor('2026-01-31', window.endMinutes) - instantFor('2026-01-31', window.startMinutes),
@@ -114,4 +115,34 @@ test("a window's end is its start plus twelve minutes", () => {
 test('an unparseable date yields null rather than an Invalid Date', () => {
   assert.equal(instantFor('not-a-date', 600), null)
   assert.equal(instantFor('', 600), null)
+})
+
+test('a slot start combines its hour and minute in one place', () => {
+  assert.equal(slotStartMinutes({ startHour: 10, startMinute: 15 }), 10 * 60 + 15)
+  assert.equal(slotStartMinutes({ startHour: 10, startMinute: 0 }), 10 * 60)
+})
+
+test('a slot written before start minutes existed starts on the hour', () => {
+  assert.equal(slotStartMinutes({ startHour: 10 }), 10 * 60)
+  assert.equal(slotStartMinutes({ startHour: 10, startMinute: undefined }), 10 * 60)
+})
+
+test('windows are offset from the slot\'s real start, not its hour', () => {
+  const slot = { startHour: 10, startMinute: 15 }
+  const labels = Array.from({ length: 5 }, (_, i) => vivaWindowFor(slotStartMinutes(slot), i).startLabel)
+
+  assert.deepEqual(labels, ['10:15 AM', '10:27 AM', '10:39 AM', '10:51 AM', '11:03 AM'])
+})
+
+test('a quarter-past slot still ends exactly an hour after it starts', () => {
+  const last = vivaWindowFor(slotStartMinutes({ startHour: 10, startMinute: 15 }), SLOT_CAPACITY - 1)
+
+  assert.equal(last.endLabel, '11:15 AM')
+})
+
+test("a quarter-past slot's window converts to the right instant", () => {
+  // 10:15 IST is 04:45 UTC.
+  const start = instantFor('2026-09-06', slotStartMinutes({ startHour: 10, startMinute: 15 }))
+
+  assert.equal(start.toISOString(), '2026-09-06T04:45:00.000Z')
 })

@@ -10,10 +10,11 @@ export const MINUTES_PER_STUDENT = SLOT_MINUTES / SLOT_CAPACITY
 
 /**
  * Returns the viva window for the student at `position` (zero-based) in a slot
- * starting at `startHour`, as IST wall-clock minutes past midnight.
+ * beginning `slotStart` minutes past midnight IST — use `slotStartMinutes()` to
+ * get that from a slot, since a slot can start at 10:15 as easily as at 10:00.
  */
-export function vivaWindowFor(startHour, position) {
-  const startMinutes = startHour * 60 + position * MINUTES_PER_STUDENT
+export function vivaWindowFor(slotStart, position) {
+  const startMinutes = slotStart + position * MINUTES_PER_STUDENT
 
   return {
     position,
@@ -72,11 +73,11 @@ function formatMinutes(totalMinutes) {
  * ordering is total and stable across calls even if two bookings share a
  * millisecond.
  */
-export function assignVivaWindows(startHour, bookings) {
+export function assignVivaWindows(slotStart, bookings) {
   return [...bookings]
     .sort((a, b) => {
       const byTime = new Date(a.bookedAt).getTime() - new Date(b.bookedAt).getTime()
       return byTime !== 0 ? byTime : String(a._id).localeCompare(String(b._id))
     })
-    .map((booking, position) => ({ booking, viva: vivaWindowFor(startHour, position) }))
+    .map((booking, position) => ({ booking, viva: vivaWindowFor(slotStart, position) }))
 }

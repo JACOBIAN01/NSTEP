@@ -146,7 +146,7 @@ export async function listMyBookingsWithViva(studentUsername) {
     }
 
     const roster = rosterBySlot.get(booking.slotId._id.toString()) ?? []
-    const windows = assignVivaWindows(booking.slotId.startHour, roster)
+    const windows = assignVivaWindows(slotStartMinutes(booking.slotId), roster)
     const mine = windows.find((w) => w.booking._id.toString() === booking._id.toString())
 
     return { booking, viva: mine?.viva ?? null }
@@ -201,7 +201,7 @@ export async function listSessions() {
       },
       studentCount: slotBookings.length,
       // Viva order, so the roster reads the same here as on the details page.
-      students: assignVivaWindows(slot.startHour, slotBookings).map(({ booking }) => ({
+      students: assignVivaWindows(slotStartMinutes(slot), slotBookings).map(({ booking }) => ({
         userId: booking.studentUsername,
         name: profiles.get(booking.studentUsername)?.name ?? '',
       })),
