@@ -8,6 +8,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
+import { statusesFor, statusTickIntervalFor, STATUS_LABELS } from '../lib/sessionStatus'
 
 // Blank rather than 0, so a criterion nobody has scored yet is distinguishable
 // from one deliberately awarded nothing. Submit stays blocked until all are set.
@@ -28,13 +29,33 @@ function scoresFromEvaluation(evaluation, criteria) {
   )
 }
 
-function StudentMarksCard({ student, criteria, scores, onChange, disabled }) {
+// A coloured left edge rather than a tinted surface, so the number inputs keep
+// full contrast and five stacked cards do not read as a wash of colour. Every
+// status carries border-l-4, so a card does not shift sideways when its status
+// changes mid-session.
+const EDGE_CLASS = {
+  ongoing: 'border-l-4 border-l-success',
+  next: 'border-l-4 border-l-warning',
+  done: 'border-l-4 border-l-border-strong',
+  scheduled: 'border-l-4 border-l-border',
+  unknown: 'border-l-4 border-l-border',
+}
+
+const BADGE_TONE = {
+  ongoing: 'open',
+  next: 'full',
+  done: 'closed',
+  scheduled: 'booked',
+  unknown: 'booked',
+}
+
+function StudentMarksCard({ student, status, criteria, scores, onChange, disabled }) {
   const complete = criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
   const total = criteria.reduce((sum, c) => sum + (Number(scores[c.key]) || 0), 0)
   const maxTotal = criteria.reduce((sum, c) => sum + c.max, 0)
 
   return (
-    <Card>
+    <Card className={EDGE_CLASS[status]}>
       <div className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-2">
         <div>
           <h3 className="font-medium text-ink">
@@ -47,8 +68,11 @@ function StudentMarksCard({ student, criteria, scores, onChange, disabled }) {
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <Badge tone="booked">
+          {/* One pill, not two: the window and its status read as a single
+              fact, and the word is what carries the meaning (ui-ux rule 15). */}
+          <Badge tone={BADGE_TONE[status]}>
             {student.viva.startLabel} - {student.viva.endLabel}
+            {STATUS_LABELS[status] && ` · ${STATUS_LABELS[status]}`}
           </Badge>
           {student.inDirectory && (
             <Link to={`/admin/students/${student.userId}`}>
@@ -110,7 +134,15 @@ export function AdminSlotRoster() {
   const { slotId } = useParams()
   const navigate = useNavigate()
 
-  const [state, setState] = useState({ loading: true, slot: null, students: [], error: '' })
+  const [state, setState] = useState({
+    loading: true,
+    slot: null,
+    students: [],
+    clockOffsetMs: 0,
+    error: '',
+  })
+  // Only a raw reading lives in state; the offset is applied during render.
+  const [clockReading, setClockReading] = useState(() => Date.now())
   const [evaluations, setEvaluations] = useState([])
   const [evaluationId, setEvaluationId] = useState('')
   // Only what the examiner has typed. Everything else is derived from the
@@ -129,10 +161,24 @@ export function AdminSlotRoster() {
         if (!active) return
         setEvaluations(rubrics.evaluations)
         setEvaluationId((current) => current || rubrics.evaluations[0]?.id || '')
-        setState({ loading: false, slot: roster.slot, students: roster.students, error: '' })
+        setState({
+          loading: false,
+          slot: roster.slot,
+          students: roster.students,
+          clockOffsetMs: roster.now ? Date.parse(roster.now) - Date.now() : 0,
+          error: '',
+        })
       })
       .catch((err) => {
-        if (active) setState({ loading: false, slot: null, students: [], error: err.message })
+        if (active) {
+          setState({
+            loading: false,
+            slot: null,
+            students: [],
+            clockOffsetMs: 0,
+            error: err.message,
+          })
+        }
       })
 
     return () => {
@@ -161,6 +207,31 @@ export function AdminSlotRoster() {
   function updateScore(userId, key, value) {
     setEdits((prev) => ({ ...prev, [`${userId}:${key}`]: value }))
   }
+
+  const now = clockReading + state.clockOffsetMs
+
+  // Each student's own twelve-minute window, not the slot's hour — this page is
+  // about who is being examined right now. `marked` is null throughout: the
+  // roster IS the marking screen, so flagging a student as unmarked here would
+  // only restate what the admin is already looking at.
+  const { byId: statusById, nextBoundaryMs } = statusesFor(
+    state.students.map((student) => ({
+      id: String(student.bookingId),
+      startsAt: student.viva?.startsAt,
+      endsAt: student.viva?.endsAt,
+      marked: null,
+    })),
+    now,
+  )
+
+  const tickMs = statusTickIntervalFor({ nextBoundaryMs })
+
+  useEffect(() => {
+    if (tickMs === null) return undefined
+
+    const id = setInterval(() => setClockReading(Date.now()), tickMs)
+    return () => clearInterval(id)
+  }, [tickMs])
 
   const markable = state.students.filter((s) => s.inDirectory)
 
@@ -198,7 +269,11 @@ export function AdminSlotRoster() {
       // Drop the edits so the refreshed server values are what is displayed.
       const roster = await api.get(`/admin/slots/${slotId}/roster`)
       setEdits({})
-      setState((prev) => ({ ...prev, students: roster.students }))
+      setState((prev) => ({
+        ...prev,
+        students: roster.students,
+        clockOffsetMs: roster.now ? Date.parse(roster.now) - Date.now() : prev.clockOffsetMs,
+      }))
     } catch (err) {
       setSubmitError(err.message)
     } finally {
@@ -277,6 +352,7 @@ export function AdminSlotRoster() {
                 <StudentMarksCard
                   key={student.bookingId}
                   student={student}
+                  status={statusById.get(String(student.bookingId)) ?? 'unknown'}
                   criteria={evaluation.criteria}
                   scores={scoresFor(student)}
                   onChange={(key, value) => updateScore(student.userId, key, value)}
