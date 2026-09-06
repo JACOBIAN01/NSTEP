@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { AdminConfig } from '../models/AdminConfig.js'
 import { Slot } from '../models/Slot.js'
+import { Booking } from '../models/Booking.js'
 import { AppError } from '../utils/AppError.js'
 
 function toSlotDTO(slot) {
@@ -137,8 +138,12 @@ export async function listSlots() {
   return slots.map(toSlotDTO)
 }
 
-export async function listOpenSlots() {
+export async function listOpenSlots(studentUsername) {
   const slots = await Slot.find({ isOpenByAdmin: true }).sort({ date: 1, startHour: 1 })
+
+  const myBookings = await Booking.find({ studentUsername }, 'slotId batchId')
+  const bookedSlotIds = new Set(myBookings.map((b) => b.slotId.toString()))
+  const bookedBatchIds = new Set(myBookings.map((b) => b.batchId.toString()))
 
   const byDate = new Map()
 
@@ -147,11 +152,23 @@ export async function listOpenSlots() {
       byDate.set(slot.date, [])
     }
 
+    let status
+    if (bookedSlotIds.has(slot._id.toString())) {
+      status = 'bookedByMe'
+    } else if (bookedBatchIds.has(slot.batchId.toString())) {
+      status = 'blockedByOtherBooking'
+    } else if (slot.bookedCount >= 5) {
+      status = 'full'
+    } else {
+      status = 'open'
+    }
+
     byDate.get(slot.date).push({
       id: slot._id,
       startHour: slot.startHour,
       endHour: slot.endHour,
       bookedCount: slot.bookedCount,
+      status,
     })
   }
 
