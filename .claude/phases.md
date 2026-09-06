@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**28 / 38 done.** Current: **Phase 29** (data model: batchId) — Pending.
+**29 / 38 done.** Current: **Phase 30** (slotService rewrite) — Pending.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode).
 
@@ -18,7 +18,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Tests (23-25) | 23, 24, 25 | — | — |
 | Post-launch UX gaps (26-27) | 26, 27 | — | — |
 | Security hardening (28) | 28 | — | — |
-| Slot release redesign (29-38) | — | — | 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 |
+| Slot release redesign (29-38) | 29 | — | 30, 31, 32, 33, 34, 35, 36, 37, 38 |
 
 ## Scaffold
 
@@ -96,7 +96,7 @@ Replaces the rigid "weekend-only, weekNumber-counted, next-N-weekends" admin flo
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 29 | Pending | Data model: `Slot` gains `batchId` (drops `weekNumber`), `Booking` gains `batchId` with its unique index moved to `(batchId, studentUsername)`, `AdminConfig.type` enum becomes `['slot_release']` | Schemas match the plan; no other code changed yet, so nothing should break that didn't already depend on the old fields |
+| 29 | Done | Data model: `Slot` gains `batchId` (drops `weekNumber`), `Booking` gains `batchId` with its unique index moved to `(batchId, studentUsername)`, `AdminConfig.type` enum becomes `['slot_release']` | Schemas match the plan; no other code changed yet, so nothing should break that didn't already depend on the old fields |
 | 30 | Pending | `slotService.js`: remove anchor/weekend/template logic (`ANCHOR_SATURDAY`, `addDays`, `weekendDatesFor`, `getSlotHourTemplate`, `setSlotHourTemplate`, `releaseNextWeekends`, module-level `validateHourBlocks`); add `todayIST`, `validateDay`, `createSlots` (with the E11000-retry safety net for overlapping concurrent releases) | `createSlots({days, changedBy})` creates the right `Slot` docs sharing one `batchId`, rejects bad input before writing anything, and survives two concurrent overlapping calls without an uncaught error or a duplicate slot |
 | 31 | Pending | `slotService.listOpenSlots` becomes student-aware: adds the `status` field (`bookedByMe` / `blockedByOtherBooking` / `full` / `open`), keeping `batchId` internal | Correct `status` per slot for a student with no booking, one booking in the batch, and no relation to the batch at all |
 | 32 | Pending | `bookingService.bookSlot`: stamp `batchId` onto the created `Booking`; reword the duplicate-key error message | A new booking's `batchId` matches its slot's; the reworded message still uses `409 ALREADY_BOOKED` |
