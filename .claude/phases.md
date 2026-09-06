@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**73 / 74 done.** Phase 74 (student directory, sheet-backed admin auth, VIVA marks) remain.
+**74 / 74 done.** All phases complete. (student directory, sheet-backed admin auth, VIVA marks) remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode).
 
@@ -28,7 +28,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Viva timing (64) | 64 | — | — |
 | Profile pages (65-67) | 65, 66, 67 | — | — |
 | Slot details & marks (68-71) | 68, 69, 70, 71 | — | — |
-| Infra, tests, docs (72-74) | 72, 73 | — | 74 |
+| Infra, tests, docs (72-74) | 72, 73, 74 | — | — |
 
 ## Scaffold
 
@@ -236,7 +236,7 @@ Five criteria, both evaluations, different maxima — which is why the rubric se
 | 71 | Done | Client: **Show Details** on each `AdminBookings` row, and the `/admin/slots/:slotId/details` page — five inputs per student rendered from the fetched rubric, an evaluation selector, live totals, one submit | An admin can enter and submit marks for a whole slot end-to-end from the browser |
 | 72 | Done | `vercel.json` SPA fallback — it currently routes `/(.*)` to `/client/dist/$1` with no `index.html` fallback, so a hard refresh on any client route 404s (a latent bug the new param routes would expose) | A hard refresh on a param route serves the app |
 | 73 | Done | Tests: generator idempotency, admin credential verification, rubric validation and server-side totals, viva-time computation, marks-row location; integration coverage for admin sheet login, profile ownership, and the marks round-trip | Full suite green |
-| 74 | Pending | Docs: `data-model.md`, `api-spec.md`, `.env.example`, README, `deployment.md`, and the rules amendments below | No doc or rule contradicts the shipped behaviour |
+| 74 | Done | Docs: `data-model.md`, `api-spec.md`, `.env.example`, README, `deployment.md`, and the rules amendments below | No doc or rule contradicts the shipped behaviour |
 
 ### Rules this group must amend (phase 74)
 
