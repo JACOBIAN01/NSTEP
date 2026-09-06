@@ -34,7 +34,7 @@ SlotCard
 BookButton
 AdminSlotGrid
 AdminHourTemplateEditor
-AdminBookingsTable
+AdminSessionsTable
 LoginForm
 ```
 
@@ -228,9 +228,8 @@ Student
 
 Admin
   Login
-  Slot Template
-  Open/Close Slots
-  Bookings
+  Release/Manage Slots
+  Sessions
 ```
 
 Clearly indicate the active section. Do not mix student and admin navigation in the same shell.

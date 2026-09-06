@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**78 / 78 done.** All phases complete.
+**79 / 79 done.** All phases complete.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box).
 
@@ -30,6 +30,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Slot details & marks (68-71) | 68, 69, 70, 71 | — | — |
 | Infra, tests, docs (72-74) | 72, 73, 74 | — | — |
 | Session list (75-78) | 75, 76, 77, 78 | — | — |
+| Session rename (79) | 79 | — | — |
 
 ## Scaffold
 
@@ -271,3 +272,11 @@ Consequences of the regrouping:
 | 78 | Done | Documentation: `docs/api-spec.md` — the new endpoint, and the removal of the old one | The documented surface matches the code |
 
 Filtering is deliberately client-side: the endpoint returns the whole list, so filtering in the browser is instant and adds no query parameters to maintain. This does **not** address `database.md` rule 15's call for pagination on this view once a semester's sessions accumulate — grouping reduces the row count by up to 5×, which buys time rather than solving it.
+
+## Session rename
+
+Phases 75-78 changed the page's content from bookings to sessions but left the route and nav label reading "Bookings", so the navigation described the old grain.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 79 | Done | Nav label becomes "Sessions" and the route becomes `/admin/sessions`; `/admin/bookings` redirects to it so an existing bookmark or shared link still works; the roster page's back button follows. `ui-ux.md` and `frontend.md` navigation trees updated to match | The nav reads "Sessions", the old URL redirects rather than 404s, and no rule documents the old label |

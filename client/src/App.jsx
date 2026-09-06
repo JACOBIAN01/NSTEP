@@ -50,8 +50,9 @@ function App() {
             </RequireAdmin>
           }
         />
+        <Route path="/admin/bookings" element={<Navigate to="/admin/sessions" replace />} />
         <Route
-          path="/admin/bookings"
+          path="/admin/sessions"
           element={
             <RequireAdmin>
               <AdminSessions />

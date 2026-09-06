@@ -134,7 +134,7 @@ Prefer these over inventing a new value. Spacing should communicate hierarchy �
 |---|---|
 | Login | `max-w-sm`, vertically centred |
 | Book a Slot, My Bookings | `max-w-3xl` |
-| Admin Bookings | `max-w-5xl` |
+| Admin Sessions | `max-w-5xl` |
 | Admin Slot Grid | `max-w-6xl` |
 | App bar contents | `max-w-6xl` |
 
@@ -238,7 +238,7 @@ Student
 
 Admin
 ├── Release/Manage Slots
-└── Bookings
+└── Sessions
 ```
 
 Both roles use `AppShell`, configured by `StudentShell` and `AdminShell`. Never mix student and admin navigation in one shell — the two are separate products that happen to share a token layer.
@@ -325,7 +325,7 @@ Examples:
 
 * Students
 * Slots
-* Bookings
+* Sessions
 
 The established pattern is a table inside `<Card padded={false} className="overflow-hidden">`:
 
@@ -413,7 +413,7 @@ The title says what is missing; the description says what happens next:
 |---|---|
 | No slots are open yet | Check back once your administrator releases the next set of slots. |
 | You haven't booked a slot yet | Open Book a Slot to choose from the currently released slots. |
-| No bookings yet | Bookings appear here as soon as students claim released slots. |
+| No bookings yet | Sessions appear here as soon as students claim released slots. |
 
 A title with no next step is a dead end — always answer "so what do I do now?" where an answer exists.
 
@@ -554,7 +554,7 @@ Prefer:
 ```text
 Book Slot
 View My Bookings
-View Bookings
+View Sessions
 Not Booked
 ```
 

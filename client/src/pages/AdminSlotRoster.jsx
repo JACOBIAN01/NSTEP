@@ -216,8 +216,8 @@ export function AdminSlotRoster() {
         title="Slot Details"
         description={state.slot ? formatSlotRange(state.slot) : undefined}
         actions={
-          <Button variant="secondary" size="sm" onClick={() => navigate('/admin/bookings')}>
-            Back to Bookings
+          <Button variant="secondary" size="sm" onClick={() => navigate('/admin/sessions')}>
+            Back to Sessions
           </Button>
         }
       />
