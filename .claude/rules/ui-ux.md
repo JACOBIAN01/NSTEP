@@ -1,6 +1,3 @@
-## `.claude/rules/ui-ux.md`
-
-````markdown
 # UI/UX Engineering Rules
 
 ## Purpose
@@ -47,112 +44,101 @@ Avoid designs that feel:
 - AI-generated
 - Marketing-heavy
 
+The delivered treatment takes its cues from Apple's design language, which is a form of restraint rather than a style: platform typography, generous whitespace, grouped inset lists, hairline separators, faint elevation, and fast subtle motion. That is compatible with "academic and mature" — it is the same instinct. It is emphatically **not** glassmorphism, gradient hero blocks, or animated decoration, all of which would land squarely in the "avoid" list above.
+
 ---
 
 ## 3. Color System
 
-Primary:
+Every colour is a **token**, declared once in `client/src/index.css` under `@theme` and used as a Tailwind utility. Never write a hex literal in a component — `client/src` contains none, and it should stay that way.
 
-```text
-#174473
-````
+| Token | Value | Use |
+|---|---|---|
+| `canvas` | `#F5F9FC` | The page ground, set on `body` |
+| `surface` | `#FFFFFF` | Cards, the app bar, inputs |
+| `surface-subtle` | `#EAF2F8` | Table headers, chips, active nav, hover fills |
+| `border` | `#D9E2EC` | Default hairline |
+| `border-strong` | `#C3D0DD` | Hover state on a bordered control |
+| `ink` | `#172B4D` | Primary text |
+| `ink-muted` | `#5B6B7A` | Secondary text, labels, metadata |
+| `brand` | `#174473` | Primary action, active nav |
+| `brand-hover` | `#2B78BC` | Primary hover, focus rings |
 
-Accent:
+Semantic pairs — a readable foreground plus a tint for fills:
 
-```text
-#2B78BC
-```
+| Token | Value | Paired tint |
+|---|---|---|
+| `success` | `#15803D` | `success-soft` `#E8F5ED` |
+| `warning` | `#B45309` | `warning-soft` `#FDF3E7` |
+| `danger` | `#B3261E` | `danger-soft` `#FDECEA` |
 
-Background:
+The brand navy is the product's only visual identity — reserve it for the single primary action on a screen and the active navigation state. If it appears everywhere, it signals nothing.
 
-```text
-#FFFFFF
-```
+Light mode only. There are no dark-mode tokens, and adding them is a deliberate decision, not a default.
 
-Supporting colors:
-
-```text
-#EAF2F8
-#F5F9FC
-#D9E2EC
-#172B4D
-#5B6B7A
-```
-
-Use semantic colors for:
-
-```text
-Success
-Warning
-Error
-Information
-```
-
-Use colors consistently across the application.
-
-Do not introduce unrelated dominant colors.
+Do not introduce unrelated dominant colors, and do not add a token for a one-off shade — reuse the nearest existing one.
 
 ---
 
 ## 4. Typography
 
-Typography should establish a clear hierarchy.
+The typeface is the platform's own — SF on Apple devices, with a real fallback chain elsewhere — set through the `--font-sans` token. `body` carries subpixel antialiasing, which is most of what makes text read as crafted rather than default.
 
-Use consistent levels for:
+Two display sizes are tokenised, both with tightened tracking, because letter-spacing is what stops large text looking merely big:
 
-```text
-Page Title
-Section Title
-Card Title
-Body Text
-Secondary Text
-Metadata
-```
+| Token | Size | Tracking | Use |
+|---|---|---|---|
+| `text-display` | 28px | -0.021em | Page title, via `PageHeader` |
+| `text-title` | 20px | -0.014em | Dialog and section titles |
 
-Prioritize readability over decorative typography.
+Everything below that uses Tailwind's default scale — `text-sm` for body and controls, `text-xs` for metadata.
 
-Avoid unnecessarily large headings.
+The hierarchy is carried by **size, weight and colour together**, not size alone:
 
-Avoid excessive font-weight variation.
+| Level | Pattern |
+|---|---|
+| Page title | `text-display font-semibold text-ink` |
+| Section title | `text-sm font-semibold text-ink-muted` |
+| Body | `text-sm text-ink` |
+| Emphasis in a row | `font-medium text-ink` |
+| Metadata | `text-xs text-ink-muted` |
+
+Use `font-medium` and `font-semibold` only. Avoid `font-bold` and above — at these sizes it reads as shouting.
 
 ---
 
 ## 5. Spacing
 
-Use a consistent spacing system throughout the application.
+Spacing is Tailwind's default 4px scale. The rhythm actually in use:
 
-Maintain predictable spacing between:
+| Context | Pattern |
+|---|---|
+| Page container | `px-4 py-8 sm:px-6` |
+| Below the page header | `mb-6` (built into `PageHeader`) |
+| Between major sections | `space-y-8` |
+| Between form fields | `space-y-4` / `space-y-5` |
+| Card padding | `p-5` (`Card`), `p-6` for dialogs |
+| List row | `px-4 py-3.5` |
+| Table cell | `px-4 py-3` |
+| Inline gap between controls | `gap-2` |
 
-* Sections
-* Cards
-* Form fields
-* Buttons
-* Headings
-* Tables
-* Navigation items
-
-Avoid both:
-
-* Excessive whitespace
-* Overcrowded layouts
-
-Spacing should communicate hierarchy.
+Prefer these over inventing a new value. Spacing should communicate hierarchy — a larger gap means a weaker relationship — so avoid both excessive whitespace and overcrowded layouts.
 
 ---
 
 ## 6. Layout
 
-Prefer:
+`AppShell` renders the chrome only — a sticky, translucent, blurred bar over a `border-border` hairline. Each page owns its own `<main>` container, because the right width depends on how dense the screen is:
 
-* Clear content hierarchy
-* Stable alignment
-* Consistent containers
-* Predictable navigation
-* Balanced whitespace
+| Screen | Container |
+|---|---|
+| Login | `max-w-sm`, vertically centred |
+| Book a Slot, My Bookings | `max-w-3xl` |
+| Admin Bookings | `max-w-5xl` |
+| Admin Slot Grid | `max-w-6xl` |
+| App bar contents | `max-w-6xl` |
 
-The main content area should use available screen space effectively.
-
-Avoid unnecessary centered layouts that make data-heavy screens difficult to use.
+Width tracks density. A date-by-hour table in a narrow centred column was the worst readability problem this app had — do not put a wide table back into one. Centred layouts are for focused single tasks (login), not for data.
 
 ---
 
@@ -167,91 +153,75 @@ Good use cases:
 * Slot release status
 * Admin slot-release summary
 
-Cards should remain visually lightweight.
+Use the `Card` component rather than rebuilding the surface: `rounded-card border border-border bg-surface shadow-card`, with `p-5` padding.
 
-Prefer:
+Pass `padded={false}` when the card wraps a full-bleed list or table, and add `overflow-hidden` so rows clip to the rounded corner.
 
-* Subtle borders
-* Small or moderate radius
-* Minimal shadows
-* Clear internal spacing
-
-Avoid excessive nested cards.
+Cards should remain visually lightweight — one hairline, one faint shadow, clear internal spacing. Avoid nesting a card inside a card; use a `rounded-control bg-canvas` block for a grouped region instead (as the per-day hour editor does).
 
 ---
 
 ## 8. Borders and Shadows
 
-Prefer subtle borders to communicate structure.
+Structure comes from hairline borders. Elevation is a deliberate, three-step scale — depth should be felt, not seen:
 
-Use shadows sparingly.
+| Token | Use |
+|---|---|
+| `shadow-card` | Resting surfaces: cards, buttons |
+| `shadow-raised` | Something lifted above the page |
+| `shadow-overlay` | Modal dialogs only |
 
-Avoid:
+Every one is faint and tinted with the ink colour rather than pure black, so shadows read as depth rather than dirt.
 
-* Heavy drop shadows
-* Strong glowing effects
-* Excessive elevation
-* Decorative shadows
-
-Visual hierarchy should primarily come from spacing, typography, and borders.
+Do not exceed `shadow-overlay`, and never use a shadow decoratively — no glows, no coloured shadows, no elevation on something that isn't lifted. Visual hierarchy still comes primarily from spacing, typography and colour; shadow only separates a surface from what is behind it.
 
 ---
 
 ## 9. Border Radius
 
-Use consistent corner radii across the application.
+Two tokens, used consistently:
 
-Prefer small to moderate radius values.
+| Token | Value | Use |
+|---|---|---|
+| `rounded-control` | 8px | Buttons, inputs, inline alerts, grouped blocks |
+| `rounded-card` | 14px | Cards, dialogs, empty states |
 
-Avoid:
+`rounded-full` is reserved for genuinely pill-shaped elements: status badges and the removable hour-block chips. Never a pill-shaped card or a fully rounded container.
 
-* Extremely rounded containers
-* Pill-shaped cards
-* Excessive rounded UI
-
-Pills should primarily be reserved for:
-
-* Status badges
-* Small labels
-* Compact metadata
+Do not introduce a third radius. If something needs a different corner, it probably needs to be one of these two.
 
 ---
 
 ## 10. Buttons
 
-Buttons should clearly communicate their purpose.
+Use the `Button` component. It carries four variants and three sizes:
 
-Primary actions should be visually distinct.
+| Variant | Use |
+|---|---|
+| `primary` | The one main action on a screen. Brand fill. |
+| `secondary` | Subordinate actions. Bordered, on `surface`. |
+| `destructive` | Deletions and other irreversible actions. |
+| `ghost` | Low-emphasis actions: table row actions, Log Out. |
 
-Secondary actions should remain visually subordinate.
+Sizes are `sm`, `md` (default) and `lg`.
 
-Destructive actions should use appropriate semantic styling.
+At most one `primary` button should be visible per screen region. If two actions compete for primary, one of them isn't primary.
 
-Buttons should have:
+Every button gets a visible focus ring, a hover state, a 2% press scale, and a disabled state. **`loading` implies `disabled`** — a slow request must not be double-submitted. Pass `loadingLabel` to say what is happening ("Booking...", "Removing..."), which is more useful than a spinner alone.
 
-* Clear labels
-* Appropriate size
-* Visible hover state
-* Disabled state
-* Loading state where applicable
-
-Avoid icon-only buttons when the action is not obvious.
+Avoid icon-only buttons where the action isn't obvious; where one is unavoidable, it must carry an `aria-label` (as the hour-block chip's remove control does).
 
 ---
 
 ## 11. Forms
 
-Forms should be simple and predictable.
+Use the `Field` component for text inputs. It renders a visible label, wires `htmlFor`/`id` (generating an id when none is given), and handles the description, error and focus states.
 
-Each input should have:
+`Field` points `aria-describedby` at the description and the error together, so a screen reader gets the hint *and* the failure rather than one replacing the other, and sets `aria-invalid` when errored.
 
-* A visible label
-* Appropriate placeholder where useful
-* Validation feedback
-* Clear error state
-* Clear focus state
+Do not use placeholder text as the only label. Add `autoComplete` on credential inputs.
 
-Do not use placeholder text as the only label.
+Form failures render as an inline alert with `role="alert"`; successes as `role="status"`. Both use the `*-soft` tint with matching text: `rounded-control bg-danger-soft px-4 py-3 text-sm text-danger`.
 
 ---
 
@@ -267,14 +237,17 @@ Student
 └── My Bookings
 
 Admin
-├── Slot Template
-├── Open/Close Slots
+├── Release/Manage Slots
 └── Bookings
 ```
 
-Clearly indicate the current page, and never mix student and admin navigation in the same shell.
+Both roles use `AppShell`, configured by `StudentShell` and `AdminShell`. Never mix student and admin navigation in one shell — the two are separate products that happen to share a token layer.
 
-Avoid unnecessary navigation depth.
+The active page is a filled pill: `bg-surface-subtle font-semibold text-brand`. Weight and background both change, so the current page is legible without relying on colour.
+
+The bar shows who is signed in — the username for a student (from `GET /auth/me`, already fetched by the route guard), and "Administrator" for the admin, who has no username. It hides below `sm` to protect the nav links.
+
+Avoid unnecessary navigation depth. Two links per role is the target; there is no third level.
 
 ---
 
@@ -313,23 +286,19 @@ The most important information should appear first.
 
 ## 15. Status Indicators
 
-Use consistent status indicators.
+Use the `Badge` component. Its tones map to the states the app actually has:
 
-Supported slot statuses:
+| Tone | Label used | Where |
+|---|---|---|
+| `open` | Open | Slot is open and under capacity |
+| `full` | Full | Slot is at the 5-student cap |
+| `closed` | Closed / Unavailable | Admin has closed it, or the student already booked elsewhere in the release |
+| `booked` | Booked / Confirmed | The student's own booking |
+| `danger` | — | Available for error states |
 
-```text
-Open
-Full
-Closed
-```
+**The label always carries the meaning; colour only reinforces it.** This is non-negotiable — never ship a status conveyed by colour alone, and never reduce a badge to a bare coloured dot.
 
-Status indicators should be understandable without relying only on color.
-
-Use:
-
-* Text
-* Appropriate visual indicator
-* Semantic color where useful
+The student's four slot states (`open`, `full`, `bookedByMe`, `blockedByOtherBooking`) come from the API and map to tones in `statusFor`. Keep that mapping in one function per page rather than inline in JSX.
 
 ---
 
@@ -358,16 +327,19 @@ Examples:
 * Slots
 * Bookings
 
-Tables should have:
+The established pattern is a table inside `<Card padded={false} className="overflow-hidden">`:
 
-* Clear headers
-* Consistent alignment
-* Readable rows
-* Appropriate spacing
-* Empty states
-* Loading states
+* Header: `border-b border-border bg-surface-subtle/60`, cells `px-4 py-3 font-medium text-ink-muted`
+* Body: `divide-y divide-border`, cells `px-4 py-3`
+* Row hover: `transition duration-200 ease-smooth hover:bg-surface-subtle/40`
+* Row actions right-aligned in the last column, as `ghost` buttons
+* `whitespace-nowrap` on cells that must not wrap (dates, times, usernames)
 
-Avoid unnecessary visual decoration.
+**Wrap every table in its own `overflow-x-auto` container.** A narrow viewport must scroll the table, never the page.
+
+Tables always need an empty state and a loading state — use `EmptyState` and `LoadingState`, never a bare blank region.
+
+Where a list is a set of related rows rather than a comparison grid, prefer a grouped inset list (a `divide-y` `<ul>` inside a `Card`) over a table. The student booking view uses this deliberately: it reads as a set of choices, not a spreadsheet.
 
 ---
 
@@ -415,56 +387,53 @@ Not applicable to this project — there is no code-display feature in the Stude
 
 Every asynchronous section should communicate that data is loading.
 
-Prefer localized loading states.
-
-Examples:
+Use `LoadingState` for a whole view, with a label naming what is loading:
 
 ```text
 Loading slots...
-Loading bookings...
-Booking...
-Synchronizing booking log...
+Loading your bookings...
+Checking session...
 ```
 
-Avoid unnecessary full-screen loaders.
+It carries `role="status"` and marks its spinner `aria-hidden`, so the label is what gets announced rather than a decorative ring.
+
+For an action rather than a view, use the button's own `loading` state with a `loadingLabel` — "Booking...", "Releasing...", "Removing..." — which keeps the feedback where the click happened.
+
+Avoid full-screen loaders. Never leave an async region with no indication at all.
 
 ---
 
 ## 22. Empty States
 
-Never leave important areas blank without explanation.
+Never leave important areas blank without explanation. Use `EmptyState`, which takes a `title`, a `description` and an optional `action`.
 
-Examples:
+The title says what is missing; the description says what happens next:
 
-```text
-No slots are open for booking yet.
+| Title | Description |
+|---|---|
+| No slots are open yet | Check back once your administrator releases the next set of slots. |
+| You haven't booked a slot yet | Open Book a Slot to choose from the currently released slots. |
+| No bookings yet | Bookings appear here as soon as students claim released slots. |
 
-You haven't booked a slot yet.
-
-No bookings yet for this release.
-```
-
-Where appropriate, explain the next action.
+A title with no next step is a dead end — always answer "so what do I do now?" where an answer exists.
 
 ---
 
 ## 23. Error States
 
-Errors should be:
+Errors should be clear, concise, actionable and non-technical.
 
-* Clear
-* Concise
-* Actionable
-* Non-technical
-
-Example:
+Render them as an inline alert, not a modal:
 
 ```text
-Unable to load booking data.
-Please try again.
+rounded-control bg-danger-soft px-4 py-3 text-sm text-danger
 ```
 
-Do not expose backend stack traces or raw API errors.
+Always set `role="alert"` so it is announced. Successes use the same shape with `bg-success-soft text-success` and `role="status"`.
+
+Place the alert where the failure happened. In particular, **a dialog must report its own failures inside itself** — a page-level message sits behind the backdrop and cannot be read.
+
+Do not expose backend stack traces or raw API errors. Note that the API's error envelope is already user-facing prose (`error.message`), so surfacing it directly is correct; the fallback when a response carries no message is the generic "Request failed."
 
 ---
 
@@ -506,40 +475,37 @@ Tables and data-heavy interfaces should have intentional responsive behavior.
 
 ## 26. Animation
 
-Use animation only when it improves interaction.
+Motion is feedback, never decoration. One duration and one curve, so every transition in the app feels like the same system:
 
-Appropriate:
+```text
+transition duration-200 ease-smooth
+```
 
-* Hover transitions
-* Focus transitions
-* Loading indicators
-* Small state transitions
-* Sidebar transitions
+`--ease-smooth` is `cubic-bezier(0.32, 0.72, 0, 1)` — a fast start that settles, which reads as responsive rather than floaty.
 
-Avoid:
+Appropriate uses: hover and focus transitions, the 2% press scale on buttons, row hover fills, loading indicators, a slot card moving between states.
 
-* Parallax
-* Particle effects
-* Animated gradients
-* Excessive page transitions
-* Decorative motion
-* Constant movement
+Avoid parallax, particle effects, animated gradients, page transitions, entrance animations on load, and anything that moves without being provoked by the user.
 
-Animations should be subtle and fast.
+**`prefers-reduced-motion: reduce` is honoured globally** in `index.css`, which collapses all transitions and animations. Never bypass it with an inline style or a JS-driven animation that ignores the query.
 
 ---
 
 ## 27. Modals
 
-Use modals for focused actions such as:
+Reserve modals for confirming an irreversible action. The only one in the app is the slot-deletion confirmation, which is the right bar: it destroys bookings.
 
-* Booking confirmation
-* Admin confirming a slot close/change with existing bookings
-* Detailed booking information
+The pattern:
 
-Avoid using modals for information that can naturally exist on the page.
+* Backdrop `fixed inset-0 z-20 bg-ink/30 backdrop-blur-sm`
+* Panel `rounded-card border border-border bg-surface p-6 shadow-overlay`
+* `role="dialog"`, `aria-modal="true"`, `aria-labelledby` pointing at the title
+* `Escape` closes it
+* `autoFocus` on the confirming action
+* The confirmation must **name what it will destroy** and how much of it, before it happens
+* Its errors render inside the panel (see rule 23)
 
-Do not create deeply nested dialogs.
+Avoid modals for information that can live on the page. Do not nest dialogs. Do not use a modal for a routine confirmation — a booking does not need one.
 
 ---
 
@@ -634,9 +600,11 @@ Prefer lightweight solutions using the existing stack.
 
 ## 33. Consistency Rule
 
-When creating a new UI element, first check whether an existing component already solves the same problem.
+Before building any UI element, check the component inventory in rule 36. Nine components cover almost everything this app needs.
 
-Prefer extending or reusing an existing component over creating another visually similar component.
+Prefer extending an existing component (a new `Button` variant, a new `Badge` tone) over creating a visually similar sibling. Two components that look alike will drift apart.
+
+Shared formatting belongs in `client/src/lib/format.js`, not re-derived per page — it holds the one distinction that is easy to get wrong: slot **dates** render in UTC because they are IST calendar strings, while `bookedAt` **instants** convert to IST.
 
 The application should feel like one coherent product.
 
@@ -660,18 +628,59 @@ When choosing between two visually valid approaches, prefer the one that:
 Before completing a UI/UX task, verify:
 
 * The interface matches the product requirements.
-* Existing design patterns are respected.
-* Typography is consistent.
-* Spacing is consistent.
-* Colors are consistent.
-* Loading states exist where required.
-* Empty states exist where required.
-* Error states exist where required.
-* Responsive behavior is reasonable.
-* Accessibility has been considered.
-* No unnecessary animations were introduced.
-* No excessive decorative elements were added.
+* **No hex literal was added** — `grep -rF '[#' client/src` returns nothing.
+* An existing component was reused rather than a similar new one created (rule 36).
+* Typography uses the documented levels; no `font-bold` or heavier.
+* Spacing uses the documented rhythm.
+* Colours come from tokens, and `brand` is still reserved for the primary action.
+* Radii are `rounded-control` or `rounded-card`; pills only for badges and chips.
+* Elevation does not exceed `shadow-overlay`.
+* Motion is `duration-200 ease-smooth`, and reduced-motion is not bypassed.
+* Loading states exist where required, with a label naming what is loading.
+* Empty states exist where required, and say what to do next.
+* Error states exist, use `role="alert"`, and appear where the failure happened.
+* Status is conveyed by text as well as colour.
+* Interactive elements are keyboard reachable with a visible focus ring.
+* Tables scroll inside their own container, not the page.
+* Responsive behaviour is reasonable at tablet width.
+* `npm run build` and `npm run lint` both pass in `client/`.
 * The interface remains professional and easy to understand.
 
-```
-```
+---
+
+## 36. Component Inventory
+
+Everything lives in `client/src/components/`. Check here first.
+
+| Component | Purpose | Notes |
+|---|---|---|
+| `Button` | All actions | 4 variants, 3 sizes; `loading` implies `disabled` |
+| `Badge` | Status | 5 tones; label always carries the meaning |
+| `Card` | Grouping surface | `padded={false}` for full-bleed lists and tables |
+| `Field` | Text input | Label, description, error, generated id |
+| `PageHeader` | Page title | Title, optional description and actions; owns its `mb-6` |
+| `EmptyState` | Nothing to show | Title, description, optional action |
+| `LoadingState` | View is loading | `role="status"`, labelled |
+| `AppShell` | Application chrome | Sticky translucent bar; renders no content container |
+| `StudentShell` / `AdminShell` | Role configuration of `AppShell` | Links, identity, logout |
+
+Two page-local components are deliberately **not** shared, because there is exactly one use of each: `HourBlockEditor` and `ConfirmDeleteDialog`, both in `AdminSlotGrid.jsx`. Promote them only if a second real use appears — not speculatively.
+
+---
+
+## 37. Token Reference
+
+All tokens are declared in `client/src/index.css` under `@theme`. Tailwind generates the utilities, so a token name is directly usable (`bg-canvas`, `text-ink-muted`, `rounded-card`, `shadow-overlay`, `ease-smooth`).
+
+| Namespace | Tokens |
+|---|---|
+| Colour | `canvas`, `surface`, `surface-subtle`, `border`, `border-strong`, `ink`, `ink-muted`, `brand`, `brand-hover`, `success`, `success-soft`, `warning`, `warning-soft`, `danger`, `danger-soft` |
+| Type | `text-display`, `text-title` |
+| Radius | `rounded-control`, `rounded-card` |
+| Elevation | `shadow-card`, `shadow-raised`, `shadow-overlay` |
+| Motion | `ease-smooth` |
+| Font | `--font-sans` |
+
+Tailwind tree-shakes unused theme variables, so a token that no utility references will not appear in the built stylesheet. That is expected — it does not mean the token is broken.
+
+To change the theme, edit these values. Because no component holds a literal colour, that is the whole job.
