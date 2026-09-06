@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**53 / 57 done.** Phases 54-57 (visual system) remain.
+**54 / 57 done.** Phases 55-57 (visual system) remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages).
 
@@ -21,7 +21,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Slot release redesign (29-38) | 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 | — | — |
 | Admin slot deletion (39-44) | 39, 40, 41, 42, 43, 44 | — | — |
 | Booking-log cleanup on deletion (45-47) | 45, 46, 47 | — | — |
-| Visual system (48-57) | 48, 49, 50, 51, 52, 53 | — | 54, 55, 56, 57 |
+| Visual system (48-57) | 48, 49, 50, 51, 52, 53, 54 | — | 55, 56, 57 |
 
 ## Scaffold
 
@@ -174,7 +174,7 @@ Constraints:
 | 51 | Done | `Field` — label, input, description, error and focus states, wrapping the pattern both login forms currently duplicate | Renders valid and error states with an accessible label association |
 | 52 | Done | `AppShell` plus reworked `StudentNav`/`AdminNav`: identity ("signed in as …", from the existing `GET /auth/me`), clear active-page treatment, responsive behaviour | Both roles get a shell that names the signed-in user; student and admin navigation stay visually distinct; no backend change needed |
 | 53 | Done | Apply to `StudentLogin` and `AdminLogin` using `Field`, `Button`, `Card` | Both logins work exactly as before, with no raw hex literals left in either file |
-| 54 | Pending | Apply to `BookSlot` — the centrepiece: dates as grouped inset lists, capacity and status as `Badge`, `Book` as `Button`, real empty/loading states | All four slot states still render correctly; booking still works end-to-end |
+| 54 | Done | Apply to `BookSlot` — the centrepiece: dates as grouped inset lists, capacity and status as `Badge`, `Book` as `Button`, real empty/loading states | All four slot states still render correctly; booking still works end-to-end |
 | 55 | Pending | Apply to `MyBookings` and `AdminBookings` | Both lists render with the new system, including empty and loading states |
 | 56 | Pending | Apply to `AdminSlotGrid` — widen the layout off `max-w-3xl` (per `ui-ux.md` rule 6, data-heavy screens should not sit in a narrow centred column), restyle the release form, the slot table and the delete dialog | Release, toggle and delete all still work; the grid uses the available width |
 | 57 | Pending | Update `.claude/rules/ui-ux.md` to describe the delivered system (radii, elevation, motion, type scale, token names) and reconcile the rules that currently forbid what the redesign introduces | No rule contradicts the shipped UI; `grep` finds no remaining raw hex literals in `client/src` |
