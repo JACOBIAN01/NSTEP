@@ -40,8 +40,18 @@ export function disableSheetsWrites() {
   process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'unit-test-nonexistent-spreadsheet'
 }
 
+// Mongoose builds missing schema indexes on its own but never drops a stale
+// one, so a test database carried over from an earlier schema keeps enforcing
+// indexes the code no longer declares. syncIndexes reconciles both directions —
+// the same job scripts/migrateSlotStartMinute.js does for production.
+async function syncSlotIndexes() {
+  const { Slot } = await import('../src/models/Slot.js')
+  await Slot.syncIndexes()
+}
+
 export async function connectTestDb() {
   await mongoose.connect(process.env.MONGODB_URI, { dbName: TEST_DB_NAME })
+  await syncSlotIndexes()
 }
 
 export async function disconnectTestDb() {
@@ -80,6 +90,7 @@ export async function startTestServer() {
 
   const { default: connectDB } = await import('../src/config/db.js')
   await connectDB()
+  await syncSlotIndexes()
 
   const { default: app } = await import('../src/app.js')
   const server = await new Promise((resolve) => {
