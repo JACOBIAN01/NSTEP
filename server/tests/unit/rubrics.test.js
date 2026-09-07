@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EVALUATIONS, getEvaluation, totalMarksFor, CRITERIA_COUNT } from '../../src/config/rubrics.js'
+import {
+  EVALUATIONS,
+  getEvaluation,
+  totalMarksFor,
+  columnSpanFor,
+  CRITERIA_COUNT,
+} from '../../src/config/rubrics.js'
 
 test('both evaluations score the same five criteria', () => {
   assert.equal(CRITERIA_COUNT, 5)
@@ -29,14 +35,48 @@ test('the two evaluations really do use different maxima', () => {
   )
 })
 
-test('each evaluation occupies its own seven columns on the Students tab', () => {
-  // Five criteria, then the total, then the marked-at timestamp. The ranges
-  // must not overlap, or one review would overwrite the other.
-  assert.equal(getEvaluation('midPoint').firstColumn, 'E')
-  assert.equal(getEvaluation('final').firstColumn, 'L')
+const index = (column) => column.charCodeAt(0) - 'A'.charCodeAt(0)
 
-  const gap = 'L'.charCodeAt(0) - 'E'.charCodeAt(0)
-  assert.equal(gap, 7, 'the mid-point block must end before the final block begins')
+test('every column an evaluation needs is named, none computed', () => {
+  for (const evaluation of EVALUATIONS) {
+    assert.deepEqual(
+      Object.keys(evaluation.columns).sort(),
+      ['firstCriterion', 'markedAt', 'total'],
+      `${evaluation.id} must name each of its column positions`,
+    )
+  }
+})
+
+test("an evaluation's columns are contiguous, so one write covers the block", () => {
+  for (const evaluation of EVALUATIONS) {
+    const { firstCriterion, total, markedAt } = evaluation.columns
+
+    assert.equal(
+      index(total),
+      index(firstCriterion) + evaluation.criteria.length,
+      'the total follows the last criterion',
+    )
+    assert.equal(index(markedAt), index(total) + 1, 'the timestamp follows the total')
+  }
+})
+
+test('the two evaluations never overlap, and neither reaches the identity columns', () => {
+  const [midPoint, final] = EVALUATIONS.map(columnSpanFor)
+
+  // A:D is the admin-owned identity block. A marks write that reached it would
+  // corrupt the directory rather than a mark (database.md rule 8).
+  assert.ok(index(midPoint.first) > index('D'), 'the first block must start past the identity columns')
+  assert.ok(
+    index(final.first) > index(midPoint.last),
+    'the final block must begin after the mid-point block ends, or one review overwrites the other',
+  )
+})
+
+test('a block is five criteria, then the total, then the timestamp', () => {
+  for (const evaluation of EVALUATIONS) {
+    const { first, last } = columnSpanFor(evaluation)
+    assert.equal(index(last) - index(first) + 1, evaluation.criteria.length + 2)
+  }
 })
 
 test('an unknown evaluation id resolves to null rather than throwing', () => {

@@ -1,5 +1,5 @@
 import { getSheetsClient } from '../config/sheetsClient.js'
-import { EVALUATIONS, getEvaluation, totalMarksFor } from '../config/rubrics.js'
+import { EVALUATIONS, getEvaluation, totalMarksFor, columnSpanFor } from '../config/rubrics.js'
 import { AppError } from '../utils/AppError.js'
 
 const SHEETS_REQUEST_TIMEOUT_MS = 10000
@@ -9,9 +9,6 @@ const DIRECTORY_RANGE = 'Students!A2:R'
 
 // A2 is the first data row, so a zero-based array index maps to this sheet row.
 const FIRST_DATA_ROW = 2
-
-// Five criteria, then the total, then the marked-at timestamp.
-const COLUMNS_PER_EVALUATION = 7
 
 function withTimeout(promise, label) {
   let timer
@@ -24,15 +21,14 @@ function withTimeout(promise, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
+// Single-letter columns only. Guarded rather than assumed, because a two-letter
+// column would otherwise parse as its first letter alone and read a completely
+// different field — silently, and from the identity block if that letter were A.
 function columnToIndex(column) {
-  return column.charCodeAt(0) - 'A'.charCodeAt(0)
-}
-
-function indexToColumn(index) {
-  if (index > 25) {
-    throw new Error(`Column index ${index} is past Z; the range helper needs widening.`)
+  if (typeof column !== 'string' || !/^[A-Z]$/.test(column)) {
+    throw new Error(`"${column}" is not a single A-Z column; the range helpers need widening.`)
   }
-  return String.fromCharCode('A'.charCodeAt(0) + index)
+  return column.charCodeAt(0) - 'A'.charCodeAt(0)
 }
 
 function cell(row, index) {
@@ -42,12 +38,13 @@ function cell(row, index) {
 // Returns null rather than a zero-filled object when nothing has been entered,
 // so an unmarked student is distinguishable from one who genuinely scored zero.
 function parseEvaluation(row, evaluation) {
-  const start = columnToIndex(evaluation.firstColumn)
+  const at = (column) => cell(row, columnToIndex(column))
+  const firstCriterion = columnToIndex(evaluation.columns.firstCriterion)
 
   // Each criterion carries its own label and max, so a consumer can render a
   // full breakdown from the profile alone without also fetching the rubric.
   const criteria = evaluation.criteria.map((criterion, i) => {
-    const raw = cell(row, start + i)
+    const raw = cell(row, firstCriterion + i)
     const value = Number(raw)
 
     return {
@@ -62,8 +59,8 @@ function parseEvaluation(row, evaluation) {
     return null
   }
 
-  const totalRaw = cell(row, start + evaluation.criteria.length)
-  const markedAt = cell(row, start + evaluation.criteria.length + 1)
+  const totalRaw = at(evaluation.columns.total)
+  const markedAt = at(evaluation.columns.markedAt)
 
   return {
     label: evaluation.label,
@@ -155,21 +152,33 @@ export function validateScores(evaluation, scores) {
 
 /**
  * The single-row update one student's marks produce: the A1 range confined to
- * this evaluation's own seven columns, and the values to put in it.
+ * this evaluation's own columns, and the values to put in it.
  *
- * Kept separate from the I/O so the range arithmetic — the part that would
- * silently write into the wrong evaluation, or into the identity columns — can
- * be asserted without a network round trip.
+ * The range comes from the evaluation's declared span rather than from
+ * arithmetic on a starting letter, so it cannot drift into the neighbouring
+ * evaluation or into the identity columns.
+ *
+ * Kept separate from the I/O so that guarantee can be asserted without a
+ * network round trip.
  */
 export function marksUpdateFor(evaluation, rowNumber, scores, markedAt = new Date().toISOString()) {
-  const startColumn = evaluation.firstColumn
-  const endColumn = indexToColumn(columnToIndex(startColumn) + COLUMNS_PER_EVALUATION - 1)
+  const { first, last } = columnSpanFor(evaluation)
+
+  // The letters are declared rather than computed, but they are still checked
+  // before they become a write range: a malformed or inverted span is the one
+  // mistake here that would corrupt the directory rather than a mark.
+  const firstIndex = columnToIndex(first)
+  const lastIndex = columnToIndex(last)
+
+  if (lastIndex < firstIndex) {
+    throw new Error(`Evaluation "${evaluation.id}" declares an inverted column span ${first}:${last}.`)
+  }
 
   const validated = validateScores(evaluation, scores)
   const total = validated.reduce((sum, value) => sum + value, 0)
 
   return {
-    range: `Students!${startColumn}${rowNumber}:${endColumn}${rowNumber}`,
+    range: `Students!${first}${rowNumber}:${last}${rowNumber}`,
     values: [[...validated, total, markedAt]],
   }
 }

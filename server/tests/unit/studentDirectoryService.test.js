@@ -191,3 +191,26 @@ test('the total is computed, never taken from the caller', () => {
 test('an invalid score builds no update at all', () => {
   assertAppError(() => marksUpdateFor(midPoint, 7, { ...fullScores(5), contribution: 99 }), 'VALIDATION_ERROR')
 })
+
+const oneCriterion = [{ key: 'k', label: 'K', max: 5 }]
+
+test('a column outside A-Z is refused rather than silently misread', () => {
+  // "AA" would otherwise parse as "A" and target the identity block instead.
+  const bogus = {
+    id: 'bogus',
+    criteria: oneCriterion,
+    columns: { firstCriterion: 'AA', total: 'AB', markedAt: 'AC' },
+  }
+
+  assert.throws(() => marksUpdateFor(bogus, 2, { k: 1 }), /need widening/)
+})
+
+test('an inverted column span is refused before it becomes a write range', () => {
+  const inverted = {
+    id: 'inverted',
+    criteria: oneCriterion,
+    columns: { firstCriterion: 'R', total: 'S', markedAt: 'E' },
+  }
+
+  assert.throws(() => marksUpdateFor(inverted, 2, { k: 1 }), /inverted column span/)
+})
