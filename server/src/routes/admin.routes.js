@@ -17,6 +17,7 @@ import { listBatches, getCoverage } from '../services/coverageService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
+import { getMeetLinkFor, setMeetLinkFor } from '../services/settingsService.js'
 import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
 
 const router = Router()
@@ -130,6 +131,28 @@ router.get(
 router.get('/rubrics', authGuard, adminGuard, (req, res) => {
   res.json({ evaluations: EVALUATIONS })
 })
+
+// Scoped to req.user.username only, with no id in the route — an admin can
+// read or write only their own link, never one supplied by the client.
+router.get(
+  '/settings/meet-link',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    res.json({ meetLink: await getMeetLinkFor(req.user.username) })
+  }),
+)
+
+router.put(
+  '/settings/meet-link',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { url } = req.body ?? {}
+    const meetLink = await setMeetLinkFor(req.user.username, url)
+    res.json({ meetLink })
+  }),
+)
 
 router.get(
   '/slots/:id/roster',
