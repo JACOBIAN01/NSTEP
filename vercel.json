@@ -6,8 +6,9 @@
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/server/api/index.js" },
-    { "src": "/(.*\\.[a-zA-Z0-9]+)$", "dest": "/$1" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    { "src": "/assets/(.*)", "dest": "/client/assets/$1" },
+    { "src": "/(.*\\.[a-zA-Z0-9]+)$", "dest": "/client/$1" },
+    { "src": "/(.*)", "dest": "/client/index.html" }
   ],
   "crons": [{ "path": "/api/cron/retry-sync", "schedule": "0 0 * * *" }]
 }
