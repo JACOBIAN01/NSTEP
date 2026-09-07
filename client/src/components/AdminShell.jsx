@@ -8,7 +8,7 @@ const links = [
   { to: '/admin/coverage', label: 'Coverage' },
 ]
 
-export function AdminShell({ username, children }) {
+export function AdminShell({ name, children }) {
   const navigate = useNavigate()
 
   async function handleLogout() {
@@ -23,7 +23,7 @@ export function AdminShell({ username, children }) {
     <AppShell
       title="NSTEP Admin"
       links={links}
-      identity={username || 'Administrator'}
+      identity={name || 'Administrator'}
       onLogout={handleLogout}
     >
       {children}

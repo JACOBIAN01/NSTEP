@@ -6,13 +6,13 @@ import { LoadingState } from './LoadingState'
 
 export function RequireAdmin({ children }) {
   const [status, setStatus] = useState('checking') // checking | authorized | unauthorized
-  const [username, setUsername] = useState('')
+  const [name, setName] = useState('')
 
   useEffect(() => {
     api
       .get('/admin/me')
       .then((data) => {
-        setUsername(data.username ?? '')
+        setName(data.name ?? data.username ?? '')
         setStatus('authorized')
       })
       .catch(() => setStatus('unauthorized'))
@@ -26,5 +26,5 @@ export function RequireAdmin({ children }) {
     return <Navigate to="/admin/login" replace />
   }
 
-  return <AdminShell username={username}>{children}</AdminShell>
+  return <AdminShell name={name}>{children}</AdminShell>
 }

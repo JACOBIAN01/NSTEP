@@ -246,7 +246,7 @@ Both roles use `AppShell`, configured by `StudentShell` and `AdminShell`. Never 
 
 The active page is a filled pill: `bg-surface-subtle font-semibold text-brand`. Weight and background both change, so the current page is legible without relying on colour.
 
-The bar shows who is signed in — the username for a student (from `GET /auth/me`, already fetched by the route guard), and "Administrator" for the admin, who has no username. It hides below `sm` to protect the nav links.
+The bar shows who is signed in — the username for a student (from `GET /auth/me`, already fetched by the route guard), and the admin's own name for an admin (from `GET /admin/me`, sourced from the Admin sheet's Name column and carried in the JWT — see `backend.md` rule 6). It hides below `sm` to protect the nav links.
 
 Avoid unnecessary navigation **depth** — there is no third level, and nothing is reached only through a submenu. Breadth is a weaker constraint: the admin has three links because Coverage answers a question neither of the others can (who has *not* booked, which a list of bookings cannot show). Add a fourth only for a question that is genuinely unanswerable from the existing pages, not for a different view of the same data.
 
