@@ -44,6 +44,7 @@ export function MyBookings() {
                   )}
                   <p className="mt-0.5 text-xs text-ink-muted">
                     Booked {formatBookedAt(b.bookedAt)}
+                    {b.slot?.adminName ? ` · ${b.slot.adminName}` : ''}
                   </p>
                 </div>
                 <Badge tone="booked" className="ml-auto">

@@ -114,6 +114,7 @@ export function BookSlot() {
                         <span className="font-medium text-ink">
                           {formatSlotTimes(slot)}
                         </span>
+                        <span className="text-xs text-ink-muted">{slot.adminName}</span>
 
                         <Badge tone={status.tone}>{status.label}</Badge>
 

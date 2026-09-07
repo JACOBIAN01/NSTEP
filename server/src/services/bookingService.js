@@ -212,7 +212,7 @@ export async function removeBooking(bookingId, changedBy) {
 
 export async function listMyBookings(studentUsername) {
   return Booking.find({ studentUsername })
-    .populate('slotId', 'date startHour endHour startMinute endMinute')
+    .populate('slotId', 'date startHour endHour startMinute endMinute adminName')
     .sort({ bookedAt: -1 })
 }
 

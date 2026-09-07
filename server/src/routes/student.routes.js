@@ -131,6 +131,7 @@ router.get(
               endHour: b.slotId.endHour,
               startMinute: b.slotId.startMinute,
               endMinute: b.slotId.endMinute,
+              adminName: b.slotId.adminName,
             }
           : null,
         viva: viva && {

@@ -230,6 +230,7 @@ export async function listOpenSlots(studentUsername) {
       startMinute: slot.startMinute,
       endMinute: slot.endMinute,
       bookedCount: slot.bookedCount,
+      adminName: slot.adminName,
       status,
     })
   }

@@ -71,6 +71,11 @@ test('a student sees an open slot and can book it end-to-end', async () => {
   const list = await apiRequest(server.baseUrl, '/slots', {}, studentCookie)
   assert.equal(list.status, 200)
   assert.equal(list.data.slots[0].slots[0].bookedCount, 0)
+  assert.equal(
+    list.data.slots[0].slots[0].adminName,
+    'Test Admin',
+    'a student needs to see whose session each open slot belongs to',
+  )
 
   const book = await apiRequest(
     server.baseUrl,
@@ -86,6 +91,7 @@ test('a student sees an open slot and can book it end-to-end', async () => {
   assert.equal(mine.status, 200)
   assert.equal(mine.data.bookings.length, 1)
   assert.equal(mine.data.bookings[0].slot.id, slot._id.toString())
+  assert.equal(mine.data.bookings[0].slot.adminName, 'Test Admin')
 
   // The client counts down against these, so the response has to carry both a
   // window as instants and the server's own clock to measure them from.
