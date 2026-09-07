@@ -8,25 +8,13 @@ import {
   columnSpanFor,
 } from '../config/rubrics.js'
 import { AppError } from '../utils/AppError.js'
-
-const SHEETS_REQUEST_TIMEOUT_MS = 10000
+import { withTimeout } from '../utils/withTimeout.js'
 
 // The identity columns (A:D) plus both evaluations' attendance and marks (E:T).
 const DIRECTORY_RANGE = 'Students!A2:T'
 
 // A2 is the first data row, so a zero-based array index maps to this sheet row.
 const FIRST_DATA_ROW = 2
-
-function withTimeout(promise, label) {
-  let timer
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${label} timed out after ${SHEETS_REQUEST_TIMEOUT_MS}ms`)),
-      SHEETS_REQUEST_TIMEOUT_MS,
-    )
-  })
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
-}
 
 // Single-letter columns only. Guarded rather than assumed, because a two-letter
 // column would otherwise parse as its first letter alone and read a completely

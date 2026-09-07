@@ -1,38 +1,32 @@
 import { getSheetsClient } from '../config/sheetsClient.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { secureCompare } from '../utils/secureCompare.js'
+import { withTimeout } from '../utils/withTimeout.js'
 
-// The googleapis client has no default request timeout, so a network stall can
-// otherwise hang a call forever. That's fatal in two different ways here: a
-// hung login request would hang the student's whole HTTP request, and a hung
-// fire-and-forget booking-log append would never reach its .catch(), so no
-// sync_failures row would ever be recorded for the retry job to find.
-const SHEETS_REQUEST_TIMEOUT_MS = 10000
-
-function withTimeout(promise, label) {
-  let timer
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${label} timed out after ${SHEETS_REQUEST_TIMEOUT_MS}ms`)),
-      SHEETS_REQUEST_TIMEOUT_MS,
-    )
-  })
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
-}
-
-export async function verifyCredentials(username, password) {
+// Shared by verifyCredentials and verifyAdminCredentials below: get the sheet
+// client, read the range live (never cached), find the row by username, and
+// constant-time-compare the password. Returns the raw matched row so each
+// caller can shape its own distinct result from it.
+async function readCredentialRow(range, label, username, password) {
   const sheets = getSheetsClient()
   const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
-  const { data } = await withTimeout(
-    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Credentials!A2:F' }),
-    'Sheets credential read',
-  )
+  const { data } = await withTimeout(sheets.spreadsheets.values.get({ spreadsheetId, range }), label)
 
   const rows = data.values ?? []
   const match = rows.find((row) => row[0] === username)
 
   if (!match || !secureCompare(match[1], password)) {
+    return null
+  }
+
+  return match
+}
+
+export async function verifyCredentials(username, password) {
+  const match = await readCredentialRow('Credentials!A2:F', 'Sheets credential read', username, password)
+
+  if (!match) {
     return null
   }
 
@@ -54,18 +48,9 @@ export async function verifyCredentials(username, password) {
 // username rather than blocking login over a data-entry gap, the same
 // tolerance already given to a student's blank studentName above.
 export async function verifyAdminCredentials(username, password) {
-  const sheets = getSheetsClient()
-  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+  const match = await readCredentialRow('Admin!A2:C', 'Sheets admin credential read', username, password)
 
-  const { data } = await withTimeout(
-    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Admin!A2:C' }),
-    'Sheets admin credential read',
-  )
-
-  const rows = data.values ?? []
-  const match = rows.find((row) => row[0] === username)
-
-  if (!match || !secureCompare(match[1], password)) {
+  if (!match) {
     return null
   }
 
