@@ -43,7 +43,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Multi-admin: admin name (113-115) | 113, 114, 115 | — | — |
 | Multi-admin: slot ownership (116-119) | 116, 117, 118, 119 | — | — |
 | Multi-admin: display + overlap (120-124) | 120, 121, 122, 123, 124 | — | — |
-| Multi-admin: session/coverage/marks isolation (125-128) | 125 | — | 126, 127, 128 |
+| Multi-admin: session/coverage/marks isolation (125-128) | 125, 126 | — | 127, 128 |
 | Multi-admin: per-admin Meet link (129-132) | — | — | 129, 130, 131, 132 |
 | Multi-admin: docs (133) | — | — | 133 |
 
@@ -517,7 +517,7 @@ Each admin's Sessions, Coverage, and roster/marking views show only their own da
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
 | 125 | Done | `listSessions`, `listBatches`, `getCoverage` filtered to the acting admin | Admin B's Sessions/Coverage never shows admin A's slots or bookings |
-| 126 | Pending | Ownership checks on `getSlotRoster`, `POST /admin/slots/:id/marks`, `DELETE /admin/bookings/:id` | Acting on another admin's slot/booking by id returns `403` |
+| 126 | Done | Ownership checks on `getSlotRoster`, `POST /admin/slots/:id/marks`, `DELETE /admin/bookings/:id` | Acting on another admin's slot/booking by id returns `403` |
 | 127 | Pending | `GET /admin/students/:userId` scoped to students booked under the requesting admin; `404` otherwise | A profile lookup can't distinguish "wrong admin" from "no such student" |
 | 128 | Pending | Integration tests proving the isolation boundary across every route touched in this group | Admin B cannot read or act on any of admin A's resources by id |
 

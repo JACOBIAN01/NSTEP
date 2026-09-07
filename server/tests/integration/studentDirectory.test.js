@@ -191,6 +191,31 @@ test('a student cannot read a slot roster', async () => {
   assert.equal(res.status, 403)
 })
 
+test('a different admin cannot read the roster or submit marks for another admin\'s slot', async () => {
+  const slot = await createSlot({ startHour: 20, endHour: 21 })
+  await bookAs(studentCookie, slot._id.toString())
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const roster = await apiRequest(server.baseUrl, `/admin/slots/${slot._id}/roster`, {}, otherAdminCookie)
+  assert.equal(roster.status, 403)
+  assert.equal(roster.data.error.code, 'FORBIDDEN')
+
+  const marks = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [{ userId: TEST_STUDENT.username, scores: [10, 10, 10, 10, 10] }],
+      }),
+    },
+    otherAdminCookie,
+  )
+  assert.equal(marks.status, 403)
+  assert.equal(marks.data.error.code, 'FORBIDDEN')
+})
+
 test('submitting marks writes them to the directory and they read back on the profile', async () => {
   const slot = await createSlot({ startHour: 15, endHour: 16 })
   await bookAs(studentCookie, slot._id.toString())

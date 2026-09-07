@@ -631,6 +631,29 @@ test('removing a booking rejects a malformed id and an unknown one', async () =>
   assert.equal(unknown.status, 404)
 })
 
+test('a different admin cannot remove another admin\'s booking', async () => {
+  const slot = await createSlot({ startHour: 15, endHour: 16 })
+  const booked = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(booked.status, 201)
+  strayBookingLogIds.push(booked.data.booking.id)
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${booked.data.booking.id}`,
+    { method: 'DELETE' },
+    otherAdminCookie,
+  )
+  assert.equal(res.status, 403)
+  assert.equal(res.data.error.code, 'FORBIDDEN')
+  assert.ok(await Booking.findById(booked.data.booking.id), 'the rejected removal must not have taken effect')
+})
+
 test('a student cannot remove a booking, not even their own', async () => {
   const slot = await createSlot({ startHour: 13, endHour: 14 })
   const mine = await apiRequest(

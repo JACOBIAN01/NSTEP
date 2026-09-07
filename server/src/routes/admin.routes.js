@@ -136,7 +136,7 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ now: new Date().toISOString(), ...(await getSlotRoster(req.params.id)) })
+    res.json({ now: new Date().toISOString(), ...(await getSlotRoster(req.params.id, req.user.username)) })
   }),
 )
 
@@ -149,7 +149,7 @@ router.post(
 
     // The roster is the authority on who may be marked here: it stops a request
     // writing marks for a student who is not actually in this slot.
-    const { students } = await getSlotRoster(req.params.id)
+    const { students } = await getSlotRoster(req.params.id, req.user.username)
     const inSlot = new Set(students.map((s) => s.userId))
 
     if (!Array.isArray(marks) || marks.length === 0) {

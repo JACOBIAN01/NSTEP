@@ -163,6 +163,10 @@ export async function removeBooking(bookingId, changedBy) {
 
         const slot = await Slot.findById(booking.slotId).session(session)
 
+        if (slot && slot.adminUsername !== changedBy) {
+          throw new AppError('This booking belongs to another admin.', 403, 'FORBIDDEN')
+        }
+
         // Written before the delete, inside the same transaction: afterwards
         // nothing else records that this student held this slot.
         await AdminConfig.create(

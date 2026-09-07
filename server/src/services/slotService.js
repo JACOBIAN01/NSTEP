@@ -361,7 +361,7 @@ export async function setSlotOpenState(slotId, isOpenByAdmin, adminUsername) {
  * The directory is read once for the whole roster rather than once per student,
  * so the page costs a fixed two round trips no matter how many are booked.
  */
-export async function getSlotRoster(slotId) {
+export async function getSlotRoster(slotId, adminUsername) {
   if (!mongoose.isValidObjectId(slotId)) {
     throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
   }
@@ -370,6 +370,10 @@ export async function getSlotRoster(slotId) {
 
   if (!slot) {
     throw new AppError('Slot not found.', 404, 'NOT_FOUND')
+  }
+
+  if (slot.adminUsername !== adminUsername) {
+    throw new AppError('This slot belongs to another admin.', 403, 'FORBIDDEN')
   }
 
   const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt')
