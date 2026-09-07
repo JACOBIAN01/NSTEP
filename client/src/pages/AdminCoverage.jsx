@@ -5,6 +5,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { Alert } from '../components/Alert'
 import { formatDate } from '../lib/format'
 
 function batchLabel(batch) {
@@ -98,11 +99,7 @@ export function AdminCoverage() {
         description="Who still has no slot in a release, before the deadline closes it."
       />
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {batches.length === 0 ? (
         <EmptyState
@@ -153,19 +150,19 @@ export function AdminCoverage() {
                 {shortfall > 0 && (
                   // The operational failure this page exists to prevent: more
                   // students still need a slot than there are seats left.
-                  <p role="status" className="mt-5 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+                  <Alert role="status" className="mt-5">
                     This release is {shortfall} seat{shortfall === 1 ? '' : 's'} short. Release more
                     slots, or {shortfall} student{shortfall === 1 ? '' : 's'} cannot book.
-                  </p>
+                  </Alert>
                 )}
 
                 {showing.unknownBooked.length > 0 && (
-                  <p role="alert" className="mt-3 rounded-control bg-warning-soft px-4 py-3 text-sm text-warning">
+                  <Alert tone="warning" role="alert" className="mt-3">
                     {showing.unknownBooked.length} booked{' '}
                     {showing.unknownBooked.length === 1 ? 'account has' : 'accounts have'} no row in
                     the Students directory, so the counts above may be off. Reconcile the
                     Credentials and Students tabs.
-                  </p>
+                  </Alert>
                 )}
               </Card>
 

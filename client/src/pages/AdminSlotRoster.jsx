@@ -7,6 +7,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { Alert } from '../components/Alert'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
 import { statusesFor, statusTickIntervalFor, STATUS_LABELS } from '../lib/sessionStatus'
 
@@ -86,9 +87,9 @@ function ConfirmRemoveDialog({ student, laterCount, removing, error, onCancel, o
         )}
 
         {error && (
-          <p role="alert" className="mt-4 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
+          <Alert padding="px-3 py-2" className="mt-4">
             {error}
-          </p>
+          </Alert>
         )}
 
         <div className="mt-5 flex justify-end gap-2">
@@ -457,11 +458,7 @@ export function AdminSlotRoster() {
         }
       />
 
-      {state.error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {state.error}
-        </p>
-      )}
+      {state.error && <Alert className="mb-4">{state.error}</Alert>}
 
       {state.students.length === 0
         ? !state.error && (
@@ -495,19 +492,8 @@ export function AdminSlotRoster() {
                 </fieldset>
               </Card>
 
-              {notice && (
-                <p
-                  role="status"
-                  className="rounded-control bg-success-soft px-4 py-3 text-sm text-success"
-                >
-                  {notice}
-                </p>
-              )}
-              {submitError && (
-                <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-                  {submitError}
-                </p>
-              )}
+              {notice && <Alert tone="success">{notice}</Alert>}
+              {submitError && <Alert>{submitError}</Alert>}
 
               {state.students.map((student) => (
                 <StudentMarksCard

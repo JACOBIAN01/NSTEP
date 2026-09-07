@@ -4,6 +4,7 @@ import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { Alert } from '../components/Alert'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
 import { useStudentBookings } from '../lib/studentBookings'
 import { countdownStateFor } from '../lib/vivaCountdown'
@@ -66,11 +67,7 @@ export function MyBookings() {
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <PageHeader title="My Bookings" description="Every slot you currently hold." />
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {bookings.length === 0 ? (
         <EmptyState

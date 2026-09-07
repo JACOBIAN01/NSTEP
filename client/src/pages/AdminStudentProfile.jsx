@@ -6,6 +6,7 @@ import { Button } from '../components/Button'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { StudentProfileView } from '../components/StudentProfileView'
+import { Alert } from '../components/Alert'
 
 export function AdminStudentProfile() {
   const { userId } = useParams()
@@ -51,11 +52,7 @@ export function AdminStudentProfile() {
         }
       />
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {profile ? (
         <StudentProfileView profile={profile} />

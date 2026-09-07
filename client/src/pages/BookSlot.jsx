@@ -6,6 +6,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes } from '../lib/format'
 
 function statusFor(slot) {
@@ -76,15 +77,11 @@ export function BookSlot() {
       />
 
       {message && (
-        <p role="status" className="mb-4 rounded-control bg-success-soft px-4 py-3 text-sm text-success">
+        <Alert tone="success" className="mb-4">
           {message}
-        </p>
+        </Alert>
       )}
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {dateGroups.length === 0 ? (
         <EmptyState

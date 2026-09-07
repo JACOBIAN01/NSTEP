@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { StudentProfileView } from '../components/StudentProfileView'
+import { Alert } from '../components/Alert'
 
 export function Profile() {
   const [profile, setProfile] = useState(null)
@@ -26,11 +27,7 @@ export function Profile() {
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <PageHeader title="My Profile" description="Your details and evaluation results." />
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {profile ? (
         <StudentProfileView profile={profile} />

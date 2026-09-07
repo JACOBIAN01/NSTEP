@@ -7,6 +7,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes } from '../lib/format'
 import {
   statusesFor,
@@ -151,11 +152,7 @@ export function AdminSessions() {
         }
       />
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {sessions.length === 0 ? (
         !error && (

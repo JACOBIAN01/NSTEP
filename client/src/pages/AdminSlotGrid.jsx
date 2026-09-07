@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
+import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS } from '../lib/format'
 
 // Mirrors the server's cap in slotService.js — kept in sync manually since the
@@ -158,9 +159,9 @@ function ConfirmDeleteDialog({ slot, deleting, error, onCancel, onConfirm }) {
         <p className="mt-1 mb-5 text-sm text-ink-muted">{bookingWarning} This cannot be undone.</p>
 
         {error && (
-          <p role="alert" className="mb-4 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
+          <Alert padding="px-3 py-2" className="mb-4">
             {error}
-          </p>
+          </Alert>
         )}
 
         <div className="flex justify-end gap-2">
@@ -331,15 +332,11 @@ export function AdminSlotGrid() {
         description="Pick a date range, choose the hours, and release them to students."
       />
 
-      {error && (
-        <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <Alert className="mb-4">{error}</Alert>}
       {notice && (
-        <p role="status" className="mb-4 rounded-control bg-success-soft px-4 py-3 text-sm text-success">
+        <Alert tone="success" className="mb-4">
           {notice}
-        </p>
+        </Alert>
       )}
 
       <Card className="mb-8">
@@ -424,16 +421,8 @@ export function AdminSlotGrid() {
               <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
                 Save
               </Button>
-              {meetLinkError && (
-                <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-                  {meetLinkError}
-                </p>
-              )}
-              {meetLinkNotice && (
-                <p role="status" className="rounded-control bg-success-soft px-4 py-3 text-sm text-success">
-                  {meetLinkNotice}
-                </p>
-              )}
+              {meetLinkError && <Alert>{meetLinkError}</Alert>}
+              {meetLinkNotice && <Alert tone="success">{meetLinkNotice}</Alert>}
             </div>
           </form>
         </div>
