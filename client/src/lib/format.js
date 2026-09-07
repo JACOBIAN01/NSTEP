@@ -43,6 +43,11 @@ export function formatSlotRange(slot) {
   return `${formatDate(slot.date)}, ${formatSlotTimes(slot)}`
 }
 
+// Mirrors the server's cap (Slot.bookedCount's max, and slotService's own
+// SLOT_CAPACITY) — kept in sync manually since the two run in different
+// runtimes and this is purely a UI guardrail, not a source of truth.
+export const SLOT_CAPACITY = 5
+
 // Quarter-hour start times an admin can release. Vivas run 10 AM to 7 PM —
 // 19:00 is the last valid start, still ending within the day at 8 PM — the
 // same bound the server enforces.

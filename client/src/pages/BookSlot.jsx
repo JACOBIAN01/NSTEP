@@ -7,7 +7,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatDate, formatSlotTimes } from '../lib/format'
+import { formatDate, formatSlotTimes, SLOT_CAPACITY } from '../lib/format'
 
 function statusFor(slot) {
   switch (slot.status) {
@@ -116,7 +116,7 @@ export function BookSlot() {
                         <Badge tone={status.tone}>{status.label}</Badge>
 
                         <span className="ml-auto text-sm text-ink-muted">
-                          {slot.bookedCount}/5 booked
+                          {slot.bookedCount}/{SLOT_CAPACITY} booked
                         </span>
 
                         {canBook && (

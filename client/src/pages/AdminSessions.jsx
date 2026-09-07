@@ -8,7 +8,7 @@ import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatDate, formatSlotTimes } from '../lib/format'
+import { formatDate, formatSlotTimes, SLOT_CAPACITY } from '../lib/format'
 import {
   statusesFor,
   statusTickIntervalFor,
@@ -281,8 +281,8 @@ export function AdminSessions() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge tone={session.studentCount >= 5 ? 'full' : 'booked'}>
-                                {session.studentCount}/5
+                              <Badge tone={session.studentCount >= SLOT_CAPACITY ? 'full' : 'booked'}>
+                                {session.studentCount}/{SLOT_CAPACITY}
                               </Badge>
                               <span className="text-ink">
                                 {session.students

@@ -8,7 +8,7 @@ import { Field } from '../components/Field'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS } from '../lib/format'
+import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS, SLOT_CAPACITY } from '../lib/format'
 
 // Mirrors the server's cap in slotService.js — kept in sync manually since the
 // two run in different runtimes and this is purely UI guardrail, not a source
@@ -17,7 +17,7 @@ const MAX_DAYS_PER_RELEASE = 90
 
 function statusFor(slot) {
   if (!slot.isOpenByAdmin) return { label: 'Closed', tone: 'closed' }
-  if (slot.bookedCount >= 5) return { label: 'Full', tone: 'full' }
+  if (slot.bookedCount >= SLOT_CAPACITY) return { label: 'Full', tone: 'full' }
   return { label: 'Open', tone: 'open' }
 }
 
@@ -459,7 +459,7 @@ export function AdminSlotGrid() {
                         {formatSlotTimes(slot)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
-                        {slot.bookedCount}/5
+                        {slot.bookedCount}/{SLOT_CAPACITY}
                       </td>
                       <td className="px-4 py-3">
                         <Badge tone={status.tone}>{status.label}</Badge>
