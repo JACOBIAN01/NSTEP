@@ -1,11 +1,18 @@
 import { getSheetsClient } from '../config/sheetsClient.js'
-import { EVALUATIONS, getEvaluation, totalMarksFor, columnSpanFor } from '../config/rubrics.js'
+import {
+  EVALUATIONS,
+  ATTENDANCE,
+  isAttendance,
+  getEvaluation,
+  totalMarksFor,
+  columnSpanFor,
+} from '../config/rubrics.js'
 import { AppError } from '../utils/AppError.js'
 
 const SHEETS_REQUEST_TIMEOUT_MS = 10000
 
-// The identity columns (A:D) plus both evaluations' marks (E:R).
-const DIRECTORY_RANGE = 'Students!A2:R'
+// The identity columns (A:D) plus both evaluations' attendance and marks (E:T).
+const DIRECTORY_RANGE = 'Students!A2:T'
 
 // A2 is the first data row, so a zero-based array index maps to this sheet row.
 const FIRST_DATA_ROW = 2
@@ -55,7 +62,9 @@ function parseEvaluation(row, evaluation) {
     }
   })
 
-  if (criteria.every((c) => c.score === null)) {
+  const attendance = at(evaluation.columns.attendance)
+
+  if (criteria.every((c) => c.score === null) && !isAttendance(attendance)) {
     return null
   }
 
@@ -64,6 +73,10 @@ function parseEvaluation(row, evaluation) {
 
   return {
     label: evaluation.label,
+    // Only ever one of the two recordable values, so a stray cell edit reads as
+    // "not yet recorded" rather than as a third kind of attendance.
+    attendance: isAttendance(attendance) ? attendance : null,
+    absent: attendance === ATTENDANCE.absent,
     criteria,
     // Trust the stored total only if it parses; otherwise recompute, so a
     // hand-edited sheet still renders something coherent.
@@ -161,8 +174,22 @@ export function validateScores(evaluation, scores) {
  * Kept separate from the I/O so that guarantee can be asserted without a
  * network round trip.
  */
-export function marksUpdateFor(evaluation, rowNumber, scores, markedAt = new Date().toISOString()) {
+export function marksUpdateFor(
+  evaluation,
+  rowNumber,
+  scores,
+  markedAt = new Date().toISOString(),
+  attendance = ATTENDANCE.present,
+) {
   const { first, last } = columnSpanFor(evaluation)
+
+  if (!isAttendance(attendance)) {
+    throw new AppError(
+      `Attendance must be "${ATTENDANCE.present}" or "${ATTENDANCE.absent}".`,
+      400,
+      'VALIDATION_ERROR',
+    )
+  }
 
   // The letters are declared rather than computed, but they are still checked
   // before they become a write range: a malformed or inverted span is the one
@@ -174,12 +201,19 @@ export function marksUpdateFor(evaluation, rowNumber, scores, markedAt = new Dat
     throw new Error(`Evaluation "${evaluation.id}" declares an inverted column span ${first}:${last}.`)
   }
 
-  const validated = validateScores(evaluation, scores)
+  // An absent student's zeros are produced here, never taken from the caller —
+  // otherwise a request could record zeros while claiming the student attended.
+  // Their scores are not validated because there are none to validate.
+  const validated =
+    attendance === ATTENDANCE.absent
+      ? evaluation.criteria.map(() => 0)
+      : validateScores(evaluation, scores)
+
   const total = validated.reduce((sum, value) => sum + value, 0)
 
   return {
     range: `Students!${first}${rowNumber}:${last}${rowNumber}`,
-    values: [[...validated, total, markedAt]],
+    values: [[attendance, ...validated, total, markedAt]],
   }
 }
 
@@ -232,7 +266,7 @@ export async function writeMarks(evaluationId, entries) {
       throw new AppError(`No student row for "${userId}".`, 404, 'NOT_FOUND')
     }
 
-    return marksUpdateFor(evaluation, rowNumber, entry.scores, markedAt)
+    return marksUpdateFor(evaluation, rowNumber, entry.scores, markedAt, entry.attendance)
   })
 
   const sheets = getSheetsClient()

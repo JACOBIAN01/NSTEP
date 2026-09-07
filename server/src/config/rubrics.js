@@ -16,6 +16,14 @@ function withMaxima(maxima) {
   return CRITERIA.map((criterion, i) => ({ ...criterion, max: maxima[i] }))
 }
 
+// The two values the attendance column holds. Empty is a third state and means
+// not yet recorded — an unmarked student is not a present one.
+export const ATTENDANCE = { present: 'Present', absent: 'Absent' }
+
+export function isAttendance(value) {
+  return value === ATTENDANCE.present || value === ATTENDANCE.absent
+}
+
 // Where this evaluation lives on the Students tab, named rather than computed.
 //
 // Every column is stated explicitly instead of being derived as an offset from
@@ -23,18 +31,21 @@ function withMaxima(maxima) {
 // the *neighbouring* evaluation's columns — the failure database.md rule 8
 // exists to prevent — and adding a column or an evaluation should be a data
 // change, not an arithmetic one.
+//
+// Attendance comes first in each block because it is the precondition for
+// everything after it: whether the student turned up, then how they scored.
 export const EVALUATIONS = [
   {
     id: 'midPoint',
     label: 'Mid-Point Review Presentation',
     criteria: withMaxima([10, 10, 10, 10, 10]),
-    columns: { firstCriterion: 'E', total: 'J', markedAt: 'K' },
+    columns: { attendance: 'E', firstCriterion: 'F', total: 'K', markedAt: 'L' },
   },
   {
     id: 'final',
     label: 'Final Review Presentation',
     criteria: withMaxima([15, 10, 15, 15, 15]),
-    columns: { firstCriterion: 'L', total: 'Q', markedAt: 'R' },
+    columns: { attendance: 'M', firstCriterion: 'N', total: 'S', markedAt: 'T' },
   },
 ]
 
@@ -51,5 +62,5 @@ export function totalMarksFor(evaluation) {
 // The full A1 span of one evaluation's columns, which are contiguous by
 // construction, so a single write covers the whole block.
 export function columnSpanFor(evaluation) {
-  return { first: evaluation.columns.firstCriterion, last: evaluation.columns.markedAt }
+  return { first: evaluation.columns.attendance, last: evaluation.columns.markedAt }
 }

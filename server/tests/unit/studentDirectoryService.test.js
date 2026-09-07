@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseProfileRow, validateScores, marksUpdateFor } from '../../src/services/studentDirectoryService.js'
-import { getEvaluation } from '../../src/config/rubrics.js'
+import { getEvaluation, ATTENDANCE } from '../../src/config/rubrics.js'
 import { AppError } from '../../src/utils/AppError.js'
 
 // No network here on purpose. These assert the parsing, validation and range
@@ -11,13 +11,35 @@ import { AppError } from '../../src/utils/AppError.js'
 const midPoint = getEvaluation('midPoint')
 const final = getEvaluation('final')
 
-// A:D identity, E:I mid-point criteria, J:K total + timestamp, L:P final
-// criteria, Q:R total + timestamp.
-function row({ identity = ['1777481', '2024-B-1', 'Aaditya', 'a@x.test'], mid = [], fin = [] } = {}) {
+const index = (column) => column.charCodeAt(0) - 'A'.charCodeAt(0)
+
+// Cell positions come from the config rather than being hardcoded, so a future
+// layout change moves the fixture with the code instead of silently testing the
+// wrong columns.
+//
+// `mid`/`fin` are the marks half of a block — five criteria, total, timestamp.
+// Attendance is separate because most tests do not care about it.
+function row({
+  identity = ['1777481', '2024-B-1', 'Aaditya', 'a@x.test'],
+  mid = [],
+  fin = [],
+  midAttendance = '',
+  finAttendance = '',
+} = {}) {
   const cells = [...identity]
   cells.length = 4
-  for (let i = 0; i < 7; i += 1) cells[4 + i] = mid[i] ?? ''
-  for (let i = 0; i < 7; i += 1) cells[11 + i] = fin[i] ?? ''
+
+  for (const [evaluation, marks, attendance] of [
+    [midPoint, mid, midAttendance],
+    [final, fin, finAttendance],
+  ]) {
+    cells[index(evaluation.columns.attendance)] = attendance
+    const start = index(evaluation.columns.firstCriterion)
+    for (let i = 0; i < evaluation.criteria.length + 2; i += 1) {
+      cells[start + i] = marks[i] ?? ''
+    }
+  }
+
   return cells
 }
 
@@ -148,12 +170,13 @@ test('a boundary score of exactly the maximum is accepted', () => {
   assert.deepEqual(validateScores(midPoint, fullScores(0)), [0, 0, 0, 0, 0])
 })
 
-test('the update range covers this evaluation own seven columns and no others', () => {
+test('the update range covers this evaluation own columns and no others', () => {
   const mid = marksUpdateFor(midPoint, 42, fullScores(10), 'STAMP')
   const fin = marksUpdateFor(final, 42, fullScores(10), 'STAMP')
 
-  assert.equal(mid.range, 'Students!E42:K42')
-  assert.equal(fin.range, 'Students!L42:R42')
+  // Attendance through marked-at: eight columns, and the two blocks never meet.
+  assert.equal(mid.range, 'Students!E42:L42')
+  assert.equal(fin.range, 'Students!M42:T42')
 })
 
 test('the update range never reaches the identity columns', () => {
@@ -165,7 +188,7 @@ test('the update range never reaches the identity columns', () => {
   }
 })
 
-test('the update writes five scores, then the total, then the timestamp', () => {
+test('the update writes attendance, five scores, the total, then the timestamp', () => {
   const { values } = marksUpdateFor(
     midPoint,
     7,
@@ -173,7 +196,64 @@ test('the update writes five scores, then the total, then the timestamp', () => 
     'STAMP',
   )
 
-  assert.deepEqual(values, [[9, 8, 7, 6, 5, 35, 'STAMP']])
+  assert.deepEqual(values, [['Present', 9, 8, 7, 6, 5, 35, 'STAMP']])
+})
+
+test('attendance defaults to present, so an existing caller is unchanged', () => {
+  const { values } = marksUpdateFor(midPoint, 7, fullScores(10), 'STAMP')
+
+  assert.equal(values[0][0], ATTENDANCE.present)
+})
+
+test("an absent student's zeros are produced here, not taken from the caller", () => {
+  // Scores are ignored entirely: a request must not be able to record marks
+  // while declaring the student absent, or the reverse.
+  const { values } = marksUpdateFor(midPoint, 7, fullScores(10), 'STAMP', ATTENDANCE.absent)
+
+  assert.deepEqual(values, [['Absent', 0, 0, 0, 0, 0, 0, 'STAMP']])
+})
+
+test('an absent student needs no scores at all', () => {
+  const { values } = marksUpdateFor(final, 7, undefined, 'STAMP', ATTENDANCE.absent)
+
+  assert.deepEqual(values, [['Absent', 0, 0, 0, 0, 0, 0, 'STAMP']])
+})
+
+test('an unrecognised attendance value is refused', () => {
+  assertAppError(() => marksUpdateFor(midPoint, 7, fullScores(10), 'STAMP', 'Maybe'), 'VALIDATION_ERROR')
+  assertAppError(() => marksUpdateFor(midPoint, 7, fullScores(10), 'STAMP', ''), 'VALIDATION_ERROR')
+  assertAppError(() => marksUpdateFor(midPoint, 7, fullScores(10), 'STAMP', null), 'VALIDATION_ERROR')
+})
+
+test('an absent record reads back as absent, and as marked rather than blank', () => {
+  const profile = parseProfileRow(row({ midAttendance: 'Absent', mid: [0, 0, 0, 0, 0, 0, 'STAMP'] }))
+
+  assert.equal(profile.evaluations.midPoint.absent, true)
+  assert.equal(profile.evaluations.midPoint.attendance, 'Absent')
+  assert.equal(profile.evaluations.midPoint.total, 0)
+})
+
+test('attendance alone is enough to count as recorded', () => {
+  // The scores are blank, but the student was marked absent — so this must not
+  // read as "not yet evaluated", which is what leaves a session permanently red.
+  const profile = parseProfileRow(row({ midAttendance: 'Absent' }))
+
+  assert.notEqual(profile.evaluations.midPoint, null)
+  assert.equal(profile.evaluations.midPoint.absent, true)
+})
+
+test('a stray value in the attendance cell reads as not yet recorded', () => {
+  const profile = parseProfileRow(row({ midAttendance: 'yes', mid: [1, 1, 1, 1, 1, 5, 'STAMP'] }))
+
+  assert.equal(profile.evaluations.midPoint.attendance, null)
+  assert.equal(profile.evaluations.midPoint.absent, false)
+})
+
+test('a present student who scored zero is not absent', () => {
+  const profile = parseProfileRow(row({ midAttendance: 'Present', mid: [0, 0, 0, 0, 0, 0, 'STAMP'] }))
+
+  assert.equal(profile.evaluations.midPoint.absent, false)
+  assert.equal(profile.evaluations.midPoint.total, 0)
 })
 
 test('the total is computed, never taken from the caller', () => {
@@ -183,7 +263,7 @@ test('the total is computed, never taken from the caller', () => {
   assert.equal(row.at(-2), 55, '15 + 10 + 10 + 10 + 10')
   assert.equal(
     row.length,
-    7,
+    8,
     'a caller-supplied extra field must not widen the row and shift the timestamp',
   )
 })
@@ -199,7 +279,7 @@ test('a column outside A-Z is refused rather than silently misread', () => {
   const bogus = {
     id: 'bogus',
     criteria: oneCriterion,
-    columns: { firstCriterion: 'AA', total: 'AB', markedAt: 'AC' },
+    columns: { attendance: 'Z', firstCriterion: 'AA', total: 'AB', markedAt: 'AC' },
   }
 
   assert.throws(() => marksUpdateFor(bogus, 2, { k: 1 }), /need widening/)
@@ -209,7 +289,7 @@ test('an inverted column span is refused before it becomes a write range', () =>
   const inverted = {
     id: 'inverted',
     criteria: oneCriterion,
-    columns: { firstCriterion: 'R', total: 'S', markedAt: 'E' },
+    columns: { attendance: 'R', firstCriterion: 'S', total: 'T', markedAt: 'E' },
   }
 
   assert.throws(() => marksUpdateFor(inverted, 2, { k: 1 }), /inverted column span/)

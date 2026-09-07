@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   EVALUATIONS,
+  ATTENDANCE,
   getEvaluation,
   totalMarksFor,
   columnSpanFor,
@@ -41,7 +42,7 @@ test('every column an evaluation needs is named, none computed', () => {
   for (const evaluation of EVALUATIONS) {
     assert.deepEqual(
       Object.keys(evaluation.columns).sort(),
-      ['firstCriterion', 'markedAt', 'total'],
+      ['attendance', 'firstCriterion', 'markedAt', 'total'],
       `${evaluation.id} must name each of its column positions`,
     )
   }
@@ -49,8 +50,13 @@ test('every column an evaluation needs is named, none computed', () => {
 
 test("an evaluation's columns are contiguous, so one write covers the block", () => {
   for (const evaluation of EVALUATIONS) {
-    const { firstCriterion, total, markedAt } = evaluation.columns
+    const { attendance, firstCriterion, total, markedAt } = evaluation.columns
 
+    assert.equal(
+      index(firstCriterion),
+      index(attendance) + 1,
+      'attendance sits immediately before the criteria it qualifies',
+    )
     assert.equal(
       index(total),
       index(firstCriterion) + evaluation.criteria.length,
@@ -72,11 +78,17 @@ test('the two evaluations never overlap, and neither reaches the identity column
   )
 })
 
-test('a block is five criteria, then the total, then the timestamp', () => {
+test('a block is attendance, five criteria, the total, then the timestamp', () => {
   for (const evaluation of EVALUATIONS) {
     const { first, last } = columnSpanFor(evaluation)
-    assert.equal(index(last) - index(first) + 1, evaluation.criteria.length + 2)
+    assert.equal(index(last) - index(first) + 1, evaluation.criteria.length + 3)
   }
+})
+
+test('attendance has exactly two recordable values', () => {
+  // Empty is a third state — not yet recorded — and is deliberately not one of
+  // these, so a blank cell can never read as "present".
+  assert.deepEqual(Object.values(ATTENDANCE).sort(), ['Absent', 'Present'])
 })
 
 test('an unknown evaluation id resolves to null rather than throwing', () => {

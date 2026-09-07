@@ -26,7 +26,7 @@ export async function clearStudentMarks(userId) {
   }
 
   const rowNumber = rowIndex + 2
-  await sheets.spreadsheets.values.clear({ spreadsheetId, range: `Students!E${rowNumber}:R${rowNumber}` })
+  await sheets.spreadsheets.values.clear({ spreadsheetId, range: `Students!E${rowNumber}:T${rowNumber}` })
 }
 
 // Opt-in for tests that call bookSlot() directly (not through a real login) and
