@@ -1,7 +1,7 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN } from '../helpers.js'
+import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN, signAdminCookie } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
@@ -166,6 +166,21 @@ test('coverage rejects a missing, malformed or unknown batch', async () => {
     adminCookie,
   )
   assert.equal(unknown.status, 404)
+})
+
+test('a different admin never sees another admin\'s batches or coverage', async () => {
+  const batchId = await release('2027-11-05', [9, 10])
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const batches = await apiRequest(server.baseUrl, '/admin/batches', {}, otherAdminCookie)
+  assert.equal(batches.status, 200)
+  assert.ok(
+    batches.data.batches.every((b) => b.batchId !== batchId),
+    'admin B must never see a batch admin A released',
+  )
+
+  const coverage = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${batchId}`, {}, otherAdminCookie)
+  assert.equal(coverage.status, 404, 'a real batch belonging to another admin reads the same as no such batch')
 })
 
 test('a student cannot read batches or coverage', async () => {

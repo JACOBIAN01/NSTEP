@@ -299,11 +299,14 @@ function markedFor(profile) {
   )
 }
 
-export async function listSessions() {
-  const bookings = await Booking.find({}, 'slotId studentUsername bookedAt').populate(
-    'slotId',
-    'date startHour endHour startMinute endMinute bookedCount',
-  )
+// Scoped to the calling admin — each admin sees only their own sessions, with
+// no visibility into another admin's bookings or students.
+export async function listSessions(adminUsername) {
+  const ownedSlotIds = await Slot.find({ adminUsername }, '_id')
+  const bookings = await Booking.find(
+    { slotId: { $in: ownedSlotIds.map((s) => s._id) } },
+    'slotId studentUsername bookedAt',
+  ).populate('slotId', 'date startHour endHour startMinute endMinute bookedCount')
 
   const bySlot = new Map()
 

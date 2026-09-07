@@ -17,8 +17,12 @@ import { listAllStudentProfiles } from './studentDirectoryService.js'
  * batch (`$setOnInsert`), so the payload can claim slots that belong to an
  * earlier batch.
  */
-export async function listBatches() {
-  const releases = await AdminConfig.find({ type: 'slot_release' }).sort({ changedAt: -1 })
+// Scoped to the calling admin — each admin releases (and sees) their own
+// batches only, via the changedBy already stamped on every admin_config doc.
+export async function listBatches(adminUsername) {
+  const releases = await AdminConfig.find({ type: 'slot_release', changedBy: adminUsername }).sort({
+    changedAt: -1,
+  })
 
   const counts = await Slot.aggregate([
     { $group: { _id: '$batchId', slotCount: { $sum: 1 }, bookedCount: { $sum: '$bookedCount' } } },
@@ -55,12 +59,15 @@ export async function listBatches() {
  * dropped. A non-empty list there means the two tabs have drifted apart, and
  * the unbooked count below it cannot be trusted until they are reconciled.
  */
-export async function getCoverage(batchId) {
+// Scoped to the calling admin — a batch that exists but belongs to another
+// admin reports the same 404 as one that doesn't exist at all, since
+// listBatches never surfaces another admin's batchId to begin with.
+export async function getCoverage(batchId, adminUsername) {
   if (!mongoose.isValidObjectId(batchId)) {
     throw new AppError('Invalid batch id.', 400, 'VALIDATION_ERROR')
   }
 
-  const release = await AdminConfig.findOne({ _id: batchId, type: 'slot_release' })
+  const release = await AdminConfig.findOne({ _id: batchId, type: 'slot_release', changedBy: adminUsername })
 
   if (!release) {
     throw new AppError('Release not found.', 404, 'NOT_FOUND')

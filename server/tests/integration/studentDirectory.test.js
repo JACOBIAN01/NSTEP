@@ -9,6 +9,7 @@ import {
   deleteBookingLogRowsByBookingId,
   clearStudentMarks,
   TEST_ADMIN,
+  signAdminCookie,
 } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
@@ -446,4 +447,17 @@ test('a session lists its students in viva order', async () => {
 test('a student cannot read the session list', async () => {
   const res = await apiRequest(server.baseUrl, '/admin/sessions', {}, studentCookie)
   assert.equal(res.status, 403)
+})
+
+test('a different admin never sees another admin\'s sessions', async () => {
+  const slot = await createSlot({ startHour: 13, endHour: 14 })
+  await bookAs(studentCookie, slot._id.toString())
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await apiRequest(server.baseUrl, '/admin/sessions', {}, otherAdminCookie)
+  assert.equal(res.status, 200)
+  assert.ok(
+    res.data.sessions.every((s) => s.slot.id !== slot._id.toString()),
+    'admin B must never see a session booked under admin A\'s slot',
+  )
 })

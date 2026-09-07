@@ -96,7 +96,7 @@ router.get(
   asyncHandler(async (req, res) => {
     // The list colours each row by whether its session is running, so it needs
     // the server's clock — the browser's own may be minutes out.
-    res.json({ now: new Date().toISOString(), sessions: await listSessions() })
+    res.json({ now: new Date().toISOString(), sessions: await listSessions(req.user.username) })
   }),
 )
 
@@ -106,7 +106,7 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ batches: await listBatches() })
+    res.json({ batches: await listBatches(req.user.username) })
   }),
 )
 
@@ -123,7 +123,7 @@ router.get(
       throw new AppError('batchId is required.', 400, 'VALIDATION_ERROR')
     }
 
-    res.json(await getCoverage(String(batchId)))
+    res.json(await getCoverage(String(batchId), req.user.username))
   }),
 )
 
