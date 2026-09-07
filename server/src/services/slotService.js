@@ -125,7 +125,7 @@ function validateDay(day) {
   validateDayHourBlocks(hourBlocks)
 }
 
-async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, batchId, adminUsername, adminName }) {
+async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, batchId, adminUsername, adminName, session }) {
   // Matches on the whole start time *and* the admin, so 10:00 and 10:15 on one
   // date are two slots rather than one being mistaken for the other — and so
   // two different admins releasing the identical date and time each get their
@@ -136,7 +136,7 @@ async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, ba
     await Slot.findOneAndUpdate(
       identity,
       { $setOnInsert: { endHour, endMinute, batchId, adminName }, $set: { isOpenByAdmin: true } },
-      { upsert: true },
+      { upsert: true, session },
     )
   } catch (err) {
     if (err.code !== 11000) {
@@ -144,9 +144,14 @@ async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, ba
     }
     // Lost a race with a concurrent release targeting the same not-yet-existing
     // slot — the other call's insert already exists now, so just reopen it.
-    await Slot.findOneAndUpdate(identity, { $set: { isOpenByAdmin: true } })
+    await Slot.findOneAndUpdate(identity, { $set: { isOpenByAdmin: true } }, { session })
   }
 }
+
+// Bounds the release transaction the same way deleteSlot's is bounded (see there):
+// an unbounded withTransaction retries a write-conflicted transaction for up to
+// two minutes rather than failing fast.
+const RELEASE_TRANSACTION_TIMEOUT_MS = 5000
 
 export async function createSlots({ days, changedBy, adminUsername, adminName }) {
   if (!Array.isArray(days) || days.length === 0) {
@@ -167,25 +172,52 @@ export async function createSlots({ days, changedBy, adminUsername, adminName })
     validateDay(day)
   }
 
-  const config = await AdminConfig.create({ type: 'slot_release', data: { days }, changedBy })
-  const batchId = config._id
-
+  const session = await mongoose.startSession()
+  let batchId
   let slotCount = 0
 
-  for (const { date, hourBlocks } of days) {
-    for (const block of hourBlocks) {
-      await upsertSlot({
-        date,
-        startHour: block.startHour,
-        endHour: block.endHour,
-        startMinute: block.startMinute ?? 0,
-        endMinute: block.endMinute ?? 0,
-        batchId,
-        adminUsername,
-        adminName,
-      })
-      slotCount += 1
+  try {
+    // The batch record and every slot it produces commit together or not at
+    // all — previously the batch record was written first with no transaction,
+    // so any interruption partway through the per-slot loop (a timeout, a
+    // dropped connection) left a batch with no slots behind it, visible forever
+    // afterward in Coverage/batches as a phantom "0 slots" release.
+    await session.withTransaction(
+      async () => {
+        const [config] = await AdminConfig.create([{ type: 'slot_release', data: { days }, changedBy }], { session })
+        batchId = config._id
+        slotCount = 0
+
+        for (const { date, hourBlocks } of days) {
+          for (const block of hourBlocks) {
+            await upsertSlot({
+              date,
+              startHour: block.startHour,
+              endHour: block.endHour,
+              startMinute: block.startMinute ?? 0,
+              endMinute: block.endMinute ?? 0,
+              batchId,
+              adminUsername,
+              adminName,
+              session,
+            })
+            slotCount += 1
+          }
+        }
+      },
+      { timeoutMS: RELEASE_TRANSACTION_TIMEOUT_MS },
+    )
+  } catch (err) {
+    if (err.name === 'MongoOperationTimeoutError') {
+      throw new AppError(
+        'Releasing these slots is taking longer than expected. Please try again.',
+        503,
+        'RELEASE_CONTENTION_TIMEOUT',
+      )
     }
+    throw err
+  } finally {
+    await session.endSession()
   }
 
   return { batchId, slotCount }
