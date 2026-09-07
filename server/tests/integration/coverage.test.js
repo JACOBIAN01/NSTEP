@@ -1,0 +1,179 @@
+import { test, before, beforeEach, after } from 'node:test'
+import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
+import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN } from '../helpers.js'
+
+const { Slot } = await import('../../src/models/Slot.js')
+const { Booking } = await import('../../src/models/Booking.js')
+const { AdminConfig } = await import('../../src/models/AdminConfig.js')
+
+let server
+let adminCookie
+let studentCookie
+
+before(async () => {
+  server = await startTestServer()
+
+  const admin = await apiRequest(server.baseUrl, '/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(TEST_ADMIN),
+  })
+  adminCookie = admin.cookie
+
+  const student = await apiRequest(server.baseUrl, '/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'teststudent', password: 'Test@1234' }),
+  })
+  studentCookie = student.cookie
+})
+
+beforeEach(async () => {
+  await Slot.deleteMany({})
+  await Booking.deleteMany({})
+  await AdminConfig.deleteMany({})
+})
+
+after(async () => {
+  await Slot.deleteMany({})
+  await Booking.deleteMany({})
+  await AdminConfig.deleteMany({})
+  await server.close()
+  await disconnectTestDb()
+})
+
+// One release covering `hours` on a single date, through the real endpoint so
+// the batch is created exactly as the admin would create it.
+async function release(date, hours) {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/admin/slots/release',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        days: [{ date, hourBlocks: hours.map((h) => ({ startHour: h, endHour: h + 1 })) }],
+      }),
+    },
+    adminCookie,
+  )
+  assert.equal(res.status, 200, JSON.stringify(res.data))
+  return res.data.batchId
+}
+
+test('a release is listed with its seat count, newest first', async () => {
+  const older = await release('2027-11-01', [9, 10])
+  const newer = await release('2027-11-02', [9, 10, 11])
+
+  const res = await apiRequest(server.baseUrl, '/admin/batches', {}, adminCookie)
+  assert.equal(res.status, 200)
+
+  const ids = res.data.batches.map((b) => b.batchId)
+  assert.equal(ids[0], newer, 'the newest release comes first')
+  assert.ok(ids.includes(older))
+
+  const first = res.data.batches[0]
+  assert.equal(first.slotCount, 3)
+  assert.equal(first.seatCount, 15, 'three slots at five students each')
+  assert.equal(first.seatsTaken, 0)
+  assert.equal(first.firstDate, '2027-11-02')
+  assert.equal(first.releasedBy, TEST_ADMIN.username)
+})
+
+test('coverage reports who holds no booking in the release', async () => {
+  const batchId = await release('2027-11-03', [9, 10])
+
+  const before = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${batchId}`, {}, adminCookie)
+  assert.equal(before.status, 200)
+  assert.equal(before.data.seatCount, 10)
+  assert.equal(before.data.seatsTaken, 0)
+  assert.equal(before.data.bookedCount, 0)
+  assert.ok(before.data.studentCount > 1, 'the real directory has students in it')
+  assert.equal(
+    before.data.unbookedCount,
+    before.data.studentCount,
+    'with nothing booked, every student is unbooked',
+  )
+  assert.ok(
+    before.data.unbooked.some((s) => s.userId === 'teststudent'),
+    'the test student appears while they hold no booking',
+  )
+
+  const slot = await Slot.findOne({ batchId })
+  const booked = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(booked.status, 201)
+
+  const after = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${batchId}`, {}, adminCookie)
+  assert.equal(after.data.seatsTaken, 1)
+  assert.equal(after.data.bookedCount, 1)
+  assert.equal(after.data.unbookedCount, before.data.unbookedCount - 1)
+  assert.ok(
+    !after.data.unbooked.some((s) => s.userId === 'teststudent'),
+    'a booked student drops off the list',
+  )
+})
+
+test('coverage is per release, so booking one batch leaves the other short', async () => {
+  const mine = await release('2027-11-04', [9])
+  const other = await release('2027-11-05', [9])
+
+  const slot = await Slot.findOne({ batchId: mine })
+  await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+
+  const first = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${mine}`, {}, adminCookie)
+  const second = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${other}`, {}, adminCookie)
+
+  assert.equal(first.data.bookedCount, 1)
+  assert.equal(second.data.bookedCount, 0, 'a booking in one release says nothing about another')
+  assert.equal(second.data.unbookedCount, second.data.studentCount)
+})
+
+test('a booked id with no directory row is reported, never silently dropped', async () => {
+  const batchId = await release('2027-11-06', [9])
+  const slot = await Slot.findOne({ batchId })
+
+  // Only possible if the Credentials and Students tabs have drifted apart.
+  await Booking.create({ slotId: slot._id, studentUsername: 'ghost-id', batchId })
+
+  const res = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${batchId}`, {}, adminCookie)
+
+  assert.deepEqual(res.data.unknownBooked, ['ghost-id'])
+})
+
+test('coverage rejects a missing, malformed or unknown batch', async () => {
+  const missing = await apiRequest(server.baseUrl, '/admin/coverage', {}, adminCookie)
+  assert.equal(missing.status, 400)
+  assert.equal(missing.data.error.code, 'VALIDATION_ERROR')
+
+  const malformed = await apiRequest(server.baseUrl, '/admin/coverage?batchId=nope', {}, adminCookie)
+  assert.equal(malformed.status, 400)
+
+  const unknown = await apiRequest(
+    server.baseUrl,
+    `/admin/coverage?batchId=${new mongoose.Types.ObjectId()}`,
+    {},
+    adminCookie,
+  )
+  assert.equal(unknown.status, 404)
+})
+
+test('a student cannot read batches or coverage', async () => {
+  const batches = await apiRequest(server.baseUrl, '/admin/batches', {}, studentCookie)
+  assert.equal(batches.status, 403)
+
+  const coverage = await apiRequest(
+    server.baseUrl,
+    `/admin/coverage?batchId=${new mongoose.Types.ObjectId()}`,
+    {},
+    studentCookie,
+  )
+  assert.equal(coverage.status, 403)
+})

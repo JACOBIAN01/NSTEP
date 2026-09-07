@@ -13,6 +13,7 @@ import {
   getSlotRoster,
 } from '../services/slotService.js'
 import { listSessions, removeBooking } from '../services/bookingService.js'
+import { listBatches, getCoverage } from '../services/coverageService.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
 import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
@@ -90,6 +91,33 @@ router.get(
     // The list colours each row by whether its session is running, so it needs
     // the server's clock — the browser's own may be minutes out.
     res.json({ now: new Date().toISOString(), sessions: await listSessions() })
+  }),
+)
+
+// Which releases exist, so one can be chosen on the coverage view.
+router.get(
+  '/batches',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    res.json({ batches: await listBatches() })
+  }),
+)
+
+// Who holds no booking in one release — the question with a deadline attached,
+// which the sessions list cannot answer because it only shows bookings that exist.
+router.get(
+  '/coverage',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { batchId } = req.query
+
+    if (!batchId) {
+      throw new AppError('batchId is required.', 400, 'VALIDATION_ERROR')
+    }
+
+    res.json(await getCoverage(String(batchId)))
   }),
 )
 

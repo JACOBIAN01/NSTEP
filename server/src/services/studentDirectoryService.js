@@ -143,6 +143,31 @@ export async function listStudentProfiles(userIds) {
   return found
 }
 
+/**
+ * Every student in the directory.
+ *
+ * `listStudentProfiles` deliberately returns an empty map for an empty id list,
+ * so it cannot answer "who is in the directory" — and coverage needs exactly
+ * that, since the question is which students are *absent* from a set of
+ * bookings. Same single sheet read either way.
+ *
+ * Rows with a blank User ID are skipped: a trailing blank row in the sheet is
+ * not a student with no slot.
+ */
+export async function listAllStudentProfiles() {
+  const rows = await readDirectory()
+  const byUserId = new Map()
+
+  for (const row of rows) {
+    const id = cell(row, 0)
+    if (id && !byUserId.has(id)) {
+      byUserId.set(id, parseProfileRow(row))
+    }
+  }
+
+  return byUserId
+}
+
 export function validateScores(evaluation, scores) {
   const validated = []
 
