@@ -1,23 +1,12 @@
-import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
 import { PageHeader } from '../components/PageHeader'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { StudentProfileView } from '../components/StudentProfileView'
 import { Alert } from '../components/Alert'
+import { useProfileFetch } from '../lib/useProfileFetch'
 
 export function Profile() {
-  const [profile, setProfile] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    api
-      .get('/students/me')
-      .then((data) => setProfile(data.profile))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [])
+  const { loading, profile, error } = useProfileFetch('/students/me')
 
   if (loading) {
     return <LoadingState label="Loading your profile..." />

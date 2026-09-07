@@ -1,40 +1,16 @@
-import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { api } from '../lib/api'
 import { PageHeader } from '../components/PageHeader'
 import { Button } from '../components/Button'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { StudentProfileView } from '../components/StudentProfileView'
 import { Alert } from '../components/Alert'
+import { useProfileFetch } from '../lib/useProfileFetch'
 
 export function AdminStudentProfile() {
   const { userId } = useParams()
   const navigate = useNavigate()
-  // One state object rather than three, so a re-fetch for a different userId
-  // transitions atomically and the effect needs no synchronous setState.
-  const [state, setState] = useState({ loading: true, profile: null, error: '' })
-
-  useEffect(() => {
-    // Guards against a slow response for a previous userId landing after a
-    // newer one and overwriting it.
-    let active = true
-
-    api
-      .get(`/admin/students/${userId}`)
-      .then((data) => {
-        if (active) setState({ loading: false, profile: data.profile, error: '' })
-      })
-      .catch((err) => {
-        if (active) setState({ loading: false, profile: null, error: err.message })
-      })
-
-    return () => {
-      active = false
-    }
-  }, [userId])
-
-  const { loading, profile, error } = state
+  const { loading, profile, error } = useProfileFetch(`/admin/students/${userId}`)
 
   if (loading) {
     return <LoadingState label="Loading student profile..." />
