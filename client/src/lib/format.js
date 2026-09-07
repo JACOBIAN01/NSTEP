@@ -11,6 +11,18 @@ export function formatDate(dateStr) {
   })
 }
 
+// Same UTC-anchored date as formatDate above, without the weekday — for tight
+// spaces like the nav bar's viva pill, where "Wednesday, 10 September" would
+// overflow.
+export function formatShortDate(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
+}
+
 // Slots start on a quarter hour, so a time is an hour and a minute together.
 // The minute is optional throughout: absent means on the hour, which is what
 // every slot released before quarter-hour starts existed already meant.

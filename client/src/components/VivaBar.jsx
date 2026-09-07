@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { countdownStateFor, formatRemaining, tickIntervalFor } from '../lib/vivaCountdown'
+import { formatShortDate } from '../lib/format'
 import { useStudentBookings } from '../lib/studentBookings'
 
-// Only the states worth interrupting a student for. Beyond two hours out the
-// absolute time on My Bookings is the whole answer, and after the window has
-// elapsed there is nothing left to act on — a bar that always shows something
-// stops being read.
+// After the window has elapsed there is nothing left to act on — a bar that
+// always shows something stops being read — so `elapsed`/`unknown` render
+// nothing. Everything upcoming gets a pill: a plain date+time far out,
+// automatically replaced by the countdown as the phase advances.
 const PILL = {
+  scheduled: (state, booking) => ({
+    text: `Viva ${formatShortDate(booking.slot.date)}, ${booking.viva.startLabel}`,
+    tone: 'bg-surface-subtle text-ink-muted',
+  }),
   soon: (state) => ({
     text: `Viva in ${formatRemaining(state.remainingMs)}`,
     tone: 'bg-warning-soft text-warning',
@@ -42,7 +47,7 @@ export function VivaBar() {
     return () => clearInterval(id)
   }, [interval])
 
-  const pill = PILL[state.phase]?.(state)
+  const pill = PILL[state.phase]?.(state, booking)
 
   if (!pill) {
     return null
