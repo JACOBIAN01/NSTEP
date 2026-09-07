@@ -39,6 +39,10 @@ export function BookSlot() {
   }
 
   useEffect(() => {
+    // No stale-response guard here, unlike a keyed-fetch page: loadSlots is
+    // also called from handleBook after every booking, and unlike a userId
+    // changing mid-flight, "the page unmounted" landing a moment late is a
+    // harmless no-op update, not a wrong-data race to guard against.
     loadSlots().finally(() => setLoading(false))
   }, [])
 

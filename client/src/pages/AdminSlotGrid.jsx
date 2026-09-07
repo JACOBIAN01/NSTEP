@@ -228,6 +228,10 @@ export function AdminSlotGrid() {
   }
 
   useEffect(() => {
+    // No stale-response guard here, unlike a keyed-fetch page: loadSlots and
+    // loadMeetLink are also called after release/toggle/delete actions, and
+    // unlike a changing route param, "the page unmounted" landing a moment
+    // late is a harmless no-op update, not a wrong-data race to guard against.
     loadSlots().finally(() => setLoading(false))
     loadMeetLink()
   }, [])
