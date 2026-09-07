@@ -5,6 +5,7 @@ import { AppShell } from './AppShell'
 const links = [
   { to: '/admin/slots', label: 'Release/Manage Slots' },
   { to: '/admin/sessions', label: 'Sessions' },
+  { to: '/admin/coverage', label: 'Coverage' },
 ]
 
 export function AdminShell({ username, children }) {

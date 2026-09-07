@@ -6,6 +6,7 @@ import { Profile } from './pages/Profile'
 import { AdminLogin } from './pages/AdminLogin'
 import { AdminSlotGrid } from './pages/AdminSlotGrid'
 import { AdminSessions } from './pages/AdminSessions'
+import { AdminCoverage } from './pages/AdminCoverage'
 import { AdminStudentProfile } from './pages/AdminStudentProfile'
 import { AdminSlotRoster } from './pages/AdminSlotRoster'
 import { RequireAdmin } from './components/RequireAdmin'
@@ -56,6 +57,14 @@ function App() {
           element={
             <RequireAdmin>
               <AdminSessions />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/coverage"
+          element={
+            <RequireAdmin>
+              <AdminCoverage />
             </RequireAdmin>
           }
         />
