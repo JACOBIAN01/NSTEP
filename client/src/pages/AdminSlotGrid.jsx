@@ -343,7 +343,7 @@ export function AdminSlotGrid() {
       )}
 
       <Card className="mb-8">
-        <div className="flex flex-wrap items-start justify-between gap-6">
+        <div className="flex flex-wrap items-stretch justify-between gap-6">
           <form onSubmit={handleRelease} className="min-w-70 flex-1 space-y-5">
             <div className="flex flex-wrap gap-4">
               <Field
@@ -408,7 +408,7 @@ export function AdminSlotGrid() {
             </Button>
           </form>
 
-          <form onSubmit={handleSaveMeetLink} className="w-full max-w-xs shrink-0 space-y-2 sm:w-72">
+          <form onSubmit={handleSaveMeetLink} className="flex w-full max-w-xs shrink-0 flex-col sm:w-72">
             <Field
               label="Meet Link"
               id="meetLink"
@@ -418,19 +418,23 @@ export function AdminSlotGrid() {
               value={meetLinkInput}
               onChange={(e) => setMeetLinkInput(e.target.value)}
             />
-            <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
-              Save
-            </Button>
-            {meetLinkError && (
-              <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-                {meetLinkError}
-              </p>
-            )}
-            {meetLinkNotice && (
-              <p role="status" className="rounded-control bg-success-soft px-4 py-3 text-sm text-success">
-                {meetLinkNotice}
-              </p>
-            )}
+            {/* Pinned to the same baseline as "Release Slots" regardless of how
+                tall the release form grows, so the two actions read as a pair. */}
+            <div className="mt-auto space-y-2 pt-4">
+              <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
+                Save
+              </Button>
+              {meetLinkError && (
+                <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+                  {meetLinkError}
+                </p>
+              )}
+              {meetLinkNotice && (
+                <p role="status" className="rounded-control bg-success-soft px-4 py-3 text-sm text-success">
+                  {meetLinkNotice}
+                </p>
+              )}
+            </div>
           </form>
         </div>
       </Card>
