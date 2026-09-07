@@ -136,13 +136,14 @@ A single Vercel project: one serverless function for the API, one static build f
 | [docs/deployment.md](docs/deployment.md) | Vercel environment variables, deploy steps, pre-launch checklist |
 | [docs/architecture-decision-record/](docs/architecture-decision-record/) | Why things are built the way they are, including trade-offs and consequences |
 | [CLAUDE.md](CLAUDE.md) | Business rules, conventions, and hard constraints for anyone, human or AI, working on this codebase |
-| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status (27 of 27 done) |
+| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status |
 
 ## Known limitations
 
-- **No booking cancellation.** A student cannot cancel a slot once booked. This is out of scope for version 1 by design (see `database.md`).
+- **No student-initiated cancellation.** A student cannot cancel a slot once booked — out of scope for version 1 by design (see `database.md`). An **admin** can remove one student from a session, or remove the session entirely.
 - **No live Sheets-quota backoff.** A rate-limited Sheets read fails the login attempt outright rather than retrying transparently. This is acceptable at this project's login volume and is called out explicitly in `architecture.md` rather than left implicit.
-- **No Google Meet link on a slot yet.** This remains an open design question, either a single administrator-set link or a per-slot auto-generated link, that has not yet been decided or scheduled into a phase.
+- **No Google Meet link on a slot yet.** Still an open design question — a single administrator-set link, or one per slot. The favoured shape is one shared link revealed only during a student's own viva window, which the countdown already computes, but it has not been scheduled into a phase.
+- **The sessions list is not paginated.** Grouping by slot cut the row count fivefold and the date filter narrows it further, so this is deliberate debt rather than an oversight; `.claude/phases.md` records the volume trigger and the three things that must be resolved first.
 
 ---
 

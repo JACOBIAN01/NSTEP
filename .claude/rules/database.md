@@ -279,16 +279,21 @@ Never allow a normal student booking flow to delete:
 * Slot documents that have existing bookings
 * Admin release-log entries
 
-There is exactly one deletion path, and it is an explicit admin action: `slotService.deleteSlot` (`DELETE /api/admin/slots/:id`), which removes a released slot together with every booking on it. Its rules:
+There are exactly two deletion paths, both explicit admin actions. `slotService.deleteSlot` (`DELETE /api/admin/slots/:id`) removes a released slot together with every booking on it. Its rules:
 
 * The audit doc, the booking deletes, and the slot delete all commit in **one transaction** — a partial failure must leave the slot and every booking intact.
 * A `slot_deletion` doc is written to `admin_config` **before** the bookings are destroyed, recording each removed `studentUsername` and `bookedAt`. Nothing else preserves that once the bookings are gone.
-* `bookedCount` needs no decrement here, because the slot document carrying it is deleted in the same transaction. Any future partial removal (dropping one student from a surviving slot) *would* need an atomic decrement in the same transaction as the booking delete — never two separate writes.
+* `bookedCount` needs no decrement here, because the slot document carrying it is deleted in the same transaction.
 * Deleting frees each affected student's `(batchId, studentUsername)` key, so they can book another slot in the same release. That is the point of the feature, not a side effect.
 * The deleted bookings' unresolved `sync_failures` rows are removed **in the same transaction**. Leaving them would let the retry job re-append those bookings to the sheet after the cleanup below had already run.
 * The `BookingLog` sheet rows are removed too, but **outside** the transaction, best-effort, after it commits. The mirror is not authoritative, so a Sheets failure there is logged and ignored — it must never fail a committed deletion (see [backend.md](backend.md) rule 17).
 
-Student-initiated booking cancellation remains out of scope for v1 (see [.claude/product-requirements.md](../product-requirements.md)) — only the admin can remove a booking, and only by removing its slot.
+`bookingService.removeBooking` (`DELETE /api/admin/bookings/:id`) is the narrower one: it drops **one** student while the slot survives, so correcting a mistaken booking no longer destroys four others. Same shape, with one addition:
+
+* `bookedCount` **must** be decremented atomically, in the same transaction as the booking delete — never two separate writes — because here the slot document survives. Guard the update with `bookedCount: { $gt: 0 }`: the schema's `min: 0` is a document validator and does not apply to an `updateOne`, so nothing else stops a double removal driving the count negative.
+* Removing one student **compacts the session**: viva windows are derived from booking order, so every student behind them moves twelve minutes earlier. That is accepted rather than prevented — the windows stay derived and the student portal always shows the live time — but the admin is told how many students move before confirming, because they may already have been given their old time.
+
+Student-initiated booking cancellation remains out of scope for v1 (see [.claude/product-requirements.md](../product-requirements.md)) — only the admin can remove a booking.
 
 ---
 

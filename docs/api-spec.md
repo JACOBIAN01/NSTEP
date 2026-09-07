@@ -287,7 +287,7 @@ Remove a released slot along with every booking on it.
 
 Auth: admin role required.
 
-This is the only endpoint that deletes booking records. It exists because closing a slot (`PATCH` above) only hides it from students — the bookings on it survive and keep occupying each student's one-booking-per-release allowance, so those students cannot rebook elsewhere in the batch. Deleting the slot frees them.
+This removes a whole session. To drop **one** student while the slot survives, use `DELETE /api/admin/bookings/:id` below. This endpoint exists because closing a slot (`PATCH` above) only hides it from students — the bookings on it survive and keep occupying each student's one-booking-per-release allowance, so those students cannot rebook elsewhere in the batch. Deleting the slot frees them.
 
 The slot delete, the booking deletes, and a `slot_deletion` audit doc (see [data-model.md](data-model.md#admin_config)) all commit in one transaction, so a partial failure leaves everything intact.
 
@@ -296,6 +296,25 @@ Success — `200`: `{ "success": true, "removedBookings": 2 }` — the number of
 Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id) · `DELETE_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
 
 After the transaction commits, the deleted bookings' rows are removed from the `BookingLog` Google Sheet tab, matched by `bookingId`. That cleanup is best-effort and fires after the response is decided: a Sheets outage leaves stale rows in the sheet but never fails the deletion. MongoDB remains the source of truth, and the `slot_deletion` audit doc remains the permanent record of what was removed.
+
+### `DELETE /api/admin/bookings/:id`
+Remove one student from a slot the slot itself survives.
+
+Auth: admin role required.
+
+The narrower correction that `DELETE /slots/:id` was far too blunt for: a student who books the wrong slot no longer forces the admin to destroy the other four bookings on it.
+
+The audit doc, the booking delete, an **atomic** `bookedCount` decrement, and the booking's `sync_failures` cleanup all commit in one transaction. The decrement is guarded by `bookedCount: { $gt: 0 }` — the schema's `min: 0` is a document validator and does not apply to an update — so a double removal cannot drive the count negative, and it can never drift from the number of surviving bookings.
+
+Removing frees that student's `(batchId, studentUsername)` key, so they can immediately book another slot in the same release. That is the purpose of the endpoint, not a side effect.
+
+**It also compacts the session.** Viva windows are derived from booking order, so every student behind the removed one moves twelve minutes earlier. Those students may already have been shown their old time, so the admin UI warns how many are affected before confirming.
+
+Success — `200`: `{ "success": true, "bookingId": "...", "studentUsername": "1777481", "slotId": "..." }`.
+
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, no booking with this id) · `REMOVAL_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
+
+The `BookingLog` row is pruned after the transaction commits, best-effort, for the same reason as a slot deletion: the mirror is not authoritative, so a Sheets outage must never fail a committed removal.
 
 ### `GET /api/admin/students/:userId`
 Any student's directory record and evaluation results.
@@ -384,6 +403,69 @@ Validation is complete before anything is written: a bad score, an unknown stude
 Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint", "markedAt": "2026-01-01T00:00:00.000Z" }`.
 
 Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, the slot, or a student with no directory row).
+
+### `GET /api/admin/batches`
+Every slot release, newest first.
+
+Auth: admin role required.
+
+Success — `200`:
+```json
+{
+  "batches": [
+    {
+      "batchId": "ObjectId",
+      "releasedAt": "2026-09-01T10:00:00.000Z",
+      "releasedBy": "admin",
+      "firstDate": "2026-09-09",
+      "lastDate": "2026-09-11",
+      "slotCount": 63,
+      "seatCount": 315,
+      "seatsTaken": 288
+    }
+  ]
+}
+```
+
+`admin_config` was written but never read back before this, so a release was unaddressable after the call that created it.
+
+`slotCount` and `seatsTaken` are counted from the slots themselves, not from the release payload: re-releasing a date+hour that already exists keeps the original `batchId` (`$setOnInsert`), so the payload can list slots that belong to an earlier batch. `seatCount` is `slotCount × 5`.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
+
+---
+
+### `GET /api/admin/coverage?batchId=`
+Who holds no booking in one release.
+
+Auth: admin role required. `batchId` is required.
+
+Success — `200`:
+```json
+{
+  "batchId": "ObjectId",
+  "releasedAt": "2026-09-01T10:00:00.000Z",
+  "firstDate": "2026-09-09",
+  "slotCount": 63,
+  "seatCount": 315,
+  "seatsTaken": 288,
+  "studentCount": 315,
+  "bookedCount": 272,
+  "unbookedCount": 43,
+  "unbooked": [{ "userId": "1777481", "name": "string", "email": "string" }],
+  "unknownBooked": []
+}
+```
+
+The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a set difference — every student in the directory minus everyone with a booking in this batch — from one Sheets read and one Mongo query, so the cost is flat regardless of cohort size.
+
+Per release rather than overall, because a student may hold one booking per release: a booking in one batch says nothing about another.
+
+`unknownBooked` lists booked usernames with no directory row. A booking's `studentUsername` comes from the `Credentials` tab while a profile keys on `Students`, so the set difference is exact only while those two agree. **A non-empty list means the tabs have drifted and every count above it is unreliable** until they are reconciled — the ids are reported rather than silently dropped for exactly that reason.
+
+Errors: `VALIDATION_ERROR` (400, `batchId` missing or not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, no such release).
+
+---
 
 ### `GET /api/admin/sessions`
 Every slot that has bookings, with the students in it.

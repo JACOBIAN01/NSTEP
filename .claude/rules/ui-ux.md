@@ -238,7 +238,8 @@ Student
 
 Admin
 ├── Release/Manage Slots
-└── Sessions
+├── Sessions
+└── Coverage
 ```
 
 Both roles use `AppShell`, configured by `StudentShell` and `AdminShell`. Never mix student and admin navigation in one shell — the two are separate products that happen to share a token layer.
@@ -247,7 +248,7 @@ The active page is a filled pill: `bg-surface-subtle font-semibold text-brand`. 
 
 The bar shows who is signed in — the username for a student (from `GET /auth/me`, already fetched by the route guard), and "Administrator" for the admin, who has no username. It hides below `sm` to protect the nav links.
 
-Avoid unnecessary navigation depth. Two links per role is the target; there is no third level.
+Avoid unnecessary navigation **depth** — there is no third level, and nothing is reached only through a submenu. Breadth is a weaker constraint: the admin has three links because Coverage answers a question neither of the others can (who has *not* booked, which a list of bookings cannot show). Add a fourth only for a question that is genuinely unanswerable from the existing pages, not for a different view of the same data.
 
 ---
 

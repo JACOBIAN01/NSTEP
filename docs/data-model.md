@@ -55,6 +55,11 @@ An append-only record of admin actions. Two document types share the collection,
 ```
 { slotId, date, startHour, endHour, startMinute, endMinute, removedBookings: [{ studentUsername, bookedAt }] }
 ```
+
+`booking_removal` — one student dropped from a slot that survives:
+```
+{ bookingId, slotId, date, startHour, startMinute, studentUsername, bookedAt }
+```
 Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
 
 ### `sync_failures`

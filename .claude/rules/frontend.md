@@ -230,6 +230,7 @@ Admin
   Login
   Release/Manage Slots
   Sessions
+  Coverage
 ```
 
 Clearly indicate the active section. Do not mix student and admin navigation in the same shell.
