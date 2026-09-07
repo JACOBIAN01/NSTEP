@@ -13,6 +13,7 @@ import {
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 
 // The seeded fixtures: a Credentials row and a matching Students directory row,
@@ -46,6 +47,7 @@ before(async () => {
 beforeEach(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
 })
 
@@ -60,6 +62,7 @@ after(async () => {
   await clearStudentMarks(TEST_STUDENT.username)
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
   await server.close()
   await disconnectTestDb()

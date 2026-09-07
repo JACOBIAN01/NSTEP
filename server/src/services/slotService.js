@@ -3,9 +3,10 @@ import { AdminConfig } from '../models/AdminConfig.js'
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
+import { ScheduleLock } from '../models/ScheduleLock.js'
 import { AppError } from '../utils/AppError.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes, instantFor } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
@@ -205,6 +206,11 @@ export async function listOpenSlots(studentUsername) {
   const bookedSlotIds = new Set(myBookings.map((b) => b.slotId.toString()))
   const bookedBatchIds = new Set(myBookings.map((b) => b.batchId.toString()))
 
+  // The same ticks bookSlot's transaction checks, read here for display so a
+  // conflict shows before the student tries to book it rather than only after.
+  const myLocks = await ScheduleLock.find({ studentUsername }, 'date tick')
+  const occupiedTicks = new Set(myLocks.map((l) => `${l.date}|${l.tick}`))
+
   const byDate = new Map()
 
   for (const slot of slots) {
@@ -212,10 +218,12 @@ export async function listOpenSlots(studentUsername) {
       byDate.set(slot.date, [])
     }
 
+    const overlapsExistingBooking = ticksForSlot(slot).some((tick) => occupiedTicks.has(`${slot.date}|${tick}`))
+
     let status
     if (bookedSlotIds.has(slot._id.toString())) {
       status = 'bookedByMe'
-    } else if (bookedBatchIds.has(slot.batchId.toString())) {
+    } else if (bookedBatchIds.has(slot.batchId.toString()) || overlapsExistingBooking) {
       status = 'blockedByOtherBooking'
     } else if (slot.bookedCount >= 5) {
       status = 'full'
@@ -301,6 +309,9 @@ export async function deleteSlot(slotId, changedBy) {
         // An unresolved failure row would let the retry job re-append these
         // bookings to the sheet after the cleanup below has already run.
         await SyncFailure.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
+
+        // Frees the ticks every removed booking claimed.
+        await ScheduleLock.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
 
         removedBookingIds = bookingIds
       },

@@ -13,6 +13,7 @@ import {
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 
 let server
 let adminCookie
@@ -43,6 +44,7 @@ beforeEach(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
   await SyncFailure.deleteMany({})
+  await ScheduleLock.deleteMany({})
 })
 
 after(async () => {
@@ -57,6 +59,7 @@ after(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
   await SyncFailure.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await server.close()
   await disconnectTestDb()
 })
@@ -216,6 +219,54 @@ test('GET /slots reflects bookedByMe and blockedByOtherBooking after a booking',
 
   assert.equal(seen.find((s) => s.id === slotOne._id.toString()).status, 'bookedByMe')
   assert.equal(seen.find((s) => s.id === slotTwo._id.toString()).status, 'blockedByOtherBooking')
+})
+
+test('an overlapping slot under a different admin is blocked, a non-overlapping one is not', async () => {
+  const mine = await createSlot({ adminUsername: TEST_ADMIN.username, startHour: 10, startMinute: 0 })
+  // Shares the 10:30 and 10:45 ticks with `mine` — a real conflict a
+  // batch-scoped check alone would miss, since these are different admins.
+  const overlapping = await createSlot({ adminUsername: 'otheradmin', startHour: 10, startMinute: 30 })
+  const clear = await createSlot({ adminUsername: 'otheradmin', startHour: 11, startMinute: 0 })
+
+  const book = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: mine._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(book.status, 201)
+  createdBookingIds.push(book.data.booking.id)
+
+  const clash = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: overlapping._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(clash.status, 409)
+  assert.equal(clash.data.error.code, 'SCHEDULE_CONFLICT')
+
+  const list = await apiRequest(server.baseUrl, '/slots', {}, studentCookie)
+  const seen = list.data.slots.flatMap((group) => group.slots)
+  assert.equal(
+    seen.find((s) => s.id === overlapping._id.toString()).status,
+    'blockedByOtherBooking',
+    'the overlap must show before the student even tries to book it',
+  )
+  assert.equal(
+    seen.find((s) => s.id === clear._id.toString()).status,
+    'open',
+    "a slot right after mine, under a different admin, doesn't overlap and stays bookable",
+  )
+
+  const free = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: clear._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(free.status, 201, 'a non-overlapping booking under a different admin must still succeed')
+  createdBookingIds.push(free.data.booking.id)
 })
 
 test('booking without a slotId returns 400 VALIDATION_ERROR', async () => {

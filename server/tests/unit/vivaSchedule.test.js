@@ -5,6 +5,7 @@ import {
   assignVivaWindows,
   slotStartMinutes,
   slotEndMinutes,
+  ticksForSlot,
   instantFor,
   IST_OFFSET_MINUTES,
   MINUTES_PER_STUDENT,
@@ -162,4 +163,25 @@ test("a slot's end matches the last student's window end", () => {
   const last = vivaWindowFor(slotStartMinutes(slot), SLOT_CAPACITY - 1)
 
   assert.equal(slotEndMinutes(slot), last.endMinutes)
+})
+
+test('a slot occupies its own four quarter-hour ticks, not the one it hands off to', () => {
+  assert.deepEqual(ticksForSlot({ startHour: 10, startMinute: 0 }), [600, 615, 630, 645])
+})
+
+test('a slot starting when another ends does not share any ticks with it', () => {
+  const earlier = ticksForSlot({ startHour: 10, startMinute: 0 })
+  const backToBack = ticksForSlot({ startHour: 11, startMinute: 0 })
+
+  assert.equal(earlier.some((t) => backToBack.includes(t)), false)
+})
+
+test('a fifteen-minute overlap shares exactly one tick', () => {
+  const first = ticksForSlot({ startHour: 10, startMinute: 0 })
+  const shifted = ticksForSlot({ startHour: 10, startMinute: 45 })
+
+  assert.deepEqual(
+    first.filter((t) => shifted.includes(t)),
+    [645],
+  )
 })

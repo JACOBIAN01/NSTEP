@@ -51,6 +51,16 @@ export function slotEndMinutes(slot) {
   return slotStartMinutes(slot) + SLOT_MINUTES
 }
 
+// The quarter-hour ticks a 1-hour slot occupies, as [start, end) — a slot
+// starting at 10:00 occupies {10:00, 10:15, 10:30, 10:45}, not 11:00, so a
+// slot starting exactly when this one ends is correctly not an overlap. Used
+// by ScheduleLock to turn "does this overlap a booking I already hold" into a
+// real unique-index conflict.
+export function ticksForSlot(slot) {
+  const start = slotStartMinutes(slot)
+  return [start, start + 15, start + 30, start + 45]
+}
+
 // IST has no daylight saving and has held a single UTC+5:30 offset since the
 // timezone was defined, so converting a slot's wall-clock minute to an instant
 // is arithmetic rather than a timezone lookup.

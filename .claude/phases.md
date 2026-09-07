@@ -42,7 +42,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Login throttling (110-112) | 110, 111, 112 | — | — |
 | Multi-admin: admin name (113-115) | 113, 114, 115 | — | — |
 | Multi-admin: slot ownership (116-119) | 116, 117, 118, 119 | — | — |
-| Multi-admin: display + overlap (120-124) | 120, 121 | — | 122, 123, 124 |
+| Multi-admin: display + overlap (120-124) | 120, 121, 122, 123, 124 | — | — |
 | Multi-admin: session/coverage/marks isolation (125-128) | — | — | 125, 126, 127, 128 |
 | Multi-admin: per-admin Meet link (129-132) | — | — | 129, 130, 131, 132 |
 | Multi-admin: docs (133) | — | — | 133 |
@@ -506,9 +506,9 @@ Students see which admin owns each slot. A new `ScheduleLock` collection turns "
 |---|---|---|---|
 | 120 | Done | `adminName` included in `listOpenSlots` and `GET /bookings/me`; shown per slot group and per booking in the client | A student can see whose session each open slot and each of their own bookings belongs to |
 | 121 | Done | `ScheduleLock` model: `{ studentUsername, date, tick, bookingId }`, unique `(studentUsername, date, tick)` | Two inserts for the same student/date/tick collide |
-| 122 | Pending | `bookSlot` inserts the slot's 4 ticks in the existing transaction; `E11000` → `409 SCHEDULE_CONFLICT`. `deleteSlot`/`removeBooking` delete the matching rows in their existing transactions | A booking overlapping an existing one (any admin) is rejected; removing a booking frees its ticks |
-| 123 | Pending | `blockedByOtherBooking` in `listOpenSlots` also fires on a cross-admin tick overlap, not just a same-batch booking | A slot overlapping an existing booking shows as unavailable before the student tries to book it |
-| 124 | Pending | Concurrency test: two admins' overlapping slots, one student, parallel requests; unit tests for tick edges (adjacent-not-overlapping allowed, partial overlap blocked) | Exactly one booking succeeds; `bookedCount`, `Booking`, and `ScheduleLock` stay consistent |
+| 122 | Done | `bookSlot` inserts the slot's 4 ticks in the existing transaction; `E11000` → `409 SCHEDULE_CONFLICT`. `deleteSlot`/`removeBooking` delete the matching rows in their existing transactions | A booking overlapping an existing one (any admin) is rejected; removing a booking frees its ticks |
+| 123 | Done | `blockedByOtherBooking` in `listOpenSlots` also fires on a cross-admin tick overlap, not just a same-batch booking | A slot overlapping an existing booking shows as unavailable before the student tries to book it |
+| 124 | Done | Concurrency test: two admins' overlapping slots, one student, parallel requests; unit tests for tick edges (adjacent-not-overlapping allowed, partial overlap blocked) | Exactly one booking succeeds; `bookedCount`, `Booking`, and `ScheduleLock` stay consistent |
 
 ### Session/coverage/marks isolation
 

@@ -3,9 +3,10 @@ import { Slot } from '../models/Slot.js'
 import { AdminConfig } from '../models/AdminConfig.js'
 import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
+import { ScheduleLock } from '../models/ScheduleLock.js'
 import { AppError } from '../utils/AppError.js'
 import { appendBookingLog, deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes, slotEndMinutes, instantFor } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes, slotEndMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
 import { EVALUATIONS } from '../config/rubrics.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
@@ -57,6 +58,24 @@ export async function bookSlot(slotId, studentUsername) {
       } catch (err) {
         if (err.code === 11000) {
           throw new AppError('You already have a booking for this release.', 409, 'ALREADY_BOOKED')
+        }
+        throw err
+      }
+
+      // Claims the slot's four quarter-hour ticks for this student. No
+      // pre-check for the same reason Booking.create above has none: attempt
+      // the write, let the unique index catch a real conflict. A collision
+      // here means this student already holds a booking (any admin) whose
+      // time overlaps this one, and aborts the whole transaction — the
+      // capacity increment and the Booking insert above roll back with it.
+      try {
+        await ScheduleLock.insertMany(
+          ticksForSlot(slot).map((tick) => ({ studentUsername, date: slot.date, tick, bookingId: booking._id })),
+          { session, ordered: true },
+        )
+      } catch (err) {
+        if (err.code === 11000) {
+          throw new AppError('This overlaps a viva you already have booked.', 409, 'SCHEDULE_CONFLICT')
         }
         throw err
       }
@@ -179,6 +198,10 @@ export async function removeBooking(bookingId, changedBy) {
         // An unresolved failure row would let the retry job re-append this
         // booking to the sheet after the cleanup below has already run.
         await SyncFailure.deleteMany({ bookingId: booking._id }).session(session)
+
+        // Frees the ticks this booking claimed, so the student can hold a new
+        // overlapping booking again.
+        await ScheduleLock.deleteMany({ bookingId: booking._id }).session(session)
 
         removed = {
           bookingId: booking._id.toString(),

@@ -7,6 +7,7 @@ disableSheetsWrites()
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
 const { AppError } = await import('../../src/utils/AppError.js')
@@ -16,12 +17,14 @@ before(connectTestDb)
 beforeEach(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
 })
 
 after(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
   await disconnectTestDb()
 })

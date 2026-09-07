@@ -15,6 +15,7 @@ import {
 const { Slot } = await import('../../src/models/Slot.js')
 const { AdminConfig } = await import('../../src/models/AdminConfig.js')
 const { Booking } = await import('../../src/models/Booking.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 
 let server
 let adminCookie
@@ -48,6 +49,7 @@ beforeEach(async () => {
   await Slot.deleteMany({})
   await AdminConfig.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
 })
 
 after(async () => {
@@ -60,6 +62,7 @@ after(async () => {
   await Slot.deleteMany({})
   await AdminConfig.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await server.close()
   await disconnectTestDb()
 })

@@ -6,6 +6,7 @@ disableSheetsWrites()
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
 
@@ -14,12 +15,14 @@ before(connectTestDb)
 beforeEach(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
 })
 
 after(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
   await disconnectTestDb()
 })
@@ -86,4 +89,48 @@ test('never creates two bookings for the same student booking the same slot conc
 
   const bookingCount = await Booking.countDocuments({ slotId: slot._id, studentUsername: 'concurrent-student' })
   assert.equal(bookingCount, 1)
+})
+
+test('never lets one student hold two overlapping bookings under different admins, concurrently', async () => {
+  // 10:00-11:00 with admin A and 10:30-11:30 with admin B share the 10:30 and
+  // 10:45 ticks — a real conflict a batch-scoped check alone would miss,
+  // since these are two different admins' batches.
+  const slotA = await createSlot({ adminUsername: 'admin-a', startHour: 10, startMinute: 0 })
+  const slotB = await createSlot({ adminUsername: 'admin-b', startHour: 10, startMinute: 30 })
+
+  // Exactly one attempt per slot, concurrently — repeating attempts on the
+  // *same* slot would also legitimately race ALREADY_BOOKED, which is a
+  // different mechanism already covered by the test above this one.
+  const results = await Promise.allSettled([
+    bookSlot(slotA._id.toString(), 'overlap-student'),
+    bookSlot(slotB._id.toString(), 'overlap-student'),
+  ])
+
+  const succeeded = results.filter((r) => r.status === 'fulfilled')
+  const rejected = results.filter((r) => r.status === 'rejected')
+
+  assert.equal(succeeded.length, 1, 'only the first booking to commit should ever succeed')
+  assert.equal(rejected.length, 1)
+  assert.ok(
+    ['SCHEDULE_CONFLICT', 'BOOKING_CONTENTION_TIMEOUT'].includes(rejected[0].reason.code),
+    `unexpected rejection code: ${rejected[0].reason.code}`,
+  )
+
+  const bookingCount = await Booking.countDocuments({ studentUsername: 'overlap-student' })
+  assert.equal(bookingCount, 1, 'exactly one booking must have committed')
+
+  const lockCount = await ScheduleLock.countDocuments({ studentUsername: 'overlap-student' })
+  assert.equal(lockCount, 4, 'ScheduleLock must stay consistent with the one committed booking')
+})
+
+test('two students can hold overlapping bookings under different admins, since only one student cares', async () => {
+  const slotA = await createSlot({ adminUsername: 'admin-a', startHour: 10, startMinute: 0 })
+  const slotB = await createSlot({ adminUsername: 'admin-b', startHour: 10, startMinute: 30 })
+
+  const [a, b] = await Promise.all([
+    bookSlot(slotA._id.toString(), 'student-a'),
+    bookSlot(slotB._id.toString(), 'student-b'),
+  ])
+
+  assert.ok(a && b, 'different students never conflict with each other, however their times overlap')
 })

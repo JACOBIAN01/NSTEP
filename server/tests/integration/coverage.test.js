@@ -5,6 +5,7 @@ import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN } from '../he
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { AdminConfig } = await import('../../src/models/AdminConfig.js')
 
 let server
@@ -30,12 +31,14 @@ before(async () => {
 beforeEach(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await AdminConfig.deleteMany({})
 })
 
 after(async () => {
   await Slot.deleteMany({})
   await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await AdminConfig.deleteMany({})
   await server.close()
   await disconnectTestDb()
