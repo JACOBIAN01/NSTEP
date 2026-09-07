@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
+import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { listOpenSlots } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
 import { instantFor } from '../services/vivaSchedule.js'
@@ -50,11 +51,19 @@ router.post(
       throw new AppError('Username and password are required.', 400, 'VALIDATION_ERROR')
     }
 
+    // Before the credential check, so a locked account costs no Sheets read —
+    // every attempt reads the credentials sheet live, and an unthrottled run
+    // would exhaust the quota and take everyone else's login down with it.
+    await assertNotLocked('student', username)
+
     const student = await verifyCredentials(username, password)
 
     if (!student) {
+      await recordFailure('student', username)
       throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS')
     }
+
+    await clearFailures('student', username)
 
     const token = signToken({ role: 'student', username: student.username })
     setAuthCookie(res, token)

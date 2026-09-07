@@ -18,6 +18,7 @@ Base path: `/api`. All request/response bodies are JSON. All endpoints are serve
 | `VALIDATION_ERROR` | 400 | Request body/params failed validation |
 | `UNAUTHENTICATED` | 401 | No cookie, or the JWT is missing/invalid/expired |
 | `INVALID_CREDENTIALS` | 401 | Wrong login password (admin) or username/password (student) |
+| `TOO_MANY_ATTEMPTS` | 429 | Too many failed logins for that account; it is locked for a cooldown |
 | `FORBIDDEN` | 403 | Authenticated, but the wrong role for this route |
 | `NOT_FOUND` | 404 | Referenced slot does not exist |
 | `NOT_OPEN` | 400 | Booking attempted on a slot the admin hasn't opened |
@@ -48,7 +49,11 @@ Success — `200`:
 ```
 Also sets the `token` cookie (httpOnly, 7-day expiry).
 
-Errors: `VALIDATION_ERROR` (400, missing username/password) · `INVALID_CREDENTIALS` (401, no matching Sheet row or wrong password).
+Errors: `VALIDATION_ERROR` (400, missing username/password) · `INVALID_CREDENTIALS` (401, no matching Sheet row or wrong password) · `TOO_MANY_ATTEMPTS` (429).
+
+Login is throttled per account: after 8 failed attempts inside 15 minutes that username is locked for 15 minutes and answers `429 TOO_MANY_ATTEMPTS`, **including with the correct password**. The check runs before the credentials are read, so a locked account consumes no Sheets quota — which is half the point, since every attempt is a live sheet read and an unthrottled run would deny login to everyone. A successful login clears the count.
+
+The lock is keyed on the submitted username whether or not it exists, and a locked real account is indistinguishable from a locked invented one, so this cannot be used to discover valid usernames. Student and admin logins are counted separately, because they read different sheets.
 
 ### `POST /api/auth/logout`
 Auth: none required (safe to call with or without a session).
@@ -200,7 +205,7 @@ Verified live against the `Admin` tab on every attempt, compared in constant tim
 
 Success — `200`: `{ "success": true, "role": "admin", "username": "string" }`, plus the auth cookie. The JWT carries the username, so slot release and deletion audit records name the actual administrator.
 
-Errors: `VALIDATION_ERROR` (400, either field missing or empty) · `INVALID_CREDENTIALS` (401, no matching row, or the password does not match).
+Errors: `VALIDATION_ERROR` (400, either field missing or empty) · `INVALID_CREDENTIALS` (401, no matching row, or the password does not match) · `TOO_MANY_ATTEMPTS` (429, see the student login above — the two are counted separately).
 
 ### `POST /api/admin/auth/logout`
 Auth: none required.

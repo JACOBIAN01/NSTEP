@@ -14,6 +14,7 @@ import {
 } from '../services/slotService.js'
 import { listSessions, removeBooking } from '../services/bookingService.js'
 import { listBatches, getCoverage } from '../services/coverageService.js'
+import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
 import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
@@ -208,11 +209,18 @@ router.post(
     // Verified against the Admin sheet tab, so an administrator can be added or
     // removed without a redeploy. There is deliberately no env-var fallback:
     // a second working password outside the sheet is the thing this replaced.
+    // The admin path is separate from the student one, so throttling only one
+    // would leave the other as the soft target.
+    await assertNotLocked('admin', username)
+
     const admin = await verifyAdminCredentials(username, password)
 
     if (!admin) {
+      await recordFailure('admin', username)
       throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS')
     }
+
+    await clearFailures('admin', username)
 
     const token = signToken({ role: 'admin', username: admin.username })
     setAuthCookie(res, token)

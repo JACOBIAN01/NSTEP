@@ -141,7 +141,7 @@ A single Vercel project: one serverless function for the API, one static build f
 ## Known limitations
 
 - **No student-initiated cancellation.** A student cannot cancel a slot once booked — out of scope for version 1 by design (see `database.md`). An **admin** can remove one student from a session, or remove the session entirely.
-- **No live Sheets-quota backoff.** A rate-limited Sheets read fails the login attempt outright rather than retrying transparently. This is acceptable at this project's login volume and is called out explicitly in `architecture.md` rather than left implicit.
+- **No live Sheets-quota backoff.** A rate-limited Sheets read fails the login attempt outright rather than retrying transparently. Login throttling now caps the main source of that pressure — a locked account costs no read at all — but a genuine burst still fails rather than queueing. Called out explicitly in `architecture.md` rather than left implicit.
 - **No Google Meet link on a slot yet.** Still an open design question — a single administrator-set link, or one per slot. The favoured shape is one shared link revealed only during a student's own viva window, which the countdown already computes, but it has not been scheduled into a phase.
 - **The sessions list is not paginated.** Grouping by slot cut the row count fivefold and the date filter narrows it further, so this is deliberate debt rather than an oversight; `.claude/phases.md` records the volume trigger and the three things that must be resolved first.
 

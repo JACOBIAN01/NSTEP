@@ -360,7 +360,23 @@ Do not add security-sensitive libraries without understanding their role.
 
 ---
 
-## 20. Authentication and Authorization Testing
+## 20. Rate Limiting
+
+Login is the one endpoint where volume is itself an attack. Both `POST /api/auth/login` and `POST /api/admin/auth/login` are throttled, and they are **separate paths** — covering only one leaves the other as the soft target.
+
+The reason is doubled here. Passwords for every account sit in plaintext in a spreadsheet, so guessing is worth attempting; and every attempt reads that sheet live, so an unthrottled run exhausts the Google Sheets quota and denies login to everyone. The throttle is checked *before* the credential read, so a locked account costs no quota at all.
+
+Three constraints are not negotiable:
+
+* **Key on the account, never the IP.** The whole cohort shares a campus egress IP, so IP-based locking would lock everyone out on exam day. `trust proxy` is also unset, so `req.ip` is the proxy's address rather than the client's.
+* **Persist the counter.** The API is one serverless function scaled to many instances with no shared memory (see [ADR 0002](../../docs/architecture-decision-record/0002-stateless-jwt-cookie-auth.md)), so an in-memory counter is bypassed by reaching a parallel instance and reset on every recycle. `login_attempts` follows `sync_failures`, using a TTL index so records clear themselves rather than needing a job.
+* **Reveal nothing.** The counter is keyed on the *submitted* username whether or not the account exists, and a locked real account and a locked invented one must respond identically. A throttle that answers faster for unknown usernames is a username oracle.
+
+Locking is not a substitute for authorization, validation or the other rules here — it only makes guessing expensive.
+
+---
+
+## 21. Authentication and Authorization Testing
 
 Security-sensitive functionality should be tested for:
 
@@ -377,7 +393,7 @@ Test the backend security boundary, not only the UI.
 
 ---
 
-## 21. Security Changes
+## 22. Security Changes
 
 When modifying authentication, authorization, credentials, or sensitive data handling:
 
@@ -391,7 +407,7 @@ Security-related changes should be treated as high-impact changes.
 
 ---
 
-## 22. Least Privilege
+## 23. Least Privilege
 
 Users and services should have only the permissions they need.
 

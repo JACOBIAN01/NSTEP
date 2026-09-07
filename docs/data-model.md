@@ -62,6 +62,25 @@ An append-only record of admin actions. Two document types share the collection,
 ```
 Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
 
+### `login_attempts`
+
+Failed login attempts, so a run of wrong passwords can be slowed down.
+
+| Field | Type | Notes |
+|---|---|---|
+| `role` | `'student' \| 'admin'` | The two credential stores are different sheets, so one may hold a username the other does not |
+| `username` | string | The **submitted** username, lower-cased and trimmed, whether or not the account exists |
+| `failures` | number | Count inside the current window |
+| `firstFailedAt` | Date | When the window started; the window restarts rather than sliding |
+| `lockedUntil` | Date \| null | `null` until the allowance is spent |
+| `expiresAt` | Date | TTL anchor, always beyond the window and any lock |
+
+Indexes: `(role, username)` unique; `expiresAt` with `expireAfterSeconds: 0`.
+
+Persisted rather than held in memory because the API is one serverless function scaled to many instances with no shared memory — an in-memory counter would be bypassed by reaching a parallel instance and reset on every recycle. The TTL index means records clear themselves, so no cleanup job exists.
+
+Keyed on the submitted username regardless of whether it resolves, so the endpoint cannot be used to distinguish real usernames from invented ones. Lower-cased because a lock that could be sidestepped by changing case is not a lock.
+
 ### `sync_failures`
 | field | type | notes |
 |---|---|---|
