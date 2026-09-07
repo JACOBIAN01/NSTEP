@@ -222,6 +222,74 @@ test('submitting marks writes them to the directory and they read back on the pr
   assert.equal(profile.data.profile.evaluations.midPoint.total, 40)
   assert.equal(profile.data.profile.evaluations.midPoint.maxTotal, 50)
   assert.equal(profile.data.profile.evaluations.final, null, 'the other review stays unmarked')
+
+  // Attendance defaults to present, so a submission that says nothing about it
+  // still records that the student was there.
+  assert.equal(profile.data.profile.evaluations.midPoint.attendance, 'Present')
+  assert.equal(profile.data.profile.evaluations.midPoint.absent, false)
+})
+
+test('an absent student is recorded with zeros and reads back as absent', async () => {
+  const slot = await createSlot({ startHour: 17, endHour: 18 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  const submit = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        // No scores at all: an absent student has none to give.
+        marks: [{ userId: TEST_STUDENT.username, attendance: 'Absent' }],
+      }),
+    },
+    adminCookie,
+  )
+
+  assert.equal(submit.status, 200, JSON.stringify(submit.data))
+  assert.equal(submit.data.updated, 1)
+
+  const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  const midPoint = profile.data.profile.evaluations.midPoint
+
+  assert.equal(midPoint.absent, true)
+  assert.equal(midPoint.attendance, 'Absent')
+  assert.equal(midPoint.total, 0)
+  assert.deepEqual(
+    midPoint.criteria.map((c) => c.score),
+    [0, 0, 0, 0, 0],
+    "the zeros are the server's, not the caller's",
+  )
+
+  // The point of the whole feature: an absent student is a completed record, so
+  // the session stops reading as having marks outstanding.
+  const sessions = await apiRequest(server.baseUrl, '/admin/sessions', {}, adminCookie)
+  const session = sessions.data.sessions.find((x) => x.slot.id === slot._id.toString())
+  const student = session.students.find((x) => x.userId === TEST_STUDENT.username)
+
+  assert.equal(student.marked.midPoint, true, 'absent must count as marked, or the row stays red')
+})
+
+test('an unrecognised attendance value is rejected', async () => {
+  const slot = await createSlot({ startHour: 18, endHour: 19 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [{ userId: TEST_STUDENT.username, attendance: 'Maybe' }],
+      }),
+    },
+    adminCookie,
+  )
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
 })
 
 test('marks cannot be submitted for a student who is not booked into the slot', async () => {

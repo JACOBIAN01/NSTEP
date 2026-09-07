@@ -15,7 +15,7 @@ import {
 import { listSessions } from '../services/bookingService.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
-import { EVALUATIONS } from '../config/rubrics.js'
+import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
 
 const router = Router()
 
@@ -114,6 +114,17 @@ router.post(
       if (!inSlot.has(String(entry?.userId))) {
         throw new AppError(
           `"${entry?.userId}" is not booked into this slot.`,
+          400,
+          'VALIDATION_ERROR',
+        )
+      }
+
+      // Absent is the only value that changes what gets written, and the
+      // service replaces an absent student's scores with zeros itself. An
+      // omitted attendance means present, so an existing client still works.
+      if (entry.attendance !== undefined && !isAttendance(entry.attendance)) {
+        throw new AppError(
+          `"${entry.userId}" has an unrecognised attendance value.`,
           400,
           'VALIDATION_ERROR',
         )
