@@ -201,6 +201,11 @@ export function AdminSlotGrid() {
   const [perDayHours, setPerDayHours] = useState({})
   const [releasing, setReleasing] = useState(false)
 
+  const [meetLinkInput, setMeetLinkInput] = useState('')
+  const [savingMeetLink, setSavingMeetLink] = useState(false)
+  const [meetLinkError, setMeetLinkError] = useState('')
+  const [meetLinkNotice, setMeetLinkNotice] = useState('')
+
   const dateRange = getDateRange(startDate, endDate)
 
   async function loadSlots() {
@@ -212,9 +217,35 @@ export function AdminSlotGrid() {
     }
   }
 
+  async function loadMeetLink() {
+    try {
+      const data = await api.get('/admin/settings/meet-link')
+      setMeetLinkInput(data.meetLink)
+    } catch (err) {
+      setMeetLinkError(err.message)
+    }
+  }
+
   useEffect(() => {
     loadSlots().finally(() => setLoading(false))
+    loadMeetLink()
   }, [])
+
+  async function handleSaveMeetLink(e) {
+    e.preventDefault()
+    setMeetLinkError('')
+    setMeetLinkNotice('')
+    setSavingMeetLink(true)
+    try {
+      const data = await api.put('/admin/settings/meet-link', { url: meetLinkInput })
+      setMeetLinkInput(data.meetLink)
+      setMeetLinkNotice(data.meetLink ? 'Meet link saved.' : 'Meet link cleared.')
+    } catch (err) {
+      setMeetLinkError(err.message)
+    } finally {
+      setSavingMeetLink(false)
+    }
+  }
 
   function updateDayBlocks(date, blocks) {
     setPerDayHours((prev) => ({ ...prev, [date]: blocks }))
@@ -310,6 +341,34 @@ export function AdminSlotGrid() {
           {notice}
         </p>
       )}
+
+      <Card className="mb-8">
+        <form onSubmit={handleSaveMeetLink} className="flex flex-wrap items-end gap-4">
+          <Field
+            label="Meet Link"
+            id="meetLink"
+            type="url"
+            placeholder="https://meet.google.com/..."
+            description="Shown to your students once their viva window opens. Save with nothing in it to remove the link."
+            value={meetLinkInput}
+            onChange={(e) => setMeetLinkInput(e.target.value)}
+            className="min-w-64 flex-1"
+          />
+          <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
+            Save
+          </Button>
+        </form>
+        {meetLinkError && (
+          <p role="alert" className="mt-3 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+            {meetLinkError}
+          </p>
+        )}
+        {meetLinkNotice && (
+          <p role="status" className="mt-3 rounded-control bg-success-soft px-4 py-3 text-sm text-success">
+            {meetLinkNotice}
+          </p>
+        )}
+      </Card>
 
       <Card className="mb-8">
         <form onSubmit={handleRelease} className="space-y-5">

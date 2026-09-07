@@ -44,7 +44,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Multi-admin: slot ownership (116-119) | 116, 117, 118, 119 | — | — |
 | Multi-admin: display + overlap (120-124) | 120, 121, 122, 123, 124 | — | — |
 | Multi-admin: session/coverage/marks isolation (125-128) | 125, 126, 127, 128 | — | — |
-| Multi-admin: per-admin Meet link (129-132) | 129, 130, 131 | — | 132 |
+| Multi-admin: per-admin Meet link (129-132) | 129, 130, 131, 132 | — | — |
 | Multi-admin: docs (133) | — | — | 133 |
 
 ## Scaffold
@@ -530,7 +530,7 @@ Self-service, per admin, in MongoDB — the Admin sheet is out-of-band only and 
 | 129 | Done | `AdminSettings` model and `settingsService` (`getMeetLinkFor`/`setMeetLinkFor`) | Non-empty non-`https` values are rejected; an empty string clears the link |
 | 130 | Done | `GET`/`PUT /admin/settings/meet-link`, scoped to `req.user.username` | An admin can read and write only their own link, with no id in the route |
 | 131 | Done | `GET /bookings/me` resolves each booking's link via its slot's `adminUsername`; `VivaBar`/My Bookings show it, live only inside that booking's own window | A student with bookings under two admins sees the correct link on each |
-| 132 | Pending | `AdminSlotGrid` gets a self-service Meet Link field | An admin sets, updates, and clears their own link from their own dashboard |
+| 132 | Done | `AdminSlotGrid` gets a self-service Meet Link field | An admin sets, updates, and clears their own link from their own dashboard |
 
 ### Docs
 
