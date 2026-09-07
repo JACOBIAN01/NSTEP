@@ -7,9 +7,25 @@ dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 
 export const TEST_DB_NAME = 'nstep_test'
 
-// The Admin sheet row seeded by scripts/setupSheets.js. Admin login reads the
-// sheet rather than an env var, so the suite needs a known row to sign in with.
-export const TEST_ADMIN = { username: 'testadmin', password: 'TestAdmin@1234' }
+// Admin login reads the Admin sheet rather than an env var, so the suite
+// needs a real row's credentials to sign in with — but a dedicated test row
+// would be just as visible to students as any other admin (nothing in the
+// app distinguishes them, and released slots show whichever admin's account
+// released them). Pointing this at an existing admin instead means no new
+// account exists at all; the password lives only in a local .env, never in
+// git, the same way MONGODB_URI/JWT_SECRET already do.
+const TEST_ADMIN_USERNAME = process.env.TEST_ADMIN_USERNAME
+const TEST_ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD
+
+if (!TEST_ADMIN_USERNAME || !TEST_ADMIN_PASSWORD) {
+  throw new Error(
+    'TEST_ADMIN_USERNAME/TEST_ADMIN_PASSWORD are not set for tests. Point them at a real row in the ' +
+      'live Admin sheet (see .env.example) — admin login has no env-var fallback, so the suite needs ' +
+      'real credentials to sign in with.',
+  )
+}
+
+export const TEST_ADMIN = { username: TEST_ADMIN_USERNAME, password: TEST_ADMIN_PASSWORD }
 
 // A second admin identity for isolation tests. There is only one real row in
 // the live Admin sheet, and adding a second is an out-of-band, manual step —
