@@ -49,6 +49,67 @@ const BADGE_TONE = {
   unknown: 'booked',
 }
 
+function ConfirmRemoveDialog({ student, laterCount, removing, error, onCancel, onConfirm }) {
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onCancel])
+
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="remove-booking-title"
+        className="w-full max-w-md rounded-card border border-border bg-surface p-6 shadow-overlay"
+      >
+        <h2 id="remove-booking-title" className="text-title font-semibold text-ink">
+          Remove this student from the session?
+        </h2>
+        <p className="mt-2 text-sm font-medium text-ink">
+          {student.name || student.userId} · {student.viva.startLabel} - {student.viva.endLabel}
+        </p>
+        <p className="mt-1 text-sm text-ink-muted">
+          They can then book another slot in the same release. This cannot be undone.
+        </p>
+        {laterCount > 0 && (
+          // The windows are derived from booking order, so removing someone
+          // pulls everyone behind them earlier. The admin has to know, because
+          // those students have already been shown their old time.
+          <p className="mt-2 text-sm text-warning">
+            {laterCount} student{laterCount === 1 ? '' : 's'} after them will move 12 minutes
+            earlier. Tell them their new time.
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-4 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={onCancel} disabled={removing}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={onConfirm}
+            loading={removing}
+            loadingLabel="Removing..."
+            autoFocus
+          >
+            Remove Student
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function StudentMarksCard({
   student,
   status,
@@ -57,6 +118,7 @@ function StudentMarksCard({
   absent,
   onChange,
   onAttendanceChange,
+  onRemove,
   disabled,
 }) {
   const complete = absent || criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
@@ -91,6 +153,9 @@ function StudentMarksCard({
               </Button>
             </Link>
           )}
+          <Button variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
+            Remove
+          </Button>
         </div>
       </div>
 
@@ -190,6 +255,11 @@ export function AdminSlotRoster() {
   // gets its own map instead of a reserved key inside `edits`.
   const [attendanceEdits, setAttendanceEdits] = useState({})
   const [submitting, setSubmitting] = useState(false)
+  const [studentToRemove, setStudentToRemove] = useState(null)
+  const [removing, setRemoving] = useState(false)
+  // Separate from the page-level error: the dialog's backdrop covers the page,
+  // so a failed removal has to report itself inside the dialog to be seen.
+  const [removeError, setRemoveError] = useState('')
   const [notice, setNotice] = useState('')
   const [submitError, setSubmitError] = useState('')
 
@@ -288,6 +358,34 @@ export function AdminSlotRoster() {
     return () => clearInterval(id)
   }, [tickMs])
 
+  async function refreshRoster() {
+    const roster = await api.get(`/admin/slots/${slotId}/roster`)
+    setEdits({})
+    setAttendanceEdits({})
+    setState((prev) => ({
+      ...prev,
+      students: roster.students,
+      clockOffsetMs: roster.now ? Date.parse(roster.now) - Date.now() : prev.clockOffsetMs,
+    }))
+  }
+
+  async function handleRemove() {
+    setRemoving(true)
+    setRemoveError('')
+
+    try {
+      await api.delete(`/admin/bookings/${studentToRemove.bookingId}`)
+      setStudentToRemove(null)
+      setNotice(`${studentToRemove.name || studentToRemove.userId} was removed from this session.`)
+      await refreshRoster()
+    } catch (err) {
+      // Keep the dialog open so the admin can see which student failed.
+      setRemoveError(err.message)
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   const markable = state.students.filter((s) => s.inDirectory)
 
   const allComplete =
@@ -335,14 +433,7 @@ export function AdminSlotRoster() {
       setNotice(`Marks saved for ${result.updated} student${result.updated === 1 ? '' : 's'}.`)
 
       // Drop the edits so the refreshed server values are what is displayed.
-      const roster = await api.get(`/admin/slots/${slotId}/roster`)
-      setEdits({})
-      setAttendanceEdits({})
-      setState((prev) => ({
-        ...prev,
-        students: roster.students,
-        clockOffsetMs: roster.now ? Date.parse(roster.now) - Date.now() : prev.clockOffsetMs,
-      }))
+      await refreshRoster()
     } catch (err) {
       setSubmitError(err.message)
     } finally {
@@ -393,6 +484,7 @@ export function AdminSlotRoster() {
                           checked={evaluationId === e.id}
                           onChange={() => {
                             setEdits({})
+                            setAttendanceEdits({})
                             setEvaluationId(e.id)
                           }}
                         />
@@ -427,6 +519,10 @@ export function AdminSlotRoster() {
                   absent={isAbsent(student)}
                   onChange={(key, value) => updateScore(student.userId, key, value)}
                   onAttendanceChange={(value) => updateAttendance(student.userId, value)}
+                  onRemove={() => {
+                    setRemoveError('')
+                    setStudentToRemove(student)
+                  }}
                   disabled={submitting}
                 />
               ))}
@@ -448,6 +544,21 @@ export function AdminSlotRoster() {
               </div>
             </form>
           )}
+
+      {studentToRemove && (
+        <ConfirmRemoveDialog
+          student={studentToRemove}
+          // How many students sit behind them in viva order, and so will be
+          // pulled twelve minutes earlier by the removal.
+          laterCount={state.students.filter(
+            (s) => s.viva.position > studentToRemove.viva.position,
+          ).length}
+          removing={removing}
+          error={removeError}
+          onCancel={() => setStudentToRemove(null)}
+          onConfirm={handleRemove}
+        />
+      )}
     </main>
   )
 }
