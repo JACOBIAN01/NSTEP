@@ -24,6 +24,8 @@ function slot(overrides) {
     startHour: 10,
     endHour: 11,
     batchId: new mongoose.Types.ObjectId(),
+    adminUsername: 'testadmin',
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     ...overrides,
   }
@@ -57,13 +59,13 @@ test('a start minute off the quarter hour is rejected by the schema', async () =
   )
 })
 
-test('the unique index is the three-field one, not the superseded pair', async () => {
+test('the unique index is scoped by admin, not the superseded three-field one', async () => {
   await Slot.create(slot({}))
   const names = (await Slot.collection.indexes()).map((i) => i.name)
 
-  assert.ok(names.includes('date_1_startHour_1_startMinute_1'))
+  assert.ok(names.includes('adminUsername_1_date_1_startHour_1_startMinute_1'))
   assert.ok(
-    !names.includes('date_1_startHour_1'),
-    'the superseded index would reject a 10:15 slot on a date that already has 10:00',
+    !names.includes('date_1_startHour_1_startMinute_1'),
+    'the superseded index would reject a second admin releasing the same date and time',
   )
 })

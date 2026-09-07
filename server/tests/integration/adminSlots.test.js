@@ -172,6 +172,8 @@ test('admin can toggle a slot closed and back open', async () => {
     startHour: 10,
     endHour: 11,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -202,6 +204,8 @@ test('toggling a slot rejects a non-boolean isOpenByAdmin', async () => {
     startHour: 10,
     endHour: 11,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -234,6 +238,8 @@ test('slot list and toggle responses return a clean shape, not raw Mongoose fiel
     startHour: 10,
     endHour: 11,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -278,6 +284,8 @@ test('admin can remove a released slot and its bookings in one call', async () =
     startHour: 10,
     endHour: 11,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 2,
   })
@@ -316,6 +324,8 @@ test('a student cannot remove a slot', async () => {
     startHour: 10,
     endHour: 11,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -333,6 +343,8 @@ test('an unauthenticated request cannot remove a slot', async () => {
     startHour: 10,
     endHour: 11,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 0,
   })
@@ -352,6 +364,8 @@ test('removing a slot also removes its rows from the BookingLog sheet', async ()
     startHour: 11,
     endHour: 12,
     batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 1,
   })

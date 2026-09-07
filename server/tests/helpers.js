@@ -68,6 +68,8 @@ export function createSlot(Slot, overrides = {}) {
     startHour: 10,
     endHour: 11,
     batchId: new mongoose.Types.ObjectId(),
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
     isOpenByAdmin: true,
     bookedCount: 0,
     ...overrides,

@@ -13,16 +13,24 @@ const slotSchema = new mongoose.Schema(
     // The admin_config('slot_release') doc whose submission first created this slot.
     // Set once via $setOnInsert and never changed by a later re-release.
     batchId: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminConfig', required: true },
+    // The releasing admin. Both stamped once at release, the same snapshot
+    // treatment as batchId above — adminName may go stale if that admin is
+    // later renamed in the sheet, an accepted tradeoff for not joining through
+    // batchId on every one of the many places a slot gets listed.
+    adminUsername: { type: String, required: true },
+    adminName: { type: String, required: true },
     isOpenByAdmin: { type: Boolean, default: false },
     bookedCount: { type: Number, default: 0, min: 0, max: 5 },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 )
 
-// One slot per start time per date. This supersedes a (date, startHour) unique
-// index, which would reject a 10:15 slot on a date that already has 10:00 —
-// dropping it is what scripts/migrateSlotStartMinute.js is for.
-slotSchema.index({ date: 1, startHour: 1, startMinute: 1 }, { unique: true })
+// One slot per start time per date, per admin. Scoped by adminUsername (rather
+// than a single (date, startHour, startMinute) index) so two different admins
+// can independently release the identical date and time — this supersedes
+// scripts/migrateSlotStartMinute.js's index, which is what
+// scripts/migrateSlotAdminOwnership.js is for.
+slotSchema.index({ adminUsername: 1, date: 1, startHour: 1, startMinute: 1 }, { unique: true })
 
 export const Slot = mongoose.model('Slot', slotSchema)
 export default Slot

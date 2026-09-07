@@ -113,15 +113,17 @@ function validateDay(day) {
   validateDayHourBlocks(hourBlocks)
 }
 
-async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, batchId }) {
-  // Matches on the whole start time, so 10:00 and 10:15 on one date are two
-  // slots rather than one being mistaken for the other.
-  const identity = { date, startHour, startMinute }
+async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, batchId, adminUsername, adminName }) {
+  // Matches on the whole start time *and* the admin, so 10:00 and 10:15 on one
+  // date are two slots rather than one being mistaken for the other — and so
+  // two different admins releasing the identical date and time each get their
+  // own slot rather than one reopening the other's.
+  const identity = { adminUsername, date, startHour, startMinute }
 
   try {
     await Slot.findOneAndUpdate(
       identity,
-      { $setOnInsert: { endHour, endMinute, batchId }, $set: { isOpenByAdmin: true } },
+      { $setOnInsert: { endHour, endMinute, batchId, adminName }, $set: { isOpenByAdmin: true } },
       { upsert: true },
     )
   } catch (err) {
@@ -134,7 +136,7 @@ async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, ba
   }
 }
 
-export async function createSlots({ days, changedBy }) {
+export async function createSlots({ days, changedBy, adminUsername, adminName }) {
   if (!Array.isArray(days) || days.length === 0) {
     throw new AppError('days must be a non-empty array.', 400, 'VALIDATION_ERROR')
   }
@@ -167,6 +169,8 @@ export async function createSlots({ days, changedBy }) {
         startMinute: block.startMinute ?? 0,
         endMinute: block.endMinute ?? 0,
         batchId,
+        adminUsername,
+        adminName,
       })
       slotCount += 1
     }
@@ -175,8 +179,10 @@ export async function createSlots({ days, changedBy }) {
   return { batchId, slotCount }
 }
 
-export async function listSlots() {
-  const slots = await Slot.find().sort({ date: 1, startHour: 1, startMinute: 1 })
+// Scoped to the calling admin — each admin manages their own releases only,
+// with no visibility into another admin's slots.
+export async function listSlots(adminUsername) {
+  const slots = await Slot.find({ adminUsername }).sort({ date: 1, startHour: 1, startMinute: 1 })
   return slots.map(toSlotDTO)
 }
 

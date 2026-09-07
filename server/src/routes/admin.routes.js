@@ -30,7 +30,7 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    const slots = await listSlots()
+    const slots = await listSlots(req.user.username)
     res.json({ slots })
   }),
 )
@@ -41,7 +41,12 @@ router.post(
   adminGuard,
   asyncHandler(async (req, res) => {
     const { days } = req.body ?? {}
-    const result = await createSlots({ days, changedBy: req.user.username })
+    const result = await createSlots({
+      days,
+      changedBy: req.user.username,
+      adminUsername: req.user.username,
+      adminName: req.user.name,
+    })
     res.json({ success: true, ...result })
   }),
 )

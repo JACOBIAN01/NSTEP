@@ -41,7 +41,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Coverage (106-109) | 106, 107, 108, 109 | — | — |
 | Login throttling (110-112) | 110, 111, 112 | — | — |
 | Multi-admin: admin name (113-115) | 113, 114, 115 | — | — |
-| Multi-admin: slot ownership (116-119) | — | — | 116, 117, 118, 119 |
+| Multi-admin: slot ownership (116-119) | 116, 117, 118 | — | 119 |
 | Multi-admin: display + overlap (120-124) | — | — | 120, 121, 122, 123, 124 |
 | Multi-admin: session/coverage/marks isolation (125-128) | — | — | 125, 126, 127, 128 |
 | Multi-admin: per-admin Meet link (129-132) | — | — | 129, 130, 131, 132 |
@@ -493,9 +493,9 @@ The Admin sheet gains a `Name` column, read live at login exactly like today and
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 116 | Pending | `Slot` schema: `adminUsername`, `adminName`; index becomes `(adminUsername, date, startHour, startMinute)` | Two slots for different admins at the same date+time can coexist |
-| 117 | Pending | `server/scripts/migrateSlotAdminOwnership.js` — backfills existing slots, drops the old index, creates the new one | A dry run reports counts and before/after indexes, matching `migrateSlotStartMinute.js`'s style |
-| 118 | Pending | `createSlots` stamps `adminUsername`/`adminName` from the caller; `listSlots` filters to the caller's own | A release by admin A never appears in admin B's slot grid |
+| 116 | Done | `Slot` schema: `adminUsername`, `adminName`; index becomes `(adminUsername, date, startHour, startMinute)` | Two slots for different admins at the same date+time can coexist |
+| 117 | Done | `server/scripts/migrateSlotAdminOwnership.js` — backfills existing slots, drops the old index, creates the new one | A dry run reports counts and before/after indexes, matching `migrateSlotStartMinute.js`'s style |
+| 118 | Done | `createSlots` stamps `adminUsername`/`adminName` from the caller; `listSlots` filters to the caller's own | A release by admin A never appears in admin B's slot grid |
 | 119 | Pending | Ownership checks on `setSlotOpenState` and `deleteSlot` | Admin B toggling or deleting admin A's slot by id is rejected with `403` |
 
 ### Display + cross-admin overlap
