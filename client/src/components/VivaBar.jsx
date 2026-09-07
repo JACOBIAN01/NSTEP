@@ -48,14 +48,37 @@ export function VivaBar() {
     return null
   }
 
-  // Deliberately not a live region: announcing a number that changes every
-  // second would talk over whatever the student is actually doing.
+  const meetLink = booking?.slot?.meetLink
+
   return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${pill.tone}`}
-      title={booking ? `Your viva window is ${booking.viva.startLabel} - ${booking.viva.endLabel}` : undefined}
-    >
-      {pill.text}
+    <span className="inline-flex items-center gap-2">
+      {/* Deliberately not a live region: announcing a number that changes every
+          second would talk over whatever the student is actually doing. */}
+      <span
+        className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${pill.tone}`}
+        title={booking ? `Your viva window is ${booking.viva.startLabel} - ${booking.viva.endLabel}` : undefined}
+      >
+        {pill.text}
+      </span>
+      {meetLink && state.phase === 'open' && (
+        <a
+          href={meetLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-full bg-success-soft px-3 py-1 text-xs font-semibold whitespace-nowrap text-success transition duration-200 ease-smooth hover:bg-success-soft/70"
+        >
+          Join Meet
+        </a>
+      )}
+      {meetLink && state.phase === 'soon' && (
+        <span
+          aria-disabled="true"
+          title="Available once your window opens"
+          className="rounded-full bg-surface-subtle px-3 py-1 text-xs font-semibold whitespace-nowrap text-ink-muted"
+        >
+          Join Meet
+        </span>
+      )}
     </span>
   )
 }

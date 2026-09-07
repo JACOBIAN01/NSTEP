@@ -16,6 +16,19 @@ export async function getMeetLinkFor(adminUsername) {
   return settings?.meetLink ?? ''
 }
 
+// One round trip for a whole page's worth of bookings rather than one lookup
+// per booking — a student can hold bookings under several admins at once.
+export async function getMeetLinksFor(adminUsernames) {
+  const unique = [...new Set(adminUsernames)]
+
+  if (unique.length === 0) {
+    return new Map()
+  }
+
+  const settings = await AdminSettings.find({ adminUsername: { $in: unique } }, 'adminUsername meetLink')
+  return new Map(settings.map((s) => [s.adminUsername, s.meetLink]))
+}
+
 // Empty always clears the link; anything else must be a real https URL, so a
 // pasted plain-text note or an http:// link never gets stored as if it worked.
 export async function setMeetLinkFor(adminUsername, value) {

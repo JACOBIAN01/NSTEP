@@ -7,6 +7,7 @@ import { listOpenSlots } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
 import { instantFor } from '../services/vivaSchedule.js'
 import { getStudentProfile } from '../services/studentDirectoryService.js'
+import { getMeetLinksFor } from '../services/settingsService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
@@ -114,6 +115,11 @@ router.get(
   authGuard,
   asyncHandler(async (req, res) => {
     const bookings = await listMyBookingsWithViva(req.user.username)
+    // One batched lookup for the whole page — a student can hold bookings
+    // under several admins, each with their own link.
+    const meetLinks = await getMeetLinksFor(
+      bookings.filter((b) => b.booking.slotId).map((b) => b.booking.slotId.adminUsername),
+    )
 
     res.json({
       // The client counts down to a viva window, so it needs a clock it can
@@ -132,6 +138,11 @@ router.get(
               startMinute: b.slotId.startMinute,
               endMinute: b.slotId.endMinute,
               adminName: b.slotId.adminName,
+              // Live only during this booking's own window — VivaBar and My
+              // Bookings gate it client-side on the same countdown phase they
+              // already compute; showing it a few minutes early isn't a
+              // security boundary, so no server-side gating is needed here.
+              meetLink: meetLinks.get(b.slotId.adminUsername) || null,
             }
           : null,
         viva: viva && {

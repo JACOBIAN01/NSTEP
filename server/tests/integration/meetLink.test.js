@@ -1,12 +1,29 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN, signAdminCookie } from '../helpers.js'
+import {
+  startTestServer,
+  apiRequest,
+  disconnectTestDb,
+  TEST_ADMIN,
+  signAdminCookie,
+  createSlot as createSlotWith,
+  deleteBookingLogRowsByBookingId,
+} from '../helpers.js'
 
 const { AdminSettings } = await import('../../src/models/AdminSettings.js')
+const { Slot } = await import('../../src/models/Slot.js')
+const { Booking } = await import('../../src/models/Booking.js')
+const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 
 let server
 let adminCookie
 let studentCookie
+
+function createSlot(overrides = {}) {
+  return createSlotWith(Slot, overrides)
+}
+
+const strayBookingLogIds = []
 
 before(async () => {
   server = await startTestServer()
@@ -26,10 +43,24 @@ before(async () => {
 
 beforeEach(async () => {
   await AdminSettings.deleteMany({})
+  await Slot.deleteMany({})
+  await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
 })
 
 after(async () => {
+  // Let any in-flight fire-and-forget BookingLog appends land before cleaning them up.
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  try {
+    await deleteBookingLogRowsByBookingId(strayBookingLogIds)
+  } catch (err) {
+    console.error('BookingLog cleanup failed (leftover test rows may remain):', err.message)
+  }
+
   await AdminSettings.deleteMany({})
+  await Slot.deleteMany({})
+  await Booking.deleteMany({})
+  await ScheduleLock.deleteMany({})
   await server.close()
   await disconnectTestDb()
 })
@@ -103,4 +134,52 @@ test('an unauthenticated caller cannot read or write the meet link setting', asy
 
   const put = await putLink('https://meet.google.com/abc-defg-hij')
   assert.equal(put.status, 401)
+})
+
+test('a booking carries its own admin\'s meet link, or null if none is set', async () => {
+  const slot = await createSlot({ startHour: 8, endHour: 9 })
+  const book = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(book.status, 201)
+  strayBookingLogIds.push(book.data.booking.id)
+
+  const before = await apiRequest(server.baseUrl, '/bookings/me', {}, studentCookie)
+  assert.equal(before.data.bookings[0].slot.meetLink, null, 'no link has been set yet')
+
+  await putLink('https://meet.google.com/abc-defg-hij', adminCookie)
+
+  const after = await apiRequest(server.baseUrl, '/bookings/me', {}, studentCookie)
+  assert.equal(after.data.bookings[0].slot.meetLink, 'https://meet.google.com/abc-defg-hij')
+})
+
+test('bookings under two different admins each carry their own admin\'s link', async () => {
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+  await putLink('https://meet.google.com/aaa-aaaa-aaa', adminCookie)
+  await putLink('https://meet.google.com/bbb-bbbb-bbb', otherAdminCookie)
+
+  const slotA = await createSlot({ adminUsername: TEST_ADMIN.username, startHour: 8, startMinute: 0 })
+  const slotB = await createSlot({ adminUsername: 'otheradmin', startHour: 9, startMinute: 0 })
+
+  const bookA = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slotA._id.toString() }) },
+    studentCookie,
+  )
+  strayBookingLogIds.push(bookA.data.booking.id)
+  const bookB = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slotB._id.toString() }) },
+    studentCookie,
+  )
+  strayBookingLogIds.push(bookB.data.booking.id)
+
+  const mine = await apiRequest(server.baseUrl, '/bookings/me', {}, studentCookie)
+  const links = new Set(mine.data.bookings.map((b) => b.slot.meetLink))
+  assert.deepEqual(links, new Set(['https://meet.google.com/aaa-aaaa-aaa', 'https://meet.google.com/bbb-bbbb-bbb']))
 })
