@@ -89,15 +89,15 @@ Success — `200`:
     {
       "date": "2025-09-13",
       "slots": [
-        { "id": "ObjectId", "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15, "bookedCount": 3, "status": "open" }
+        { "id": "ObjectId", "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15, "bookedCount": 3, "adminName": "string", "status": "open" }
       ]
     }
   ]
 }
 ```
-Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin` and `batchId` are intentionally not exposed to this endpoint.
+Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin`, `batchId` and `adminUsername` are intentionally not exposed to this endpoint — `adminName` is, so a student can tell one admin's sessions apart from another's when several are open at once.
 
-`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"blockedByOtherBooking"` (they hold a different booking in this slot's release batch), which beats `"full"` (`bookedCount` at 5), which beats `"open"`. The client never has to infer bookability itself.
+`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"blockedByOtherBooking"` (either they hold a different booking in this slot's release batch, or this slot's time overlaps a booking they hold under *any* admin — see `schedule_locks` in [data-model.md](data-model.md)), which beats `"full"` (`bookedCount` at 5), which beats `"open"`. The client never has to infer bookability itself.
 
 Errors: `UNAUTHENTICATED` (401).
 
@@ -119,7 +119,7 @@ Success — `201`:
 }
 ```
 
-Errors: `VALIDATION_ERROR` (400, missing/invalid slotId) · `FORBIDDEN` (403, an admin cookie hit this route) · `NOT_FOUND` (404) · `NOT_OPEN` (400) · `FULL` (409) · `ALREADY_BOOKED` (409, the student already has a booking in this slot's release batch — either this exact slot or a different one in the same batch) · `BOOKING_CONTENTION_TIMEOUT` (503).
+Errors: `VALIDATION_ERROR` (400, missing/invalid slotId) · `FORBIDDEN` (403, an admin cookie hit this route) · `NOT_FOUND` (404) · `NOT_OPEN` (400) · `FULL` (409) · `ALREADY_BOOKED` (409, the student already has a booking in this slot's release batch — either this exact slot or a different one in the same batch) · `SCHEDULE_CONFLICT` (409, this slot's 1-hour window overlaps a booking the student already holds under *any* admin — see `schedule_locks` in [data-model.md](data-model.md)) · `BOOKING_CONTENTION_TIMEOUT` (503).
 
 A successful booking also triggers a fire-and-forget append to the Google Sheets `BookingLog` tab (see [ADR 0005](architecture-decision-record/0005-async-best-effort-sheets-sync.md)) — this never affects the response above, success or failure.
 
@@ -136,7 +136,16 @@ Success — `200`:
     {
       "id": "ObjectId",
       "bookedAt": "2026-01-01T00:00:00.000Z",
-      "slot": { "id": "ObjectId", "date": "2025-09-13", "startHour": 10, "endHour": 11, "startMinute": 0, "endMinute": 0 },
+      "slot": {
+        "id": "ObjectId",
+        "date": "2025-09-13",
+        "startHour": 10,
+        "endHour": 11,
+        "startMinute": 0,
+        "endMinute": 0,
+        "adminName": "string",
+        "meetLink": "https://meet.google.com/abc-defg-hij"
+      },
       "viva": {
         "position": 0,
         "startLabel": "10:00 AM",
@@ -152,6 +161,8 @@ Success — `200`:
 `viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 5-student cap gives 12 minutes each, assigned in `bookedAt` order. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
 
 `startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same window as absolute instants, for the client's countdown. `now` is the server's clock at the moment of the response — the client holds the offset it implies, so a browser whose own clock is wrong still counts down to the right moment.
+
+`slot.meetLink` is that booking's owning admin's Meet link (`null` if the admin has never set one) — resolved from `admin_settings` with one batched lookup for the whole response, since a student can hold bookings under several admins at once. It is sent whether or not the window is currently open; the client (`VivaBar`, My Bookings) gates *display* to the window being open, since this is a UX convenience rather than a security boundary — showing the link a few minutes early is not a business rule that needs server-side enforcement.
 
 Errors: `UNAUTHENTICATED` (401).
 
@@ -203,7 +214,7 @@ Request body: `{ "username": "string", "password": "string" }` — both required
 
 Verified live against the `Admin` tab on every attempt, compared in constant time. There is **no environment-variable fallback**: `ADMIN_PASSWORD` no longer gates login, so an administrator is added or removed by editing the sheet.
 
-Success — `200`: `{ "success": true, "role": "admin", "username": "string" }`, plus the auth cookie. The JWT carries the username, so slot release and deletion audit records name the actual administrator.
+Success — `200`: `{ "success": true, "role": "admin", "username": "string", "name": "string" }`, plus the auth cookie. The JWT carries both the username and the display `name` from the `Admin` tab, so slot release and deletion audit records name the actual administrator, and every slot released this session is attributed with a display name students see — a blank `name` cell falls back to the username rather than blocking login.
 
 Errors: `VALIDATION_ERROR` (400, either field missing or empty) · `INVALID_CREDENTIALS` (401, no matching row, or the password does not match) · `TOO_MANY_ATTEMPTS` (429, see the student login above — the two are counted separately).
 
@@ -217,7 +228,7 @@ The current admin session.
 
 Auth: admin role required.
 
-Success — `200`: `{ "role": "admin", "username": "string" }`.
+Success — `200`: `{ "role": "admin", "username": "string", "name": "string" }`. `name` comes from the JWT, not a fresh sheet read — this endpoint is hit on every admin page load, so re-reading the sheet here would repeat the exact quota risk login throttling exists to prevent.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie).
 
@@ -226,7 +237,7 @@ Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie).
 ## Admin slot management — `/api/admin`
 
 ### `GET /api/admin/slots`
-List every slot document that has ever been created (not just open ones), unfiltered — the admin-facing view.
+List every slot document the calling admin has ever created (not just open ones) — the admin-facing view, scoped to that admin. Each admin manages their own slots independently; another admin's releases never appear here.
 
 Auth: admin role required.
 
@@ -249,7 +260,7 @@ Success — `200`:
 ```
 
 ### `POST /api/admin/slots/release`
-Release slots for an explicit set of calendar dates and hours in one call (one call = one "batch" — see [data-model.md](data-model.md)). Creates one `Slot` document per (date × start time) if it doesn't already exist, and sets `isOpenByAdmin: true` on it either way; re-releasing an already-existing date+start-time never changes which batch it belongs to.
+Release slots for an explicit set of calendar dates and hours in one call (one call = one "batch" — see [data-model.md](data-model.md)). Creates one `Slot` document per (date × start time), owned by the calling admin, if that admin doesn't already have one there; sets `isOpenByAdmin: true` on it either way. Re-releasing an already-existing date+start-time never changes which batch it belongs to. A **different** admin releasing the identical date and time creates their own independent slot — ownership, not just date+time, is part of what makes a slot unique (see [data-model.md](data-model.md#slots)).
 
 Auth: admin role required.
 
@@ -285,7 +296,7 @@ Request body: `{ "isOpenByAdmin": true }` — required boolean.
 
 Success — `200`: `{ "slot": { ...same shape as in the list above... } }`.
 
-Errors: `VALIDATION_ERROR` (400, `isOpenByAdmin` missing or not a boolean, or `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id).
+Errors: `VALIDATION_ERROR` (400, `isOpenByAdmin` missing or not a boolean, or `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id) · `FORBIDDEN` (403, the slot exists but belongs to another admin).
 
 ### `DELETE /api/admin/slots/:id`
 Remove a released slot along with every booking on it.
@@ -298,7 +309,7 @@ The slot delete, the booking deletes, and a `slot_deletion` audit doc (see [data
 
 Success — `200`: `{ "success": true, "removedBookings": 2 }` — the number of bookings the cascade removed.
 
-Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id) · `DELETE_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `NOT_FOUND` (404, no slot with this id) · `FORBIDDEN` (403, the slot exists but belongs to another admin) · `DELETE_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
 
 After the transaction commits, the deleted bookings' rows are removed from the `BookingLog` Google Sheet tab, matched by `bookingId`. That cleanup is best-effort and fires after the response is decided: a Sheets outage leaves stale rows in the sheet but never fails the deletion. MongoDB remains the source of truth, and the `slot_deletion` audit doc remains the permanent record of what was removed.
 
@@ -317,18 +328,20 @@ Removing frees that student's `(batchId, studentUsername)` key, so they can imme
 
 Success — `200`: `{ "success": true, "bookingId": "...", "studentUsername": "1777481", "slotId": "..." }`.
 
-Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, no booking with this id) · `REMOVAL_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie whose slot doesn't own this booking) · `NOT_FOUND` (404, no booking with this id) · `REMOVAL_CONTENTION_TIMEOUT` (503, a concurrent booking on the same slot kept the transaction in conflict past its 5s bound — safe to retry).
 
 The `BookingLog` row is pruned after the transaction commits, best-effort, for the same reason as a slot deletion: the mirror is not authoritative, so a Sheets outage must never fail a committed removal.
 
 ### `GET /api/admin/students/:userId`
-Any student's directory record and evaluation results.
+A student's directory record and evaluation results — scoped to students booked under the calling admin.
 
 Auth: admin role required.
 
+The `Students` directory is shared, admin-agnostic data with no owner of its own, so the boundary here is booking history: an admin may read a profile only if that student holds (or has held) a booking under *them* specifically. A real student who has never booked under the calling admin reads exactly the same as a user id that doesn't exist at all — `404` either way — so the endpoint can never be used to discover which students belong to another admin.
+
 Success — `200`: the same `{ profile }` shape as `GET /api/students/me`.
 
-Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `NOT_FOUND` (404).
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `NOT_FOUND` (404, no such student, or a real student with no booking under this admin).
 
 ### `GET /api/admin/rubrics`
 The evaluation definitions the marks form renders its inputs from.
@@ -340,7 +353,7 @@ Success — `200`: `{ "evaluations": [{ "id", "label", "criteria": [{ "key", "la
 The maxima are served rather than duplicated client-side, so the two evaluations' differing limits cannot drift out of sync with the validation that enforces them.
 
 ### `GET /api/admin/slots/:id/roster`
-Everyone booked into one slot, in viva order.
+Everyone booked into one slot, in viva order. The slot must belong to the calling admin.
 
 Auth: admin role required.
 
@@ -375,10 +388,10 @@ Success — `200`:
 
 The directory is read once for the whole roster, so the response costs a fixed two round trips regardless of how many students are booked. A booking whose student has no directory row still appears, with `inDirectory: false` and empty identity fields — the booking is the authoritative record, not the sheet row.
 
-Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404).
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404).
 
 ### `POST /api/admin/slots/:id/marks`
-Record rubric marks for the students in one slot.
+Record rubric marks for the students in one slot. The slot must belong to the calling admin — enforced by resolving the roster first, which is also how it validates which students may be marked.
 
 Auth: admin role required.
 
@@ -407,10 +420,10 @@ Validation is complete before anything is written: a bad score, an unknown stude
 
 Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint", "markedAt": "2026-01-01T00:00:00.000Z" }`.
 
-Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, the slot, or a student with no directory row).
+Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row).
 
 ### `GET /api/admin/batches`
-Every slot release, newest first.
+Every slot release the calling admin has made, newest first — scoped by the `changedBy` already stamped on every `admin_config` document.
 
 Auth: admin role required.
 
@@ -441,7 +454,7 @@ Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
 ---
 
 ### `GET /api/admin/coverage?batchId=`
-Who holds no booking in one release.
+Who holds no booking in one release. The release must belong to the calling admin — a real `batchId` belonging to another admin reads as `404`, the same as one that doesn't exist, since `GET /api/admin/batches` never surfaces another admin's batch id to begin with.
 
 Auth: admin role required. `batchId` is required.
 
@@ -468,12 +481,12 @@ Per release rather than overall, because a student may hold one booking per rele
 
 `unknownBooked` lists booked usernames with no directory row. A booking's `studentUsername` comes from the `Credentials` tab while a profile keys on `Students`, so the set difference is exact only while those two agree. **A non-empty list means the tabs have drifted and every count above it is unreliable** until they are reconciled — the ids are reported rather than silently dropped for exactly that reason.
 
-Errors: `VALIDATION_ERROR` (400, `batchId` missing or not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, no such release).
+Errors: `VALIDATION_ERROR` (400, `batchId` missing or not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, no such release, or a real release belonging to another admin).
 
 ---
 
 ### `GET /api/admin/sessions`
-Every slot that has bookings, with the students in it.
+Every slot with bookings that belongs to the calling admin, with the students in it — scoped the same way as `GET /api/admin/slots`.
 
 Auth: admin role required.
 
@@ -524,6 +537,28 @@ Sessions are ordered by date then start time; the students inside one are in viv
 `bookedAt` is deliberately absent: it differs per student, so it cannot describe a session. It is returned per student by the roster endpoint.
 
 Internal fields (Mongo `_id` naming, sync-failure metadata) are never exposed here.
+
+### `GET /api/admin/settings/meet-link`
+The calling admin's own Meet link.
+
+Auth: admin role required. Scoped to `req.user.username` — there is no id in the route, so an admin can only ever read their own.
+
+Success — `200`: `{ "meetLink": "https://meet.google.com/abc-defg-hij" }`. `meetLink` is `""` if the admin has never set one.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie).
+
+### `PUT /api/admin/settings/meet-link`
+Set, update, or clear the calling admin's Meet link.
+
+Auth: admin role required. Scoped to `req.user.username`, same as the `GET` above.
+
+Request body: `{ "url": "string" }`. An empty string clears the link. A non-empty value must parse as a `https://` URL — anything else, including a plain `http://` link, is rejected without changing the stored value.
+
+Success — `200`: `{ "meetLink": "string" }` — the value as stored, after the request.
+
+Errors: `VALIDATION_ERROR` (400, a non-empty `url` that isn't a valid `https://` URL) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie).
+
+This link is what `GET /api/bookings/me` resolves per booking via that booking's slot's `adminUsername` (see above) — each admin manages their own independently, and a student's various bookings can carry different links.
 
 ---
 

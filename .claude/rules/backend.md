@@ -150,7 +150,7 @@ Permissions must be enforced server-side. Students must not gain admin capabilit
 
 ---
 
-## 8. Booking Ownership
+## 8. Booking, Slot and Session Ownership
 
 Every booking-related operation must respect that a student can only act on their own bookings.
 
@@ -163,6 +163,20 @@ Request "my bookings"
    ↓
 Backend filters by the authenticated studentUsername only
 ```
+
+The same principle extends to admins now that several operate independently: an admin may only read or act on their own slots, sessions, coverage and marks — never another admin's, even by guessing an id. `Slot.adminUsername`, stamped once at release (the same snapshot treatment as `batchId`), is the ownership field every admin-scoped read and write checks the authenticated admin's JWT username against, exactly the same "identity from the token, never the client" rule as booking ownership above.
+
+```text
+Admin B
+   ↓
+Request admin A's slot/session/booking by id
+   ↓
+Backend ownership check (Slot.adminUsername / AdminConfig.changedBy)
+   ↓
+Reject: 403 FORBIDDEN
+```
+
+The one exception is `GET /admin/students/:userId`: the `Students` directory is shared, admin-agnostic data with no owner of its own, so the boundary there is booking history (does this student hold a booking under the requesting admin?) rather than a field on the resource itself, and it answers `404` rather than `403` — a real student who has never booked under this admin must read identically to a user id that doesn't exist, so the endpoint cannot be used to discover which students belong to another admin.
 
 ---
 

@@ -12,10 +12,12 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 
 **MongoDB** stores application-owned, transactional data:
 
-- Slots
+- Slots (each owned by the admin who released it — see rule 6 for the cross-admin overlap constraint this implies)
 - Bookings
 - Admin config (slot release batches — one document per admin release action)
 - Sync failure records (`sync_failures`)
+- Schedule locks (`schedule_locks`) — the per-student, per-quarter-hour claims that make cross-admin time overlap a real database conflict
+- Per-admin settings (`admin_settings`) — currently just each admin's own Meet link
 
 **Google Sheets** stores admin-managed, low-write-volume data across four tabs:
 
@@ -98,6 +100,8 @@ Prefer a database-level unique index over an application-level check alone:
 ```text
 Bookings.createIndex({ batchId: 1, studentUsername: 1 }, { unique: true })
 ```
+
+**Cross-admin time overlap gets the same treatment, via a second collection.** With multiple independent admins, a student must never hold two bookings whose 1-hour windows overlap, regardless of which admin owns either slot — but that spans *multiple* `Slot` documents per student, so it cannot be expressed as one document's conditional update, and a plain "read the student's other bookings, compare times, then write" — even inside a transaction — is not actually serialized by MongoDB's snapshot isolation: two concurrent bookings for two *different* slots don't touch any of the same documents, so neither transaction sees the other's write. `schedule_locks` closes that race the same way as above — one row per quarter-hour tick a booking occupies, unique on `(studentUsername, date, tick)`, inserted inside the same transaction as the booking. A duplicate-key error is a real conflict and aborts the whole transaction, capacity increment included. See [data-model.md](../../docs/data-model.md#schedule_locks).
 
 ---
 
@@ -286,11 +290,13 @@ There are exactly two deletion paths, both explicit admin actions. `slotService.
 * `bookedCount` needs no decrement here, because the slot document carrying it is deleted in the same transaction.
 * Deleting frees each affected student's `(batchId, studentUsername)` key, so they can book another slot in the same release. That is the point of the feature, not a side effect.
 * The deleted bookings' unresolved `sync_failures` rows are removed **in the same transaction**. Leaving them would let the retry job re-append those bookings to the sheet after the cleanup below had already run.
+* Each deleted booking's `schedule_locks` rows are removed **in the same transaction** too (`deleteMany({ bookingId: { $in: ... } })`), or the freed ticks would stay claimed and block a legitimate future booking at that time.
 * The `BookingLog` sheet rows are removed too, but **outside** the transaction, best-effort, after it commits. The mirror is not authoritative, so a Sheets failure there is logged and ignored — it must never fail a committed deletion (see [backend.md](backend.md) rule 17).
 
 `bookingService.removeBooking` (`DELETE /api/admin/bookings/:id`) is the narrower one: it drops **one** student while the slot survives, so correcting a mistaken booking no longer destroys four others. Same shape, with one addition:
 
 * `bookedCount` **must** be decremented atomically, in the same transaction as the booking delete — never two separate writes — because here the slot document survives. Guard the update with `bookedCount: { $gt: 0 }`: the schema's `min: 0` is a document validator and does not apply to an `updateOne`, so nothing else stops a double removal driving the count negative.
+* The removed booking's `schedule_locks` rows are freed in the same transaction, same reason as the deletion path above.
 * Removing one student **compacts the session**: viva windows are derived from booking order, so every student behind them moves twelve minutes earlier. That is accepted rather than prevented — the windows stay derived and the student portal always shows the live time — but the admin is told how many students move before confirming, because they may already have been given their old time.
 
 Student-initiated booking cancellation remains out of scope for v1 (see [.claude/product-requirements.md](../product-requirements.md)) — only the admin can remove a booking.

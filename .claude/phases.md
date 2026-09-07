@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**112 / 133 done.** Phases 113-133 (multiple independent admins) approved via plan mode, not yet started.
+**133 / 133 done.** All phases complete.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar). Then 112 once Phases 90-112 were added below (countdown seconds, time-based status colouring, attendance, single-booking removal, coverage, and login throttling — approved via plan mode). Then 133 once Phases 113-133 were added below (multiple independent admins, each with their own slots, students, and Meet link — approved via plan mode; supersedes the earlier deferred single global Meet link plan).
 
@@ -45,7 +45,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Multi-admin: display + overlap (120-124) | 120, 121, 122, 123, 124 | — | — |
 | Multi-admin: session/coverage/marks isolation (125-128) | 125, 126, 127, 128 | — | — |
 | Multi-admin: per-admin Meet link (129-132) | 129, 130, 131, 132 | — | — |
-| Multi-admin: docs (133) | — | — | 133 |
+| Multi-admin: docs (133) | 133 | — | — |
 
 ## Scaffold
 
@@ -536,4 +536,4 @@ Self-service, per admin, in MongoDB — the Admin sheet is out-of-band only and 
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 133 | Pending | `data-model.md`, `api-spec.md`, `backend.md`, `ui-ux.md`, `database.md` updated for the new collections, endpoints, and ownership rules | The documented behaviour matches the shipped code |
+| 133 | Done | `data-model.md`, `api-spec.md`, `backend.md`, `ui-ux.md`, `database.md` updated for the new collections, endpoints, and ownership rules | The documented behaviour matches the shipped code |

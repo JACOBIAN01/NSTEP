@@ -4,7 +4,7 @@
 
 Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to `test`). The test suite (see [architecture.md](architecture.md#testing)) runs against an isolated `nstep_test` database on the same cluster — same schemas, never touched by the running application, never containing real student data.
 
-**Collection naming note**: the section headers below (`admin_config`, `sync_failures`) are the conceptual names used throughout this project's docs and ADRs. Mongoose's default pluralization actually names the underlying collections `adminconfigs` and `syncfailures` (no explicit `collection:` option is set on either schema) — `slots` and `bookings` happen to already match. If you're inspecting the database directly (`mongosh`, Compass), look for the pluralized names.
+**Collection naming note**: the section headers below (`admin_config`, `sync_failures`, `schedule_locks`, `admin_settings`) are the conceptual names used throughout this project's docs and ADRs. Mongoose's default pluralization actually names the underlying collections `adminconfigs`, `syncfailures`, `schedulelocks` and `adminsettings` (no explicit `collection:` option is set on any of these schemas) — `slots` and `bookings` happen to already match. If you're inspecting the database directly (`mongosh`, Compass), look for the pluralized names.
 
 ### `slots`
 | field | type | notes |
@@ -16,11 +16,13 @@ Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to 
 | `startMinute` | number (0/15/30/45) | quarter-hour granularity; defaults to `0` |
 | `endMinute` | number (0/15/30/45) | always equals `startMinute` — a slot is exactly an hour |
 | `batchId` | ObjectId (ref `admin_config`) | the release that first created this slot; set once via `$setOnInsert`, never changed by a later re-release |
+| `adminUsername` | string | the releasing admin; set once at release, the same snapshot treatment as `batchId` — the ownership boundary every admin-scoped read/write checks against |
+| `adminName` | string | display snapshot of that admin's name at release time; may go stale if the admin is later renamed in the `Admin` tab, an accepted tradeoff for not joining through `batchId` on every slot listing |
 | `isOpenByAdmin` | boolean | default `false` — nothing is bookable until admin flips this |
 | `bookedCount` | number | default `0`; atomically incremented on booking, the concurrency-safe capacity gate (see architecture.md) |
 | `createdAt` | Date | |
 
-Unique index: `(date, startHour, startMinute)`. This supersedes a `(date, startHour)` index, which would reject a 10:15 slot on a date that already has a 10:00 one — `server/scripts/migrateSlotStartMinute.js` drops it.
+Unique index: `(adminUsername, date, startHour, startMinute)`. This supersedes a `(date, startHour, startMinute)` index, which would let only one admin ever release a given date and time — two different admins releasing the identical slot independently is expected, not an error. `server/scripts/migrateSlotAdminOwnership.js` backfills pre-existing slots and swaps the index, mirroring how `migrateSlotStartMinute.js` handled the earlier index change.
 
 `startMinute` defaults to `0`, so a slot document written before quarter-hour starts existed still means exactly what it meant. Slots may now overlap (10:00 and 10:15 are both an hour long); the admin decides what to release, and nothing rejects an overlap.
 
@@ -62,6 +64,8 @@ An append-only record of admin actions. Two document types share the collection,
 ```
 Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
 
+`changedBy` already records the acting admin's username on every document here, which is what scopes batches per admin — `listBatches`/`getCoverage` filter on it directly; no separate ownership field was needed for multi-admin support.
+
 ### `login_attempts`
 
 Failed login attempts, so a run of wrong passwords can be slowed down.
@@ -92,6 +96,31 @@ Keyed on the submitted username regardless of whether it resolves, so the endpoi
 | `resolvedAt` | Date \| null | `null` until a retry succeeds |
 
 Index: `resolvedAt` (supports the retry job's `{ resolvedAt: null }` query). Written by `bookingService.bookSlot` on a failed fire-and-forget append; drained by `sheetsSyncService.retryFailedSyncs`, called from `GET /api/cron/retry-sync` (see [api-spec.md](api-spec.md#cron)).
+
+### `schedule_locks`
+One row per quarter-hour a booking occupies, so a genuine cross-admin viva time overlap becomes a real database conflict rather than a read-then-write app-level check — the same atomic treatment already given to capacity and same-batch double-booking (see [`architecture.md`](architecture.md) for why that matters under concurrency).
+
+| field | type | notes |
+|---|---|---|
+| `_id` | ObjectId | |
+| `studentUsername` | string | |
+| `date` | string (`YYYY-MM-DD`, IST) | same meaning as `slots.date` |
+| `tick` | number (0-1425) | minutes past midnight, quarter-hour aligned |
+| `bookingId` | ObjectId (ref `bookings`) | the booking that claimed this tick; lets removal be one `deleteMany({ bookingId })` rather than recomputing which ticks a since-deleted slot occupied |
+
+Unique index: `(studentUsername, date, tick)`. A 1-hour slot starting at minute `m` occupies exactly `[m, m+15, m+30, m+45]` — `bookSlot` inserts those four rows in the same transaction as the booking; a duplicate-key error means this student already holds a booking (under any admin) whose time overlaps this one, and the whole transaction — including the capacity increment — rolls back. `deleteSlot` and `removeBooking` delete the matching rows in their own existing transactions. `listOpenSlots` reads the same collection to mark a slot `blockedByOtherBooking` before a student even tries to book it, so the write-path check and the read-side display can never drift apart.
+
+### `admin_settings`
+Per-admin operational config — currently just the Meet link each admin manages for their own sessions. Distinct from `admin_config` (whose types are each a one-time audit record) and from the `Admin` sheet tab (identity, read live at login, never written by the app): a Meet link changes far more often than either and has no audit-trail need of its own.
+
+| field | type | notes |
+|---|---|---|
+| `_id` | ObjectId | |
+| `adminUsername` | string | unique — one document per admin |
+| `meetLink` | string | empty string means no link set; never `null` |
+| `updatedAt` | Date | |
+
+Unique index: `adminUsername`. `GET`/`PUT /api/admin/settings/meet-link` are scoped to the authenticated admin with no id in the route, so an admin can only ever read or write their own document.
 
 ## Google Sheets
 
@@ -125,9 +154,11 @@ A present student who genuinely scored zero on everything is distinguishable fro
 The two evaluations, their per-criterion maxima, and the column each field occupies are defined once in [`server/src/config/rubrics.js`](../server/src/config/rubrics.js) — Mid-Point is 5 × 10 = 50, Final is 15/10/15/15/15 = 70. Every column is named there rather than derived as an offset from a starting letter, because an off-by-one in that arithmetic would write into the neighbouring evaluation's columns. The header row written by `scripts/setupSheets.js` comes from the same map, with an assertion that the two cannot disagree in width.
 
 ### `Admin` tab
-| username | password |
-|---|---|
+| username | password | name |
+|---|---|---|
 Admin-managed directly in the sheet, read live on every admin login. There is no environment-variable fallback — `ADMIN_PASSWORD` no longer gates login. Adding or removing an administrator is a sheet edit, not a redeploy.
+
+`name` is the display label students see on that admin's slots and bookings (`Slot.adminName`, stamped once at release — see above). It rides in the JWT after login rather than being cached anywhere or re-read from the sheet per request, since `GET /admin/me` is called on every admin page load and a live sheet read there would repeat the exact quota risk login throttling exists to prevent. A blank cell falls back to the username rather than blocking login, the same tolerance already given to a student's blank `studentName` in the `Credentials` tab below.
 
 ### `Credentials` tab
 | username | password | studentName | userId | enrollmentNo | email |
