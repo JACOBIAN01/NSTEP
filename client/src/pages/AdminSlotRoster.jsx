@@ -49,9 +49,18 @@ const BADGE_TONE = {
   unknown: 'booked',
 }
 
-function StudentMarksCard({ student, status, criteria, scores, onChange, disabled }) {
-  const complete = criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
-  const total = criteria.reduce((sum, c) => sum + (Number(scores[c.key]) || 0), 0)
+function StudentMarksCard({
+  student,
+  status,
+  criteria,
+  scores,
+  absent,
+  onChange,
+  onAttendanceChange,
+  disabled,
+}) {
+  const complete = absent || criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
+  const total = absent ? 0 : criteria.reduce((sum, c) => sum + (Number(scores[c.key]) || 0), 0)
   const maxTotal = criteria.reduce((sum, c) => sum + c.max, 0)
 
   return (
@@ -74,6 +83,7 @@ function StudentMarksCard({ student, status, criteria, scores, onChange, disable
             {student.viva.startLabel} - {student.viva.endLabel}
             {STATUS_LABELS[status] && ` · ${STATUS_LABELS[status]}`}
           </Badge>
+          {absent && <Badge tone="danger">Absent</Badge>}
           {student.inDirectory && (
             <Link to={`/admin/students/${student.userId}`}>
               <Button variant="ghost" size="sm">
@@ -86,6 +96,31 @@ function StudentMarksCard({ student, status, criteria, scores, onChange, disable
 
       {student.inDirectory ? (
         <>
+          <fieldset className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <legend className="sr-only">Attendance for {student.name || student.userId}</legend>
+            <span className="text-sm text-ink">Attendance</span>
+            {[
+              { value: 'Present', label: 'Present' },
+              { value: 'Absent', label: 'Absent' },
+            ].map((option) => (
+              <label
+                key={option.value}
+                className="flex items-center gap-1.5 text-sm text-ink"
+              >
+                <input
+                  type="radio"
+                  name={`${student.userId}-attendance`}
+                  value={option.value}
+                  checked={absent === (option.value === 'Absent')}
+                  disabled={disabled}
+                  onChange={() => onAttendanceChange(option.value)}
+                  className="accent-brand"
+                />
+                {option.label}
+              </label>
+            ))}
+          </fieldset>
+
           <div className="space-y-2">
             {criteria.map((criterion) => (
               <div key={criterion.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -102,8 +137,10 @@ function StudentMarksCard({ student, status, criteria, scores, onChange, disable
                   max={criterion.max}
                   step="1"
                   inputMode="numeric"
-                  disabled={disabled}
-                  value={scores[criterion.key] ?? ''}
+                  disabled={disabled || absent}
+                  // Shows the zeros the server will write for an absent
+                  // student, rather than leaving the row looking unfilled.
+                  value={absent ? 0 : (scores[criterion.key] ?? '')}
                   onChange={(e) => onChange(criterion.key, e.target.value)}
                   className="w-20 rounded-control border border-border bg-surface px-2 py-1.5 text-right text-sm transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none disabled:opacity-50"
                 />
@@ -149,6 +186,9 @@ export function AdminSlotRoster() {
   // roster during render, so there is no effect copying server data into state
   // and no chance of the two disagreeing.
   const [edits, setEdits] = useState({})
+  // Attendance is a per-student choice rather than a per-criterion one, so it
+  // gets its own map instead of a reserved key inside `edits`.
+  const [attendanceEdits, setAttendanceEdits] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState('')
   const [submitError, setSubmitError] = useState('')
@@ -208,6 +248,21 @@ export function AdminSlotRoster() {
     setEdits((prev) => ({ ...prev, [`${userId}:${key}`]: value }))
   }
 
+  // Derived like the scores are: whatever has been chosen wins, otherwise what
+  // the sheet already records. Absent by omission is impossible — a student
+  // with nothing recorded reads as present, which is the safe default.
+  function isAbsent(student) {
+    const chosen = attendanceEdits[student.userId]
+    if (chosen !== undefined) {
+      return chosen === 'Absent'
+    }
+    return Boolean(evaluation && student.evaluations?.[evaluation.id]?.absent)
+  }
+
+  function updateAttendance(userId, value) {
+    setAttendanceEdits((prev) => ({ ...prev, [userId]: value }))
+  }
+
   const now = clockReading + state.clockOffsetMs
 
   // Each student's own twelve-minute window, not the slot's hour — this page is
@@ -239,6 +294,12 @@ export function AdminSlotRoster() {
     Boolean(evaluation) &&
     markable.length > 0 &&
     markable.every((student) => {
+      // An absent student needs no scores, so a session of no-shows can still
+      // be submitted rather than blocking on inputs that will never be filled.
+      if (isAbsent(student)) {
+        return true
+      }
+
       const scores = scoresFor(student)
       return evaluation.criteria.every((c) => {
         const raw = scores[c.key]
@@ -256,9 +317,16 @@ export function AdminSlotRoster() {
       const result = await api.post(`/admin/slots/${slotId}/marks`, {
         evaluationId,
         marks: markable.map((student) => {
+          if (isAbsent(student)) {
+            // No scores sent at all: the server writes the zeros, so a client
+            // cannot record marks while declaring the student absent.
+            return { userId: student.userId, attendance: 'Absent' }
+          }
+
           const scores = scoresFor(student)
           return {
             userId: student.userId,
+            attendance: 'Present',
             scores: Object.fromEntries(evaluation.criteria.map((c) => [c.key, Number(scores[c.key])])),
           }
         }),
@@ -269,6 +337,7 @@ export function AdminSlotRoster() {
       // Drop the edits so the refreshed server values are what is displayed.
       const roster = await api.get(`/admin/slots/${slotId}/roster`)
       setEdits({})
+      setAttendanceEdits({})
       setState((prev) => ({
         ...prev,
         students: roster.students,
@@ -355,7 +424,9 @@ export function AdminSlotRoster() {
                   status={statusById.get(String(student.bookingId)) ?? 'unknown'}
                   criteria={evaluation.criteria}
                   scores={scoresFor(student)}
+                  absent={isAbsent(student)}
                   onChange={(key, value) => updateScore(student.userId, key, value)}
+                  onAttendanceChange={(value) => updateAttendance(student.userId, value)}
                   disabled={submitting}
                 />
               ))}
