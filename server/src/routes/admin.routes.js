@@ -12,7 +12,7 @@ import {
   deleteSlot,
   getSlotRoster,
 } from '../services/slotService.js'
-import { listSessions } from '../services/bookingService.js'
+import { listSessions, removeBooking } from '../services/bookingService.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
 import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
@@ -67,6 +67,18 @@ router.delete(
   asyncHandler(async (req, res) => {
     const { removedBookings } = await deleteSlot(req.params.id, req.user.username)
     res.json({ success: true, removedBookings })
+  }),
+)
+
+// Removes one student from a slot the slot itself survives — the narrower
+// correction that DELETE /slots/:id was far too blunt for.
+router.delete(
+  '/bookings/:id',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const removed = await removeBooking(req.params.id, req.user.username)
+    res.json({ success: true, ...removed })
   }),
 )
 

@@ -1,9 +1,10 @@
 import mongoose from 'mongoose'
 import { Slot } from '../models/Slot.js'
+import { AdminConfig } from '../models/AdminConfig.js'
 import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { AppError } from '../utils/AppError.js'
-import { appendBookingLog } from './sheetsSyncService.js'
+import { appendBookingLog, deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, slotStartMinutes, slotEndMinutes, instantFor } from './vivaSchedule.js'
 import { EVALUATIONS } from '../config/rubrics.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
@@ -106,6 +107,107 @@ export async function bookSlot(slotId, studentUsername) {
 // an unambiguous, sortable time matters more than a friendly one.
 function formatStartTime(slot) {
   return `${String(slot.startHour).padStart(2, '0')}:${String(slot.startMinute ?? 0).padStart(2, '0')}`
+}
+
+// Same bound and the same reason as the booking transaction: a concurrent
+// booking on this slot writes the same slot document, so the two conflict and
+// one is retried.
+const REMOVAL_TRANSACTION_TIMEOUT_MS = 5000
+
+/**
+ * Drops one student from a slot the slot itself survives.
+ *
+ * The only other deletion path takes the whole slot with every booking on it,
+ * which is far too blunt for correcting one student's mistaken booking.
+ *
+ * Removing frees that student's (batchId, studentUsername) key, so they can
+ * book another slot in the same release — that is the point, not a side effect.
+ * It also compacts the session: the viva windows behind them move twelve
+ * minutes earlier, because those windows are derived from booking order.
+ */
+export async function removeBooking(bookingId, changedBy) {
+  if (!mongoose.isValidObjectId(bookingId)) {
+    throw new AppError('Invalid booking id.', 400, 'VALIDATION_ERROR')
+  }
+
+  const session = await mongoose.startSession()
+  let removed = null
+
+  try {
+    await session.withTransaction(
+      async () => {
+        const booking = await Booking.findById(bookingId).session(session)
+
+        if (!booking) {
+          throw new AppError('Booking not found.', 404, 'NOT_FOUND')
+        }
+
+        const slot = await Slot.findById(booking.slotId).session(session)
+
+        // Written before the delete, inside the same transaction: afterwards
+        // nothing else records that this student held this slot.
+        await AdminConfig.create(
+          [
+            {
+              type: 'booking_removal',
+              data: {
+                bookingId: booking._id,
+                slotId: booking.slotId,
+                date: slot?.date ?? null,
+                startHour: slot?.startHour ?? null,
+                startMinute: slot?.startMinute ?? null,
+                studentUsername: booking.studentUsername,
+                bookedAt: booking.bookedAt,
+              },
+              changedBy,
+            },
+          ],
+          { session },
+        )
+
+        await Booking.deleteOne({ _id: booking._id }).session(session)
+
+        // Atomic, and in the same transaction as the delete, so bookedCount can
+        // never drift from the number of bookings. The $gt guard is what stops
+        // a double removal driving it negative — the schema's min is a document
+        // validator and does not apply to an update like this.
+        await Slot.updateOne(
+          { _id: booking.slotId, bookedCount: { $gt: 0 } },
+          { $inc: { bookedCount: -1 } },
+        ).session(session)
+
+        // An unresolved failure row would let the retry job re-append this
+        // booking to the sheet after the cleanup below has already run.
+        await SyncFailure.deleteMany({ bookingId: booking._id }).session(session)
+
+        removed = {
+          bookingId: booking._id.toString(),
+          studentUsername: booking.studentUsername,
+          slotId: booking.slotId.toString(),
+        }
+      },
+      { timeoutMS: REMOVAL_TRANSACTION_TIMEOUT_MS },
+    )
+  } catch (err) {
+    if (err.name === 'MongoOperationTimeoutError') {
+      throw new AppError(
+        'This slot is receiving a lot of requests right now. Please try again in a moment.',
+        503,
+        'REMOVAL_CONTENTION_TIMEOUT',
+      )
+    }
+    throw err
+  } finally {
+    await session.endSession()
+  }
+
+  // Best-effort, after commit: the mirror is not authoritative, so a Sheets
+  // outage must never turn a successful removal into an error for the admin.
+  deleteBookingLogRows([removed.bookingId]).catch((err) => {
+    console.error('Booking log cleanup failed:', err.message)
+  })
+
+  return removed
 }
 
 export async function listMyBookings(studentUsername) {

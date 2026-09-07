@@ -8,6 +8,7 @@ import {
   TEST_ADMIN,
   readBookingLogIds,
   deleteBookingLogRowsByBookingId,
+  createSlot as createSlotWith,
 } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
@@ -17,6 +18,10 @@ const { Booking } = await import('../../src/models/Booking.js')
 let server
 let adminCookie
 let studentCookie
+
+function createSlot(overrides = {}) {
+  return createSlotWith(Slot, overrides)
+}
 
 // Rows this file writes to the real BookingLog tab. The deletion test is meant
 // to remove its own row; this is the net for when it doesn't.
@@ -456,4 +461,129 @@ test('the same start time twice in one day is rejected', async () => {
 
   assert.equal(res.status, 400)
   assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('admin can remove one booking without touching the rest of the slot', async () => {
+  const slot = await createSlot({ startHour: 11, endHour: 12, bookedCount: 0 })
+
+  const mine = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(mine.status, 201)
+  strayBookingLogIds.push(mine.data.booking.id)
+
+  // Two more on the same slot, created directly so they need no credentials.
+  const others = await Booking.create([
+    { slotId: slot._id, studentUsername: 'other-a', batchId: slot.batchId, bookedAt: new Date(Date.now() + 1000) },
+    { slotId: slot._id, studentUsername: 'other-b', batchId: slot.batchId, bookedAt: new Date(Date.now() + 2000) },
+  ])
+  await Slot.updateOne({ _id: slot._id }, { $inc: { bookedCount: 2 } })
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${mine.data.booking.id}`,
+    { method: 'DELETE' },
+    adminCookie,
+  )
+
+  assert.equal(res.status, 200, JSON.stringify(res.data))
+  assert.equal(res.data.studentUsername, 'teststudent')
+
+  // The slot survives, and so do the other two bookings.
+  assert.ok(await Slot.findById(slot._id), 'the slot itself must survive')
+  assert.equal(await Booking.countDocuments({ slotId: slot._id }), 2)
+  assert.equal(
+    await Booking.countDocuments({ _id: { $in: others.map((b) => b._id) } }),
+    2,
+    'the other students must keep their bookings',
+  )
+
+  // bookedCount tracks the surviving bookings, decremented in the same
+  // transaction as the delete.
+  assert.equal((await Slot.findById(slot._id)).bookedCount, 2)
+
+  const audit = await AdminConfig.findOne({ type: 'booking_removal' }).sort({ changedAt: -1 })
+  assert.equal(audit.data.studentUsername, 'teststudent')
+  assert.equal(audit.changedBy, TEST_ADMIN.username)
+  assert.ok(audit.data.bookedAt, 'the audit must record when they had booked')
+})
+
+test('a removed student can book again in the same release', async () => {
+  const batchId = new mongoose.Types.ObjectId()
+  const wrong = await createSlot({ batchId, startHour: 8, endHour: 9 })
+  const right = await createSlot({ batchId, startHour: 9, endHour: 10 })
+
+  const first = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: wrong._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(first.status, 201)
+
+  // Blocked while the wrong booking stands — one per release.
+  const blocked = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: right._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(blocked.status, 409)
+
+  const removed = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${first.data.booking.id}`,
+    { method: 'DELETE' },
+    adminCookie,
+  )
+  assert.equal(removed.status, 200)
+
+  // Freeing the (batchId, studentUsername) key is the point of the feature.
+  const retry = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: right._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(retry.status, 201, 'the freed student must be able to rebook in the same release')
+  strayBookingLogIds.push(retry.data.booking.id)
+})
+
+test('removing a booking rejects a malformed id and an unknown one', async () => {
+  const malformed = await apiRequest(server.baseUrl, '/admin/bookings/not-an-id', { method: 'DELETE' }, adminCookie)
+  assert.equal(malformed.status, 400)
+  assert.equal(malformed.data.error.code, 'VALIDATION_ERROR')
+
+  const unknown = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${new mongoose.Types.ObjectId()}`,
+    { method: 'DELETE' },
+    adminCookie,
+  )
+  assert.equal(unknown.status, 404)
+})
+
+test('a student cannot remove a booking, not even their own', async () => {
+  const slot = await createSlot({ startHour: 13, endHour: 14 })
+  const mine = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(mine.status, 201)
+  strayBookingLogIds.push(mine.data.booking.id)
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${mine.data.booking.id}`,
+    { method: 'DELETE' },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 403)
+  assert.equal(await Booking.countDocuments({ _id: mine.data.booking.id }), 1, 'the booking must survive')
 })

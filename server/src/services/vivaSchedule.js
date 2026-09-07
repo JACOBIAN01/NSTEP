@@ -1,8 +1,12 @@
 // A slot is one hour shared by up to five students, so each student gets a
 // twelve-minute window inside it. The window is derived from booking order
-// rather than stored: nothing about a slot can reorder its bookings, because
-// there is no partial-removal path — only whole-slot deletion, which takes
-// every booking with it.
+// rather than stored.
+//
+// That means removing one student compacts the session: everyone behind them
+// moves twelve minutes earlier. This is deliberate — the windows stay derived,
+// and the student portal and its countdown always show the live time — but it
+// is why the admin is warned before a removal, so the affected students can be
+// told.
 
 export const SLOT_CAPACITY = 5
 export const SLOT_MINUTES = 60

@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**102 / 112 done.** Phases 103-112 remain.
+**104 / 112 done.** Phases 105-112 remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar).
 
@@ -37,7 +37,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Countdown seconds (90) | 90 | — | — |
 | Admin status colouring (91-96) | 91, 92, 93, 94, 95, 96 | — | — |
 | Attendance (97-102) | 97, 98, 99, 100, 101, 102 | — | — |
-| Removing one booking (103-105) | — | — | 103, 104, 105 |
+| Removing one booking (103-105) | 103, 104 | — | 105 |
 | Coverage (106-109) | — | — | 106, 107, 108, 109 |
 | Login throttling (110-112) | — | — | 110, 111, 112 |
 
@@ -419,8 +419,8 @@ The `Students` tab was found holding **315 rows with only `A:D` populated** — 
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 103 | Pending | `AdminConfig`'s type enum gains `booking_removal`; `bookingService.removeBooking` mirrors `deleteSlot`'s transaction — audit doc first, then the booking delete, an **atomic** `bookedCount` decrement guarded by `$gt: 0`, and the booking's `sync_failures`; the `BookingLog` row is pruned after commit, best-effort. `vivaSchedule.js`'s stale comment corrected | `bookedCount` matches the surviving booking count, the audit names the removed student, and a Sheets failure cannot fail a committed removal |
-| 104 | Pending | `DELETE /api/admin/bookings/:id`, admin-only | The freed student can book another slot in the same release; a malformed id is 400, an unknown one 404, a student 403 |
+| 103 | Done | `AdminConfig`'s type enum gains `booking_removal`; `bookingService.removeBooking` mirrors `deleteSlot`'s transaction — audit doc first, then the booking delete, an **atomic** `bookedCount` decrement guarded by `$gt: 0`, and the booking's `sync_failures`; the `BookingLog` row is pruned after commit, best-effort. `vivaSchedule.js`'s stale comment corrected | `bookedCount` matches the surviving booking count, the audit names the removed student, and a Sheets failure cannot fail a committed removal |
+| 104 | Done | `DELETE /api/admin/bookings/:id`, admin-only | The freed student can book another slot in the same release; a malformed id is 400, an unknown one 404, a student 403 |
 | 105 | Pending | Client: a Remove action per roster card behind a confirm dialog, following `ConfirmDeleteDialog`'s pattern — naming the student, warning that later students move earlier, and reporting its own errors inside the panel | The other four bookings survive and the roster reflects the new windows without a reload |
 
 ## Coverage
