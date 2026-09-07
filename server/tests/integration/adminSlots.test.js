@@ -94,11 +94,11 @@ test('admin can release slots for an explicit, arbitrary date range', async () =
 
 test('admin can give different days different hours in one release', async () => {
   const res = await release([
-    { date: '2027-04-01', hourBlocks: [{ startHour: 9, endHour: 10 }] },
+    { date: '2027-04-01', hourBlocks: [{ startHour: 11, endHour: 12 }] },
     {
       date: '2027-04-02',
       hourBlocks: [
-        { startHour: 9, endHour: 10 },
+        { startHour: 11, endHour: 12 },
         { startHour: 14, endHour: 15 },
       ],
     },
@@ -110,7 +110,7 @@ test('admin can give different days different hours in one release', async () =>
   assert.equal(slots.length, 3)
   assert.deepEqual(
     slots.map((s) => `${s.date} ${s.startHour}`),
-    ['2027-04-01 9', '2027-04-02 9', '2027-04-02 14'],
+    ['2027-04-01 11', '2027-04-02 11', '2027-04-02 14'],
   )
 })
 
@@ -139,6 +139,22 @@ test('release rejects an invalid hour block partway through and writes nothing a
   assert.equal(res.status, 400)
   assert.equal(res.data.error.code, 'VALIDATION_ERROR')
   assert.equal(await Slot.countDocuments({}), 0, 'the whole call must fail closed, not partially write')
+})
+
+test('release accepts the viva-day boundary hours and rejects outside them', async () => {
+  const earliest = await release([{ date: '2027-06-03', hourBlocks: [{ startHour: 10, endHour: 11 }] }])
+  assert.equal(earliest.status, 200, 'the earliest valid start, 10 AM, must be accepted')
+
+  const latest = await release([{ date: '2027-06-04', hourBlocks: [{ startHour: 19, endHour: 20 }] }])
+  assert.equal(latest.status, 200, 'the latest valid start, 7 PM, must be accepted')
+
+  const tooEarly = await release([{ date: '2027-06-05', hourBlocks: [{ startHour: 9, endHour: 10 }] }])
+  assert.equal(tooEarly.status, 400)
+  assert.equal(tooEarly.data.error.code, 'VALIDATION_ERROR')
+
+  const tooLate = await release([{ date: '2027-06-06', hourBlocks: [{ startHour: 20, endHour: 21 }] }])
+  assert.equal(tooLate.status, 400)
+  assert.equal(tooLate.data.error.code, 'VALIDATION_ERROR')
 })
 
 test('release rejects a range longer than the safety cap', async () => {
@@ -485,7 +501,7 @@ test('two slots an hour apart in start minute coexist on one date', async () => 
 })
 
 test('an omitted start minute still means on the hour', async () => {
-  const res = await release([{ date: '2027-08-13', hourBlocks: [{ startHour: 9, endHour: 10 }] }])
+  const res = await release([{ date: '2027-08-13', hourBlocks: [{ startHour: 11, endHour: 12 }] }])
   assert.equal(res.status, 200)
 
   const list = await apiRequest(server.baseUrl, '/admin/slots', {}, adminCookie)
@@ -497,7 +513,7 @@ test('an omitted start minute still means on the hour', async () => {
 
 test('a start minute off the quarter hour is rejected', async () => {
   const res = await release([
-    { date: '2027-08-14', hourBlocks: [{ startHour: 9, endHour: 10, startMinute: 20, endMinute: 20 }] },
+    { date: '2027-08-14', hourBlocks: [{ startHour: 11, endHour: 12, startMinute: 20, endMinute: 20 }] },
   ])
 
   assert.equal(res.status, 400)
@@ -506,7 +522,7 @@ test('a start minute off the quarter hour is rejected', async () => {
 
 test('a block that does not end on the minute it started is rejected', async () => {
   const res = await release([
-    { date: '2027-08-15', hourBlocks: [{ startHour: 9, endHour: 10, startMinute: 15, endMinute: 30 }] },
+    { date: '2027-08-15', hourBlocks: [{ startHour: 11, endHour: 12, startMinute: 15, endMinute: 30 }] },
   ])
 
   assert.equal(res.status, 400)
@@ -518,8 +534,8 @@ test('the same start time twice in one day is rejected', async () => {
     {
       date: '2027-08-16',
       hourBlocks: [
-        { startHour: 9, endHour: 10, startMinute: 30, endMinute: 30 },
-        { startHour: 9, endHour: 10, startMinute: 30, endMinute: 30 },
+        { startHour: 11, endHour: 12, startMinute: 30, endMinute: 30 },
+        { startHour: 11, endHour: 12, startMinute: 30, endMinute: 30 },
       ],
     },
   ])
@@ -579,7 +595,7 @@ test('admin can remove one booking without touching the rest of the slot', async
 test('a removed student can book again in the same release', async () => {
   const batchId = new mongoose.Types.ObjectId()
   const wrong = await createSlot({ batchId, startHour: 8, endHour: 9 })
-  const right = await createSlot({ batchId, startHour: 9, endHour: 10 })
+  const right = await createSlot({ batchId, startHour: 11, endHour: 12 })
 
   const first = await apiRequest(
     server.baseUrl,
@@ -682,7 +698,7 @@ test('a second admin is blocked from every one of admin A\'s resources, end to e
     '/admin/slots/release',
     {
       method: 'POST',
-      body: JSON.stringify({ days: [{ date: '2027-10-04', hourBlocks: [{ startHour: 9, endHour: 10 }] }] }),
+      body: JSON.stringify({ days: [{ date: '2027-10-04', hourBlocks: [{ startHour: 11, endHour: 12 }] }] }),
     },
     adminCookie,
   )

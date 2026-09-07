@@ -63,8 +63,8 @@ async function release(date, hours) {
 }
 
 test('a release is listed with its seat count, newest first', async () => {
-  const older = await release('2027-11-01', [9, 10])
-  const newer = await release('2027-11-02', [9, 10, 11])
+  const older = await release('2027-11-01', [11, 12])
+  const newer = await release('2027-11-02', [11, 12, 13])
 
   const res = await apiRequest(server.baseUrl, '/admin/batches', {}, adminCookie)
   assert.equal(res.status, 200)
@@ -82,7 +82,7 @@ test('a release is listed with its seat count, newest first', async () => {
 })
 
 test('coverage reports who holds no booking in the release', async () => {
-  const batchId = await release('2027-11-03', [9, 10])
+  const batchId = await release('2027-11-03', [11, 12])
 
   const before = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${batchId}`, {}, adminCookie)
   assert.equal(before.status, 200)
@@ -120,8 +120,8 @@ test('coverage reports who holds no booking in the release', async () => {
 })
 
 test('coverage is per release, so booking one batch leaves the other short', async () => {
-  const mine = await release('2027-11-04', [9])
-  const other = await release('2027-11-05', [9])
+  const mine = await release('2027-11-04', [11])
+  const other = await release('2027-11-05', [11])
 
   const slot = await Slot.findOne({ batchId: mine })
   await apiRequest(
@@ -140,7 +140,7 @@ test('coverage is per release, so booking one batch leaves the other short', asy
 })
 
 test('a booked id with no directory row is reported, never silently dropped', async () => {
-  const batchId = await release('2027-11-06', [9])
+  const batchId = await release('2027-11-06', [11])
   const slot = await Slot.findOne({ batchId })
 
   // Only possible if the Credentials and Students tabs have drifted apart.
@@ -169,7 +169,7 @@ test('coverage rejects a missing, malformed or unknown batch', async () => {
 })
 
 test('a different admin never sees another admin\'s batches or coverage', async () => {
-  const batchId = await release('2027-11-05', [9, 10])
+  const batchId = await release('2027-11-05', [11, 12])
   const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
 
   const batches = await apiRequest(server.baseUrl, '/admin/batches', {}, otherAdminCookie)

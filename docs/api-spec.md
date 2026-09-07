@@ -279,9 +279,9 @@ Request body:
   ]
 }
 ```
-Any calendar date is allowed — there is no day-of-week restriction. Validation: `days` must be a non-empty array of at most 90 entries; no two entries may repeat the same `date`; each `date` must be a real calendar date on or after today (IST); each entry's `hourBlocks` must be a non-empty array whose blocks each have an integer `startHour` 0-22 with `endHour === startHour + 1`, a `startMinute` of `0`/`15`/`30`/`45` with `endMinute === startMinute`, and no duplicate *start time* within the day.
+Any calendar date is allowed — there is no day-of-week restriction. Validation: `days` must be a non-empty array of at most 90 entries; no two entries may repeat the same `date`; each `date` must be a real calendar date on or after today (IST); each entry's `hourBlocks` must be a non-empty array whose blocks each have an integer `startHour` 10-19 (vivas run 10 AM to 7 PM) with `endHour === startHour + 1`, a `startMinute` of `0`/`15`/`30`/`45` with `endMinute === startMinute`, and no duplicate *start time* within the day.
 
-`startMinute`/`endMinute` may be omitted, meaning on the hour. `startHour` stays capped at 22 because a slot is still exactly an hour, so the latest start is 22:45 and the latest end 23:45. Two blocks that overlap (10:00 and 10:15) are both accepted — releasing overlapping slots is an admin decision, not a validation error. The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
+`startMinute`/`endMinute` may be omitted, meaning on the hour. `startHour` is bounded to 10-19 so every slot falls inside the 10 AM-8 PM viva day; the latest start is 7 PM (19:45 at the latest quarter-hour), ending by 8 PM. Two blocks that overlap (10:00 and 10:15) are both accepted — releasing overlapping slots is an admin decision, not a validation error. The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
 
 Success — `200`: `{ "success": true, "batchId": "ObjectId", "slotCount": 3 }` — `slotCount` counts (date × hour-block) pairs processed, not distinct dates.
 

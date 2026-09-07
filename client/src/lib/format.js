@@ -43,10 +43,16 @@ export function formatSlotRange(slot) {
   return `${formatDate(slot.date)}, ${formatSlotTimes(slot)}`
 }
 
-// Quarter-hour start times an admin can release, as minutes past midnight.
-// Capped at 22:45 so a one-hour slot still ends within the day, which is the
+// Quarter-hour start times an admin can release. Vivas run 10 AM to 7 PM —
+// 19:00 is the last valid start, still ending within the day at 8 PM — the
 // same bound the server enforces.
-export const START_TIME_OPTIONS = Array.from({ length: 23 * 4 }, (_, i) => i * 15).map((minutes) => ({
+const FIRST_START_MINUTES = 10 * 60
+const LAST_START_MINUTES = 19 * 60
+
+export const START_TIME_OPTIONS = Array.from(
+  { length: (LAST_START_MINUTES - FIRST_START_MINUTES) / 15 + 1 },
+  (_, i) => FIRST_START_MINUTES + i * 15,
+).map((minutes) => ({
   minutes,
   hour: Math.floor(minutes / 60),
   minute: minutes % 60,
