@@ -22,7 +22,7 @@ import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
 const router = Router()
 
 router.get('/me', authGuard, adminGuard, (req, res) => {
-  res.json({ role: req.user.role, username: req.user.username })
+  res.json({ role: req.user.role, username: req.user.username, name: req.user.name })
 })
 
 router.get(
@@ -222,10 +222,15 @@ router.post(
 
     await clearFailures('admin', username)
 
-    const token = signToken({ role: 'admin', username: admin.username })
+    // The display name rides in the JWT rather than being re-read from the
+    // sheet or cached in Mongo — /admin/me is hit on every admin page load, so
+    // a live sheet read there would repeat the exact quota risk throttling
+    // exists to prevent. It goes stale only until the admin's next login,
+    // same as how a student's name already works.
+    const token = signToken({ role: 'admin', username: admin.username, name: admin.name })
     setAuthCookie(res, token)
 
-    res.json({ success: true, role: 'admin', username: admin.username })
+    res.json({ success: true, role: 'admin', username: admin.username, name: admin.name })
   }),
 )
 

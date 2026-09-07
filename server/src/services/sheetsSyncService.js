@@ -49,13 +49,16 @@ export async function verifyCredentials(username, password) {
 
 // Admin credentials live in their own tab so an administrator is never a row in
 // the student directory. Same shape as the student read, and the same
-// constant-time comparison.
+// constant-time comparison. Column C (name) is what lets a student tell one
+// admin's released slots apart from another's; a blank cell falls back to the
+// username rather than blocking login over a data-entry gap, the same
+// tolerance already given to a student's blank studentName above.
 export async function verifyAdminCredentials(username, password) {
   const sheets = getSheetsClient()
   const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
   const { data } = await withTimeout(
-    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Admin!A2:B' }),
+    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Admin!A2:C' }),
     'Sheets admin credential read',
   )
 
@@ -66,7 +69,7 @@ export async function verifyAdminCredentials(username, password) {
     return null
   }
 
-  return { username: match[0] }
+  return { username: match[0], name: match[2] || match[0] }
 }
 
 export async function appendBookingLog({

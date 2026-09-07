@@ -40,7 +40,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Removing one booking (103-105) | 103, 104, 105 | — | — |
 | Coverage (106-109) | 106, 107, 108, 109 | — | — |
 | Login throttling (110-112) | 110, 111, 112 | — | — |
-| Multi-admin: admin name (113-115) | — | — | 113, 114, 115 |
+| Multi-admin: admin name (113-115) | 113, 114 | — | 115 |
 | Multi-admin: slot ownership (116-119) | — | — | 116, 117, 118, 119 |
 | Multi-admin: display + overlap (120-124) | — | — | 120, 121, 122, 123, 124 |
 | Multi-admin: session/coverage/marks isolation (125-128) | — | — | 125, 126, 127, 128 |
@@ -483,8 +483,8 @@ The Admin sheet gains a `Name` column, read live at login exactly like today and
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 113 | Pending | `verifyAdminCredentials` reads `Admin!A2:C`, returns `{ username, name }` | A blank name fails the same way a missing password does; an admin with a name logs in with it |
-| 114 | Pending | The JWT and the login response carry `name`; `GET /admin/auth/me` returns `{ role, username, name }` | The claim survives a request round-trip without a second Sheets or Mongo read |
+| 113 | Done | `verifyAdminCredentials` reads `Admin!A2:C`, returns `{ username, name }` | A blank name falls back to the username (same tolerance already given to a student's blank `studentName`, so a data-entry gap never locks an admin out); a name in the sheet is used as-is |
+| 114 | Done | The JWT and the login response carry `name`; `GET /admin/auth/me` returns `{ role, username, name }` | The claim survives a request round-trip without a second Sheets or Mongo read |
 | 115 | Pending | `AdminShell` shows the signed-in admin's name instead of the hard-coded "Administrator"; `ui-ux.md` rule 12 updated to match | The nav bar reads the real name; the doc no longer says admins have no username |
 
 ### Slot ownership

@@ -67,6 +67,20 @@ test('a successful admin login reports the signed-in username', async () => {
   assert.equal(me.data.username, TEST_ADMIN.username, 'the JWT must carry the admin identity')
 })
 
+test('admin login and /me both carry a non-empty display name', async () => {
+  const login = await apiRequest(server.baseUrl, '/admin/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(TEST_ADMIN),
+  })
+  assert.equal(login.status, 200)
+  assert.equal(typeof login.data.name, 'string')
+  assert.ok(login.data.name.length > 0, 'a blank Name column must fall back to the username, never empty')
+
+  const me = await apiRequest(server.baseUrl, '/admin/me', {}, login.cookie)
+  assert.equal(me.status, 200)
+  assert.equal(me.data.name, login.data.name, 'the name in the JWT must match what login returned')
+})
+
 test('student login succeeds against the real, live-verified Sheet credentials', async () => {
   const res = await apiRequest(server.baseUrl, '/auth/login', {
     method: 'POST',
