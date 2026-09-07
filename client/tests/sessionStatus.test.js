@@ -4,7 +4,6 @@ import {
   statusesFor,
   statusTickIntervalFor,
   markedStateOfSession,
-  isTerminal,
   STATUS_LABELS,
   NEAR_BOUNDARY_MS,
   FINE_TICK_MS,
@@ -116,13 +115,10 @@ test('ticking is fine only near a boundary', () => {
   assert.equal(statusTickIntervalFor({ nextBoundaryMs: 1_000 }), FINE_TICK_MS)
 })
 
-test('every renderable status has a label, and terminal ones cannot change', () => {
+test('every renderable status has a label', () => {
   for (const status of ['ongoing', 'next', 'scheduled', 'done', 'unmarked']) {
     assert.ok(STATUS_LABELS[status], `${status} needs a word, since colour alone is not allowed`)
   }
-
-  assert.ok(isTerminal('done') && isTerminal('unmarked') && isTerminal('unknown'))
-  assert.ok(!isTerminal('ongoing') && !isTerminal('next') && !isTerminal('scheduled'))
 })
 
 const sessionOf = (...students) => ({ students })

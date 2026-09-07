@@ -17,11 +17,6 @@ export const STATUS_LABELS = {
   unmarked: 'Marks pending',
 }
 
-// Statuses that can no longer change on their own. `unmarked` is terminal
-// because marks move only through a submit, which refetches, never through a
-// tick.
-const TERMINAL = new Set(['done', 'unmarked', 'unknown'])
-
 /**
  * Statuses for a list of timed items against `now` (epoch ms).
  *
@@ -98,10 +93,6 @@ export function statusTickIntervalFor({ nextBoundaryMs }) {
   }
 
   return nextBoundaryMs <= NEAR_BOUNDARY_MS ? FINE_TICK_MS : COARSE_TICK_MS
-}
-
-export function isTerminal(status) {
-  return TERMINAL.has(status)
 }
 
 /**
