@@ -50,7 +50,7 @@ test('deletes the slot and every booking on it', async () => {
   await bookingFor(slot, 'alice')
   await bookingFor(slot, 'bob')
 
-  const result = await deleteSlot(slot._id.toString(), 'admin')
+  const result = await deleteSlot(slot._id.toString(), 'testadmin')
 
   assert.equal(result.removedBookings, 2)
   assert.equal(await Slot.countDocuments({ _id: slot._id }), 0)
@@ -64,7 +64,7 @@ test('leaves other slots and their bookings untouched', async () => {
   await bookingFor(target, 'alice')
   await bookingFor(other, 'bob')
 
-  await deleteSlot(target._id.toString(), 'admin')
+  await deleteSlot(target._id.toString(), 'testadmin')
 
   assert.equal(await Slot.countDocuments({ _id: other._id }), 1)
   assert.equal(await Booking.countDocuments({ slotId: other._id }), 1)
@@ -74,11 +74,11 @@ test('records who was removed in a slot_deletion audit doc', async () => {
   const slot = await createSlot({ bookedCount: 1 })
   const booking = await bookingFor(slot, 'alice')
 
-  await deleteSlot(slot._id.toString(), 'admin')
+  await deleteSlot(slot._id.toString(), 'testadmin')
 
   const audit = await AdminConfig.findOne({ type: 'slot_deletion' })
   assert.ok(audit, 'a slot_deletion doc must exist')
-  assert.equal(audit.changedBy, 'admin')
+  assert.equal(audit.changedBy, 'testadmin')
   assert.equal(audit.data.slotId.toString(), slot._id.toString())
   assert.equal(audit.data.date, slot.date)
   assert.equal(audit.data.startHour, slot.startHour)
@@ -96,14 +96,14 @@ test('records who was removed in a slot_deletion audit doc', async () => {
 test('deleting a slot with no bookings still succeeds and reports zero', async () => {
   const slot = await createSlot()
 
-  const result = await deleteSlot(slot._id.toString(), 'admin')
+  const result = await deleteSlot(slot._id.toString(), 'testadmin')
 
   assert.equal(result.removedBookings, 0)
   assert.equal(await Slot.countDocuments({ _id: slot._id }), 0)
 })
 
 test('rejects an unknown slot id', async () => {
-  await assert.rejects(deleteSlot(new mongoose.Types.ObjectId().toString(), 'admin'), (err) => {
+  await assert.rejects(deleteSlot(new mongoose.Types.ObjectId().toString(), 'testadmin'), (err) => {
     assert.ok(err instanceof AppError)
     assert.equal(err.code, 'NOT_FOUND')
     assert.equal(err.statusCode, 404)
@@ -112,7 +112,7 @@ test('rejects an unknown slot id', async () => {
 })
 
 test('rejects a malformed slot id before touching the database', async () => {
-  await assert.rejects(deleteSlot('not-an-object-id', 'admin'), (err) => {
+  await assert.rejects(deleteSlot('not-an-object-id', 'testadmin'), (err) => {
     assert.ok(err instanceof AppError)
     assert.equal(err.code, 'VALIDATION_ERROR')
     assert.equal(err.statusCode, 400)
@@ -131,7 +131,7 @@ test('a failure partway through rolls back the bookings and the audit doc', asyn
     throw new Error('simulated database failure')
   })
 
-  await assert.rejects(deleteSlot(slot._id.toString(), 'admin'), /simulated database failure/)
+  await assert.rejects(deleteSlot(slot._id.toString(), 'testadmin'), /simulated database failure/)
 
   mock.restoreAll()
 
@@ -153,7 +153,7 @@ test('a student freed by a deletion can book another slot in the same release', 
     return true
   })
 
-  await deleteSlot(doomed._id.toString(), 'admin')
+  await deleteSlot(doomed._id.toString(), 'testadmin')
 
   const rebooking = await bookSlot(survivor._id.toString(), 'alice')
   assert.equal(rebooking.slotId.toString(), survivor._id.toString())
@@ -170,7 +170,7 @@ test('drops unresolved sync_failures for the deleted bookings, leaving others al
     { bookingId: unrelatedBookingId, payload: {}, attempts: 1, lastError: 'boom' },
   ])
 
-  await deleteSlot(slot._id.toString(), 'admin')
+  await deleteSlot(slot._id.toString(), 'testadmin')
 
   assert.equal(
     await SyncFailure.countDocuments({ bookingId: booking._id }),
@@ -187,7 +187,7 @@ test('succeeds even though the booking-log cleanup cannot reach Sheets', async (
   const slot = await createSlot({ bookedCount: 1 })
   await bookingFor(slot, 'alice')
 
-  const result = await deleteSlot(slot._id.toString(), 'admin')
+  const result = await deleteSlot(slot._id.toString(), 'testadmin')
 
   assert.equal(result.removedBookings, 1)
   assert.equal(await Slot.countDocuments({ _id: slot._id }), 0)

@@ -62,7 +62,7 @@ router.patch(
       throw new AppError('isOpenByAdmin must be a boolean.', 400, 'VALIDATION_ERROR')
     }
 
-    const slot = await setSlotOpenState(req.params.id, isOpenByAdmin)
+    const slot = await setSlotOpenState(req.params.id, isOpenByAdmin, req.user.username)
     res.json({ slot })
   }),
 )

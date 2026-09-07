@@ -9,6 +9,7 @@ import {
   readBookingLogIds,
   deleteBookingLogRowsByBookingId,
   createSlot as createSlotWith,
+  signAdminCookie,
 } from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
@@ -195,6 +196,53 @@ test('admin can toggle a slot closed and back open', async () => {
   )
   assert.equal(reopen.status, 200)
   assert.equal(reopen.data.slot.isOpenByAdmin, true)
+})
+
+test('a different admin cannot toggle another admin\'s slot', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
+  const slot = await Slot.create({
+    date: '2025-09-13',
+    startHour: 10,
+    endHour: 11,
+    batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
+    isOpenByAdmin: true,
+    bookedCount: 0,
+  })
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}`,
+    { method: 'PATCH', body: JSON.stringify({ isOpenByAdmin: false }) },
+    otherAdminCookie,
+  )
+  assert.equal(res.status, 403)
+  assert.equal(res.data.error.code, 'FORBIDDEN')
+
+  const unchanged = await Slot.findById(slot._id)
+  assert.equal(unchanged.isOpenByAdmin, true, 'the rejected toggle must not have taken effect')
+})
+
+test('a different admin cannot delete another admin\'s slot', async () => {
+  const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
+  const slot = await Slot.create({
+    date: '2027-08-09',
+    startHour: 10,
+    endHour: 11,
+    batchId: config._id,
+    adminUsername: TEST_ADMIN.username,
+    adminName: 'Test Admin',
+    isOpenByAdmin: true,
+    bookedCount: 0,
+  })
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await removeSlot(slot._id, otherAdminCookie)
+  assert.equal(res.status, 403)
+  assert.equal(res.data.error.code, 'FORBIDDEN')
+  assert.ok(await Slot.findById(slot._id), 'the rejected delete must not have taken effect')
 })
 
 test('toggling a slot rejects a non-boolean isOpenByAdmin', async () => {

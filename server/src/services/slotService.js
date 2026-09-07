@@ -8,6 +8,18 @@ import { deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, slotStartMinutes, instantFor } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 
+// Each admin manages only their own slots. Deliberately silent when the slot
+// doesn't exist at all — the caller is expected to have already tried (and
+// failed) the operation it actually wants, and reports that as its own 404;
+// this only ever escalates an existing slot belonging to someone else to 403.
+async function assertSlotOwnership(slotId, adminUsername) {
+  const slot = await Slot.findById(slotId, 'adminUsername')
+
+  if (slot && slot.adminUsername !== adminUsername) {
+    throw new AppError('This slot belongs to another admin.', 403, 'FORBIDDEN')
+  }
+}
+
 function toSlotDTO(slot) {
   return {
     id: slot._id,
@@ -251,6 +263,10 @@ export async function deleteSlot(slotId, changedBy) {
           throw new AppError('Slot not found.', 404, 'NOT_FOUND')
         }
 
+        if (slot.adminUsername !== changedBy) {
+          throw new AppError('This slot belongs to another admin.', 403, 'FORBIDDEN')
+        }
+
         const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt').session(session)
         const bookingIds = bookings.map((b) => b._id)
 
@@ -311,14 +327,15 @@ export async function deleteSlot(slotId, changedBy) {
   return { removedBookings: removedBookingIds.length }
 }
 
-export async function setSlotOpenState(slotId, isOpenByAdmin) {
+export async function setSlotOpenState(slotId, isOpenByAdmin, adminUsername) {
   if (!mongoose.isValidObjectId(slotId)) {
     throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
   }
 
-  const slot = await Slot.findByIdAndUpdate(slotId, { isOpenByAdmin }, { new: true })
+  const slot = await Slot.findOneAndUpdate({ _id: slotId, adminUsername }, { isOpenByAdmin }, { new: true })
 
   if (!slot) {
+    await assertSlotOwnership(slotId, adminUsername)
     throw new AppError('Slot not found.', 404, 'NOT_FOUND')
   }
 

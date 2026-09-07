@@ -11,6 +11,16 @@ export const TEST_DB_NAME = 'nstep_test'
 // sheet rather than an env var, so the suite needs a known row to sign in with.
 export const TEST_ADMIN = { username: 'testadmin', password: 'TestAdmin@1234' }
 
+// A second admin identity for isolation tests. There is only one real row in
+// the live Admin sheet, and adding a second is an out-of-band, manual step —
+// so this signs a token directly rather than logging in, the same shortcut
+// the login-throttle tests already take by seeding Mongo state instead of
+// exercising real logins where the extra Sheets read buys nothing.
+export async function signAdminCookie(username, name) {
+  const { signToken } = await import('../src/auth/jwt.js')
+  return `token=${signToken({ role: 'admin', username, name })}`
+}
+
 // Clears both evaluations' columns for one student, so a directory test starts
 // and finishes with an unmarked row.
 export async function clearStudentMarks(userId) {
