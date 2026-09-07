@@ -10,5 +10,5 @@
     { "src": "/(.*\\.[a-zA-Z0-9]+)$", "dest": "/client/dist/$1" },
     { "src": "/(.*)", "dest": "/client/dist/index.html" }
   ],
-  "crons": [{ "path": "/api/cron/retry-sync", "schedule": "0 * * * *" }]
+  "crons": [{ "path": "/api/cron/retry-sync", "schedule": "0 0 * * *" }]
 }

@@ -44,7 +44,7 @@ It is idempotent: an existing username means that student is already credentiale
 1. Push to the branch Vercel is configured to deploy from (a manual `git push`, per this project's convention — see [CLAUDE.md](../CLAUDE.md)).
 2. Vercel builds `client/` as a static site and `server/api/index.js` as the serverless function, per `vercel.json`.
 3. Verify `GET /api/health` returns `{ "status": "ok" }` on the deployed URL.
-4. Verify the cron job registered: Vercel dashboard → Project → Cron Jobs should show `/api/cron/retry-sync` on the schedule in `vercel.json`. Note: Vercel's Hobby plan restricts cron jobs to once per day regardless of the schedule string — the hourly schedule in `vercel.json` assumes a plan that supports it; adjust if needed.
+4. Verify the cron job registered: Vercel dashboard → Project → Cron Jobs should show `/api/cron/retry-sync` on the schedule in `vercel.json`. The schedule is `0 0 * * *` (once daily, midnight UTC) because Vercel's Hobby plan rejects anything more frequent than once a day — Vercel's own deploy check blocks a build outright if the cron expression would fire more than once daily. This only delays how quickly a failed `BookingLog` mirror write gets retried (see [ADR 0005](architecture-decision-record/0005-async-best-effort-sheets-sync.md)); it never affects booking correctness, since MongoDB is the source of truth. On a plan that supports more frequent crons, this can be tightened (e.g. hourly, `0 * * * *`).
 
 ## One-off migrations
 
