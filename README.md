@@ -1,12 +1,13 @@
 # NSTEP
 
-A slot-booking system built for real concurrency. An administrator pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when more than 100 students attempt to book the same slot simultaneously.
+A slot-booking system built for real concurrency, run by more than one administrator at once. Each admin pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when more than 100 students attempt to book the same slot simultaneously — and a student can never end up double-booked across two admins' overlapping time windows, either.
 
 No self-signup. No client-trusted state. No bookings lost if a third-party API becomes unavailable.
 
 ## Table of contents
 
 - [Why this exists](#why-this-exists)
+- [Engineering process](#engineering-process)
 - [Engineering highlights](#engineering-highlights)
 - [Tech stack](#tech-stack)
 - [Architecture](#architecture)
@@ -19,16 +20,29 @@ No self-signup. No client-trusted state. No bookings lost if a third-party API b
 
 ## Why this exists
 
-Slot release produces a surge in demand rather than a gradual trickle. When the administrator opens a new batch of slots, every student competes for one of five seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
+Slot release produces a surge in demand rather than a gradual trickle. When an administrator opens a new batch of slots, every student competes for one of five seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
+
+## Engineering process
+
+This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent per-admin Meet link — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **133/133 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
+
+The engineering standard each phase is held to is written down once and applied every time, not re-negotiated per pull request:
+
+- **[`CLAUDE.md`](CLAUDE.md)** plus five domain rule files under [`.claude/rules/`](.claude/rules/) (`general`, `backend`, `frontend`, `database`, `ui-ux`, `security`) encode the project's non-negotiables — atomic capacity checks, server-side authorization, the MongoDB/Sheets data-ownership split, the visual token system — as a persistent contract read before every change, not a one-time onboarding doc.
+- **Six accepted [ADRs](docs/architecture-decision-record/)** record why the architecture is shaped the way it is — hybrid datastore, stateless JWT auth, transactional booking, single-function deployment, async Sheets sync, batch-scoped slot release — including the trade-offs rejected, at the time the decision was made.
+- **A custom `/review` command** ([`.claude/commands/review.md`](.claude/commands/review.md)) checks every diff against seven named invariants before it's considered mergeable: no overbooking, no booking on an unopened slot, no client-trusted capacity/eligibility check, no double-booking, Sheets sync that never blocks or loses a booking, credentials that are never cached stale, and typed errors throughout.
+- The result is 190 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
 
 ## Engineering highlights
 
 The parts of this codebase most worth reading first:
 
-- **[`bookingService.bookSlot`](server/src/services/bookingService.js)**: a single MongoDB transaction that atomically gates capacity (`bookedCount < 5`) and rejects double-booking through a unique index on `(slotId, studentUsername)`. The capacity increment is automatically rolled back if the booking insert fails, eliminating the read-then-write race window entirely. See [ADR 0003](docs/architecture-decision-record/0003-atomic-transactional-booking.md).
+- **[`bookingService.bookSlot`](server/src/services/bookingService.js)**: a single MongoDB transaction that atomically gates capacity (`bookedCount < 5`) and rejects double-booking through a unique index on `(batchId, studentUsername)`. The capacity increment is automatically rolled back if the booking insert fails, eliminating the read-then-write race window entirely. See [ADR 0003](docs/architecture-decision-record/0003-atomic-transactional-booking.md).
+- **Cross-admin overlap closed with a second unique constraint, not a read-then-compare.** Once slots are owned by independent admins, a student holding two bookings whose one-hour windows overlap is a race that spans *multiple* slot documents — snapshot isolation alone doesn't serialize it. [`ScheduleLock`](server/src/models/ScheduleLock.js) claims one row per quarter-hour tick a booking occupies, unique on `(studentUsername, date, tick)`, inserted inside the same transaction as the booking — a duplicate key aborts the whole write, capacity increment included.
 - **A reproduced concurrency defect, identified and resolved.** By default, `session.withTransaction()` silently retries a write-conflicted transaction for up to two minutes, a behavior confirmed by inspecting the MongoDB driver source after investigating intermittent test hangs. The fix applies a bounded `timeoutMS`, so a losing request now fails quickly with a typed, retryable error instead of hanging. Documented in [`architecture.md`](docs/architecture.md#bounding-the-transaction-against-contention).
-- **A fire-and-forget synchronization mechanism that cannot lose data.** Every booking is mirrored to a Google Sheet for administrative visibility, but Google Sheets is never on the critical path. A failed append is persisted to a `sync_failures` collection and drained by a scheduled retry job, so a third-party outage degrades reporting latency without ever affecting booking correctness. See [ADR 0005](docs/architecture-decision-record/0005-async-best-effort-sheets-sync.md).
-- **Forty-two tests across three categories, run against one real database.** Unit tests cover every booking rule (including the batch-scoped booking limit), a concurrency test issues twenty genuinely parallel booking requests against a single slot, and integration tests boot the real Express application and exercise it over HTTP. All three suites run against an isolated database on the actual MongoDB Atlas cluster; none rely on mocks. See [Testing](#testing).
+- **A fire-and-forget synchronization mechanism that cannot lose data.** Every booking is mirrored to a Google Sheet for administrative visibility, but Google Sheets is never on the critical path. A failed append is persisted to a `sync_failures` collection and drained by an hourly Vercel Cron job, so a third-party outage degrades reporting latency without ever affecting booking correctness. See [ADR 0005](docs/architecture-decision-record/0005-async-best-effort-sheets-sync.md).
+- **Login throttling keyed on the account, never the IP.** The entire student cohort shares one campus egress address, so IP-based locking would lock out everyone on exam day. [`loginThrottle`](server/src/services/loginThrottle.js) keys a TTL-indexed [`LoginAttempt`](server/src/models/LoginAttempt.js) on the *submitted* username for both student and admin login, checked before the Sheets credential read — so a locked account costs no Sheets quota at all, and a locked real account responds identically to a locked invented one.
+- **Multi-admin isolation, enforced end to end.** Every slot carries the `adminUsername` that released it; every admin-scoped read and write — sessions, coverage, roster, marks, booking removal, student profile lookups — checks it against the authenticated admin's JWT, never a client-supplied id. An [end-to-end isolation sweep](server/tests/integration/) asserts that admin B gets `403`/`404` on every one of admin A's resources by id, not just the happy path.
 
 ## Tech stack
 
@@ -36,8 +50,8 @@ The parts of this codebase most worth reading first:
 |---|---|---|
 | Frontend | React with Tailwind CSS (Vite SPA) | Two small, distinct surfaces (student, admin) behind one build |
 | Backend | Node.js with Express | Deployed as a single Vercel serverless function alongside the static frontend |
-| Primary datastore | MongoDB (Mongoose) | The one place atomic multi-document writes are non-negotiable: capacity and booking commit together or not at all |
-| Credentials and reporting | Google Sheets API | The administrator already manages students there; keeping it authoritative avoids a second, driftable copy |
+| Primary datastore | MongoDB (Mongoose) | The one place atomic multi-document writes are non-negotiable: capacity, booking, and schedule-lock commit together or not at all |
+| Credentials and reporting | Google Sheets API | Administrators already manage students there; keeping it authoritative avoids a second, driftable copy |
 | Auth | JWT in an httpOnly cookie | Stateless design, with no session store to lose between serverless cold starts |
 | Tests | Node's built-in `node --test` | No added test-framework dependency |
 
@@ -46,17 +60,18 @@ Full rationale for each of these decisions: [docs/architecture-decision-record/]
 ## Architecture
 
 ```
-┌─────────────┐        ┌──────────────────────────┐        ┌─────────────────┐
-│   Browser   │──────▶ │   Express API (Vercel     │──────▶ │  MongoDB Atlas   │
-│  React SPA  │        │   serverless function)     │        │  slots/bookings  │
-└─────────────┘        │                            │        │  admin config    │
-                        │  authGuard / adminGuard    │        └─────────────────┘
-                        │  bookingService (txn)      │
-                        │  slotService                │        ┌─────────────────┐
-                        │  sheetsSyncService ────────┼──────▶ │  Google Sheets   │
-                        └──────────────────────────┘         │  Credentials     │
-                              ▲                                │  BookingLog      │
-                              │ hourly                          └─────────────────┘
+┌─────────────┐        ┌──────────────────────────┐        ┌──────────────────────┐
+│   Browser   │──────▶ │   Express API (Vercel     │──────▶ │  MongoDB Atlas        │
+│  React SPA  │        │   serverless function)     │        │  slots/bookings       │
+└─────────────┘        │                            │        │  schedule_locks       │
+                        │  authGuard / adminGuard    │        │  admin config         │
+                        │  bookingService (txn)      │        └──────────────────────┘
+                        │  slotService, coverageService │
+                        │  loginThrottle              │        ┌──────────────────────┐
+                        │  sheetsSyncService ────────┼──────▶ │  Google Sheets        │
+                        └──────────────────────────┘         │  Credentials, Admin   │
+                              ▲                                │  Students, BookingLog │
+                              │ hourly                          └──────────────────────┘
                         ┌──────────────┐
                         │ Vercel Cron   │  retries failed BookingLog appends
                         └──────────────┘
@@ -66,11 +81,11 @@ Each request produces one atomic write and, where applicable, one best-effort si
 
 ## Getting started
 
-**Prerequisites**: Node 20 or later, a MongoDB Atlas cluster (replica-set transactions are required; Atlas provides this by default), and a Google service account with Editor access on a spreadsheet holding `Credentials` and `BookingLog` tabs.
+**Prerequisites**: Node 20 or later, a MongoDB Atlas cluster (replica-set transactions are required; Atlas provides this by default), and a Google service account with Editor access on a spreadsheet holding `Credentials`, `Admin`, `Students`, and `BookingLog` tabs.
 
 ```bash
 # 1. Configure environment
-cp .env.example .env   # fill in MONGODB_URI, JWT_SECRET, GOOGLE_SHEETS_*, CRON_SECRET_*, CRON_SECRET
+cp .env.example .env   # fill in MONGODB_URI, JWT_SECRET, GOOGLE_SHEETS_*, CRON_SECRET
 
 # 2. Install
 cd client && npm install
@@ -88,43 +103,56 @@ The client dev-server proxy mirrors exactly how `vercel.json` routes client and 
 | `npm run dev` | `client/`, `server/` | Dev server, auto-restart and HMR |
 | `npm run build` | `client/` | Production static build |
 | `npm start` | `server/` | Production server, no watch |
-| `npm test` | `server/` | 42 tests against an isolated `nstep_test` database, never production |
+| `npm test` | `client/`, `server/` | Unit, concurrency, and integration tests against an isolated `nstep_test` database, never production |
 | `npm run lint` | `client/`, `server/` | oxlint |
 | `npx prettier --write .` | repo root | Format |
 
 ## API surface
 
-14 application endpoints spanning student authentication, admin slot management, and booking, plus one bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
+26 application endpoints spanning student authentication and booking, admin slot/session/coverage management, and per-admin settings — plus a bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
 
 ```
-POST   /api/auth/login              POST   /api/admin/auth/login
-POST   /api/auth/logout             POST   /api/admin/auth/logout
-GET    /api/auth/me                 GET    /api/admin/me
-GET    /api/slots                   GET    /api/admin/slots
-POST   /api/bookings                POST   /api/admin/slots/release
-GET    /api/bookings/me             PATCH  /api/admin/slots/:id
-                                     GET    /api/admin/sessions
+Student                              Admin
+POST   /api/auth/login               POST   /api/admin/auth/login
+POST   /api/auth/logout              POST   /api/admin/auth/logout
+GET    /api/auth/me                  GET    /api/admin/me
+GET    /api/slots                    GET    /api/admin/slots
+POST   /api/bookings                 POST   /api/admin/slots/release
+GET    /api/bookings/me              PATCH  /api/admin/slots/:id
+GET    /api/students/me              DELETE /api/admin/slots/:id
+                                      DELETE /api/admin/bookings/:id
+                                      GET    /api/admin/students/:userId
+                                      GET    /api/admin/rubrics
+                                      GET    /api/admin/slots/:id/roster
+                                      POST   /api/admin/slots/:id/marks
+                                      GET    /api/admin/batches
+                                      GET    /api/admin/coverage
+                                      GET    /api/admin/sessions
+                                      GET    /api/admin/settings/meet-link
+                                      PUT    /api/admin/settings/meet-link
 
-GET    /api/cron/retry-sync         GET    /api/health
+GET    /api/cron/retry-sync          GET    /api/health
 ```
 
 ## Testing
 
 ```bash
-cd server && npm test
+cd server && npm test    # 206 tests across 11 unit suites and 7 integration suites, all passing
+cd client && npm test    # pure-logic unit suites (viva countdown, session status)
 ```
 
 | Suite | What it proves |
 |---|---|
-| `tests/unit/bookingService.test.js` | Every booking rule in isolation: empty slot, join under-capacity, reject full, reject not-open, reject already-booked, reject a second slot in the same release batch, allow a booking in a different batch, reject missing or invalid slot |
-| `tests/unit/bookingService.concurrency.test.js` | Twenty truly parallel bookings never produce more than five committed, never duplicate a student, and `bookedCount` never drifts from actual `Booking` documents |
-| `tests/integration/*.test.js` | The real Express application, booted on an ephemeral port and driven over HTTP: authentication, role guarding, admin slot management, and the full booking flow's status codes |
+| `tests/unit/bookingService.test.js` | Every booking rule in isolation: empty slot, join under-capacity, reject full, reject not-open, reject already-booked, reject a second slot in the same release batch, allow a booking in a different batch |
+| `tests/unit/bookingService.concurrency.test.js` | Truly parallel bookings never produce more than five committed, never duplicate a student, never let two overlapping-time bookings across different admins both succeed, and `bookedCount` never drifts from actual `Booking` documents |
+| `tests/unit/loginThrottle.test.js`, `scheduleLock.test.js`, `settingsService.test.js`, `studentDirectoryService.test.js`, `rubrics.test.js`, `vivaSchedule.test.js`, `slotService.delete.test.js`, `slotStartMinute.test.js`, `secureCompare.test.js` | Business rules for throttling, cross-admin locking, per-admin settings, marks writing, evaluation rubrics, viva timing, cascade deletion, and the constant-time comparison used by the cron route's bearer check |
+| `tests/integration/*.test.js` | The real Express application, booted on an ephemeral port and driven over HTTP: authentication, role guarding, the full booking flow's status codes, coverage, meet-link self-service, and an end-to-end sweep proving one admin can never read or act on another admin's slot, session, roster, or booking by id |
 
-All three suites run against the real MongoDB Atlas cluster, isolated in a dedicated `nstep_test` database that uses the same infrastructure as production. Nothing is mocked, and production data is never touched. See [docs/architecture.md#testing](docs/architecture.md#testing) for exactly how that isolation and the Sheets-side test cleanup work.
+All suites run against the real MongoDB Atlas cluster, isolated in a dedicated `nstep_test` database that uses the same infrastructure as production. Nothing is mocked, and production data is never touched. See [docs/architecture.md#testing](docs/architecture.md#testing) for exactly how that isolation and the Sheets-side test cleanup work.
 
 ## Deployment
 
-A single Vercel project: one serverless function for the API, one static build for the client, and one cron job draining the Sheets retry queue. The full environment-variable list, deploy steps, and a pre-launch checklist are documented in **[docs/deployment.md](docs/deployment.md)**.
+A single Vercel project: one serverless function for the API, one static build for the client, and one cron job draining the Sheets retry queue hourly. The full environment-variable list, deploy steps, and a pre-launch checklist are documented in **[docs/deployment.md](docs/deployment.md)**.
 
 ## Documentation
 
@@ -136,13 +164,15 @@ A single Vercel project: one serverless function for the API, one static build f
 | [docs/deployment.md](docs/deployment.md) | Vercel environment variables, deploy steps, pre-launch checklist |
 | [docs/architecture-decision-record/](docs/architecture-decision-record/) | Why things are built the way they are, including trade-offs and consequences |
 | [CLAUDE.md](CLAUDE.md) | Business rules, conventions, and hard constraints for anyone, human or AI, working on this codebase |
-| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status |
+| [.claude/rules/](.claude/rules/) | Domain-specific engineering standards (backend, frontend, database, security, UI/UX) enforced on every change |
+| [.claude/product-requirements.md](.claude/product-requirements.md) | The fixed business rules the product must never violate |
+| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status (133/133 complete) |
 
 ## Known limitations
 
 - **No student-initiated cancellation.** A student cannot cancel a slot once booked — out of scope for version 1 by design (see `database.md`). An **admin** can remove one student from a session, or remove the session entirely.
 - **No live Sheets-quota backoff.** A rate-limited Sheets read fails the login attempt outright rather than retrying transparently. Login throttling now caps the main source of that pressure — a locked account costs no read at all — but a genuine burst still fails rather than queueing. Called out explicitly in `architecture.md` rather than left implicit.
-- **No Google Meet link on a slot yet.** Still an open design question — a single administrator-set link, or one per slot. The favoured shape is one shared link revealed only during a student's own viva window, which the countdown already computes, but it has not been scheduled into a phase.
+- **No CI pipeline.** Tests run locally against a real, isolated Atlas database rather than in an automated pipeline on push — a deliberate trade-off given the small team size, not an oversight; it's the first thing to add if the contributor count grows.
 - **The sessions list is not paginated.** Grouping by slot cut the row count fivefold and the date filter narrows it further, so this is deliberate debt rather than an oversight; `.claude/phases.md` records the volume trigger and the three things that must be resolved first.
 
 ---
