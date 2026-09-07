@@ -21,7 +21,7 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 
 - Student credentials (`Credentials` tab) — source of truth for login, read live, never cached. Generated once from the `Students` tab by an out-of-band script; the running application only reads it.
 - Admin credentials (`Admin` tab) — source of truth for admin login, read live on every attempt. There is no environment-variable fallback.
-- The student directory and VIVA marks (`Students` tab) — identity columns `A:D` are admin-owned and never written by the app; the marks columns `E:R` are **written by the application and authoritative** (see rule 8).
+- The student directory and VIVA marks (`Students` tab) — identity columns `A:D` are admin-owned and never written by the app; the attendance and marks columns `E:T` are **written by the application and authoritative** (see rule 8).
 - A mirrored copy of bookings (`BookingLog` tab) — for admin visibility only, never authoritative. Appended on booking, and pruned when a slot deletion removes the bookings behind those rows (see rule 19)
 
 Do not store student credentials in MongoDB. Do not treat the `BookingLog` sheet as authoritative for anything — MongoDB `bookings` is the sole source of truth for booking data.
@@ -126,13 +126,13 @@ Clearly distinguish:
 ```text
 Sheets-owned, app never writes → Credentials, Admin, Students A:D (identity)
 Application-owned              → Slots, Bookings, AdminConfig (MongoDB, read/write)
-Application-written, authoritative → Students E:R (VIVA marks)
+Application-written, authoritative → Students E:T (VIVA attendance + marks)
 Application-pushed mirror      → BookingLog (write-only, best-effort)
 ```
 
 Two rules follow from putting authoritative data in a spreadsheet:
 
-- **A marks write targets one evaluation's own columns on one located row** — never a whole-row write, never an append. That is what makes a range mistake cosmetic rather than a corrupted directory.
+- **A marks write targets one evaluation's own columns on one located row** — never a whole-row write, never an append. That is what makes a range mistake cosmetic rather than a corrupted directory. Those columns are *named* in the rubric config, not derived as offsets from a starting letter, because an off-by-one there lands in the neighbouring evaluation.
 - **Totals are recomputed server-side on every write.** A client-supplied total is ignored, and a stored total is only trusted on read if it parses.
 
 Do not create a MongoDB copy of the Credentials sheet "for convenience" — this was an explicit decision (see rule 1 and the ADR), not an oversight.
@@ -376,7 +376,7 @@ Before completing database work, verify:
 
 * The data model remains consistent with [docs/data-model.md](../../docs/data-model.md).
 * The MongoDB/Sheets split is respected: no credential caching, no application write to the `Credentials` or `Admin` tabs, and no write to the `Students` identity columns.
-* Any marks write is confined to one evaluation's columns, with the total recomputed server-side.
+* Any marks write is confined to one evaluation's columns, with the total recomputed server-side, and an absent student's zeros produced server-side rather than accepted from the caller.
 * Important business rules (capacity cap, admin-open check, no double-booking) are enforced.
 * Duplicate bookings cannot be created.
 * `bookedCount` stays consistent with `Booking` documents.

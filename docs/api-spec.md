@@ -362,11 +362,22 @@ Request body:
 ```json
 {
   "evaluationId": "midPoint",
-  "marks": [{ "userId": "1777481", "scores": { "presentationContent": 9, "communication": 8, "workValidation": 7, "learningProgress": 6, "contribution": 10 } }]
+  "marks": [
+    {
+      "userId": "1777481",
+      "attendance": "Present",
+      "scores": { "presentationContent": 9, "communication": 8, "workValidation": 7, "learningProgress": 6, "contribution": 10 }
+    },
+    { "userId": "1901202", "attendance": "Absent" }
+  ]
 }
 ```
 
-Every criterion must be present as a whole number between 0 and its max for that evaluation. **The total is always recomputed server-side** and a client-supplied total is ignored.
+For a present student every criterion must be a whole number between 0 and its max for that evaluation. **The total is always recomputed server-side** and a client-supplied total is ignored.
+
+`attendance` is `Present` or `Absent`, and may be omitted — an omitted value means present, so a client written before attendance existed still works. Any other value is rejected.
+
+**An absent entry carries no `scores` at all.** The server writes five zeros and a total of zero for it, so a request cannot record marks while declaring the student absent, or the reverse. An absent student is a *completed* record: `GET /api/admin/sessions` reports their marks as recorded, which is what stops a session of no-shows reading as permanently outstanding.
 
 Validation is complete before anything is written: a bad score, an unknown student, a duplicate entry, or a student who is not booked into this slot rejects the entire submission rather than leaving half a slot marked. Re-submitting overwrites the previous marks for that evaluation and re-stamps `Marked At`.
 

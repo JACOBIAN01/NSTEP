@@ -81,16 +81,24 @@ The student directory, and the only place VIVA marks live.
 | Cols | Contents | Written by |
 |---|---|---|
 | A–D | `User ID`, `Enrollment No`, `Name`, `Email` | The admin, directly in the sheet. **The application never writes these.** |
-| E–I | Mid-Point Review: the five criteria | `studentDirectoryService.writeMarks` |
-| J–K | Mid-Point Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
-| L–P | Final Review: the five criteria | `studentDirectoryService.writeMarks` |
-| Q–R | Final Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
+| E | Mid-Point Review: `Attendance` | `studentDirectoryService.writeMarks` |
+| F–J | Mid-Point Review: the five criteria | `studentDirectoryService.writeMarks` |
+| K–L | Mid-Point Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
+| M | Final Review: `Attendance` | `studentDirectoryService.writeMarks` |
+| N–R | Final Review: the five criteria | `studentDirectoryService.writeMarks` |
+| S–T | Final Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
 
 `User ID` is the identity the whole system keys on: it becomes a student's login username and therefore the `studentUsername` on every booking.
 
-A marks write updates exactly one evaluation's seven columns on one located row, so the identity columns are never inside a write range. Totals are always recomputed server-side from the criteria; a client-supplied total is ignored. An evaluation whose criteria are all empty reads back as "not yet evaluated" rather than as zeroes.
+A marks write updates exactly one evaluation's own eight columns on one located row, so the identity columns are never inside a write range. Totals are always recomputed server-side from the criteria; a client-supplied total is ignored.
 
-The two evaluations and their per-criterion maxima are defined once in [`server/src/config/rubrics.js`](../server/src/config/rubrics.js) — Mid-Point is 5 × 10 = 50, Final is 15/10/15/15/15 = 70. The column layout above is derived from that config, including the header row written by `scripts/setupSheets.js`.
+`Attendance` holds `Present` or `Absent`. Empty is a third state meaning not yet recorded, so a blank cell can never read as present.
+
+**An absent student is a completed record, not a blank one.** Marking a student absent writes `Absent` with five zeros and a total of zero, and those zeros are produced server-side — a request cannot record marks while declaring the student absent, or the reverse. An evaluation reads back as "not yet evaluated" only when the criteria are all empty *and* attendance is unrecorded; attendance alone is enough to count as evaluated, which is what stops a session of no-shows showing marks as permanently outstanding.
+
+A present student who genuinely scored zero on everything is distinguishable from an absent one by the attendance column alone.
+
+The two evaluations, their per-criterion maxima, and the column each field occupies are defined once in [`server/src/config/rubrics.js`](../server/src/config/rubrics.js) — Mid-Point is 5 × 10 = 50, Final is 15/10/15/15/15 = 70. Every column is named there rather than derived as an offset from a starting letter, because an off-by-one in that arithmetic would write into the neighbouring evaluation's columns. The header row written by `scripts/setupSheets.js` comes from the same map, with an assertion that the two cannot disagree in width.
 
 ### `Admin` tab
 | username | password |

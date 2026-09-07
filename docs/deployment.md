@@ -26,7 +26,7 @@ The spreadsheet needs four tabs. Run `node scripts/setupSheets.js` from `server/
 
 | Tab | Purpose |
 |---|---|
-| `Students` | The student directory (`A:D`, admin-populated) plus VIVA marks (`E:R`, written by the app) |
+| `Students` | The student directory (`A:D`, admin-populated) plus VIVA attendance and marks (`E:T`, written by the app) |
 | `Credentials` | Generated logins — one row per `User ID`, produced by `scripts/generateCredentials.js` |
 | `Admin` | Administrator logins, read live on every admin login |
 | `BookingLog` | Async mirror of bookings |
@@ -60,7 +60,7 @@ Before pointing real students at the deployed app:
 
 - [ ] Add at least one real administrator row to the `Admin` tab. **Admin login reads only the sheet**, so an empty tab means nobody can sign in.
 - [ ] Remove the `testadmin` row from the `Admin` tab, and the `teststudent` rows from both `Credentials` and `Students` (all three are test fixtures written by `setupSheets.js`). Note the integration suite authenticates with them, so remove them only once you are done running tests against this spreadsheet.
-- [ ] Confirm the `BookingLog` tab has no leftover test rows, and that no real student row has stray marks in `Students!E:R` from testing.
+- [ ] Confirm the `BookingLog` tab has no leftover test rows, and that no real student row has stray marks in `Students!E:T` from testing.
 - [ ] Confirm the `nstep` MongoDB database is empty of test data (`slots`, `bookings`, `adminconfigs`, `syncfailures` collections) — the admin should start from a clean slate.
 - [ ] Confirm `CRON_SECRET` in Vercel matches nowhere else but the Vercel project config (it's the only credential this app exposes as a bearer token rather than a cookie).
 - [ ] Run any pending one-off migration above against the production database.
