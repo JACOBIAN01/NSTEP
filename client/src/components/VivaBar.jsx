@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { countdownStateFor, formatRemaining, tickIntervalFor } from '../lib/vivaCountdown'
 import { formatShortDate } from '../lib/format'
 import { useStudentBookings } from '../lib/studentBookings'
+import { MeetLinkPill } from './MeetLinkPill'
 
 // After the window has elapsed there is nothing left to act on — a bar that
 // always shows something stops being read — so `elapsed`/`unknown` render
@@ -65,25 +66,7 @@ export function VivaBar() {
       >
         {pill.text}
       </span>
-      {meetLink && state.phase === 'open' && (
-        <a
-          href={meetLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rounded-full bg-success-soft px-3 py-1 text-xs font-semibold whitespace-nowrap text-success transition duration-200 ease-smooth hover:bg-success-soft/70"
-        >
-          Join Meet
-        </a>
-      )}
-      {meetLink && state.phase === 'soon' && (
-        <span
-          aria-disabled="true"
-          title="Available once your window opens"
-          className="rounded-full bg-surface-subtle px-3 py-1 text-xs font-semibold whitespace-nowrap text-ink-muted"
-        >
-          Join Meet
-        </span>
-      )}
+      <MeetLinkPill meetLink={meetLink} phase={state.phase} />
     </span>
   )
 }
