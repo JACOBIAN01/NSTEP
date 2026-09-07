@@ -9,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
+import { useTicker } from '../lib/useTicker'
 import { statusesFor, statusTickIntervalFor, STATUS_LABELS } from '../lib/sessionStatus'
 
 // Blank rather than 0, so a criterion nobody has scored yet is distinguishable
@@ -244,8 +245,6 @@ export function AdminSlotRoster() {
     clockOffsetMs: 0,
     error: '',
   })
-  // Only a raw reading lives in state; the offset is applied during render.
-  const [clockReading, setClockReading] = useState(() => Date.now())
   const [evaluations, setEvaluations] = useState([])
   const [evaluationId, setEvaluationId] = useState('')
   // Only what the examiner has typed. Everything else is derived from the
@@ -334,30 +333,24 @@ export function AdminSlotRoster() {
     setAttendanceEdits((prev) => ({ ...prev, [userId]: value }))
   }
 
-  const now = clockReading + state.clockOffsetMs
-
   // Each student's own twelve-minute window, not the slot's hour — this page is
   // about who is being examined right now. `marked` is null throughout: the
   // roster IS the marking screen, so flagging a student as unmarked here would
   // only restate what the admin is already looking at.
-  const { byId: statusById, nextBoundaryMs } = statusesFor(
-    state.students.map((student) => ({
-      id: String(student.bookingId),
-      startsAt: student.viva?.startsAt,
-      endsAt: student.viva?.endsAt,
-      marked: null,
-    })),
-    now,
-  )
+  const { statusById } = useTicker((reading) => {
+    const now = reading + state.clockOffsetMs
+    const { byId: statusById, nextBoundaryMs } = statusesFor(
+      state.students.map((student) => ({
+        id: String(student.bookingId),
+        startsAt: student.viva?.startsAt,
+        endsAt: student.viva?.endsAt,
+        marked: null,
+      })),
+      now,
+    )
 
-  const tickMs = statusTickIntervalFor({ nextBoundaryMs })
-
-  useEffect(() => {
-    if (tickMs === null) return undefined
-
-    const id = setInterval(() => setClockReading(Date.now()), tickMs)
-    return () => clearInterval(id)
-  }, [tickMs])
+    return { statusById, intervalMs: statusTickIntervalFor({ nextBoundaryMs }) }
+  })
 
   async function refreshRoster() {
     const roster = await api.get(`/admin/slots/${slotId}/roster`)

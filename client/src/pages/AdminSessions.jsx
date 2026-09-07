@@ -9,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes, SLOT_CAPACITY } from '../lib/format'
+import { useTicker } from '../lib/useTicker'
 import {
   statusesFor,
   statusTickIntervalFor,
@@ -65,10 +66,6 @@ export function AdminSessions() {
   const [error, setError] = useState('')
   const [date, setDate] = useState(ALL_DATES)
   const [query, setQuery] = useState('')
-  // The only clock state is a raw reading; the offset is applied during render,
-  // so a late fetch corrects the colours immediately rather than at the next
-  // tick — the same shape VivaBar uses.
-  const [clockReading, setClockReading] = useState(() => Date.now())
 
   useEffect(() => {
     let active = true
@@ -95,29 +92,23 @@ export function AdminSessions() {
     }
   }, [])
 
-  const now = clockReading + clockOffsetMs
-
   // Statuses come from every session, never the filtered subset: "next" is a
   // fact about the schedule, and computing it over a filtered list would paint
   // amber on a session that is not next at all.
-  const { byId: statusById, nextBoundaryMs } = statusesFor(
-    sessions.map((session) => ({
-      id: session.slot.id,
-      startsAt: session.slot.startsAt,
-      endsAt: session.slot.endsAt,
-      marked: markedStateOfSession(session, evaluationId),
-    })),
-    now,
-  )
+  const { statusById } = useTicker((reading) => {
+    const now = reading + clockOffsetMs
+    const { byId: statusById, nextBoundaryMs } = statusesFor(
+      sessions.map((session) => ({
+        id: session.slot.id,
+        startsAt: session.slot.startsAt,
+        endsAt: session.slot.endsAt,
+        marked: markedStateOfSession(session, evaluationId),
+      })),
+      now,
+    )
 
-  const tickMs = statusTickIntervalFor({ nextBoundaryMs })
-
-  useEffect(() => {
-    if (tickMs === null) return undefined
-
-    const id = setInterval(() => setClockReading(Date.now()), tickMs)
-    return () => clearInterval(id)
-  }, [tickMs])
+    return { statusById, intervalMs: statusTickIntervalFor({ nextBoundaryMs }) }
+  })
 
   // Only the dates that actually have sessions, so the filter cannot select an
   // empty result by mistake.

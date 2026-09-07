@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
 import { countdownStateFor, formatRemaining, tickIntervalFor } from '../lib/vivaCountdown'
 import { formatShortDate } from '../lib/format'
 import { useStudentBookings } from '../lib/studentBookings'
+import { useTicker } from '../lib/useTicker'
 import { MeetLinkPill } from './MeetLinkPill'
 
 // After the window has elapsed there is nothing left to act on — a bar that
@@ -30,23 +30,15 @@ function nextBooking(bookings, now) {
 
 export function VivaBar() {
   const { bookings, clockOffsetMs } = useStudentBookings()
-  const [clockReading, setClockReading] = useState(() => Date.now())
 
-  // The offset is applied during render rather than folded into state, so a
-  // late-arriving fetch corrects the display immediately, not at the next tick.
-  const now = clockReading + clockOffsetMs
-  const booking = nextBooking(bookings, now)
-  const state = countdownStateFor(booking?.viva, now)
-  const interval = tickIntervalFor(state)
-
-  useEffect(() => {
-    if (interval === null) {
-      return undefined
-    }
-
-    const id = setInterval(() => setClockReading(Date.now()), interval)
-    return () => clearInterval(id)
-  }, [interval])
+  const { booking, state } = useTicker((reading) => {
+    // The offset is applied during render rather than folded into state, so a
+    // late-arriving fetch corrects the display immediately, not at the next tick.
+    const now = reading + clockOffsetMs
+    const booking = nextBooking(bookings, now)
+    const state = countdownStateFor(booking?.viva, now)
+    return { booking, state, intervalMs: tickIntervalFor(state) }
+  })
 
   const pill = PILL[state.phase]?.(state, booking)
 
