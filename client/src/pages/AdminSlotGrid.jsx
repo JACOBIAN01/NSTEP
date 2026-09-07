@@ -343,97 +343,96 @@ export function AdminSlotGrid() {
       )}
 
       <Card className="mb-8">
-        <form onSubmit={handleSaveMeetLink} className="flex flex-wrap items-end gap-4">
-          <Field
-            label="Meet Link"
-            id="meetLink"
-            type="url"
-            placeholder="https://meet.google.com/..."
-            description="Shown to your students once their viva window opens. Save with nothing in it to remove the link."
-            value={meetLinkInput}
-            onChange={(e) => setMeetLinkInput(e.target.value)}
-            className="min-w-64 flex-1"
-          />
-          <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
-            Save
-          </Button>
-        </form>
-        {meetLinkError && (
-          <p role="alert" className="mt-3 rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
-            {meetLinkError}
-          </p>
-        )}
-        {meetLinkNotice && (
-          <p role="status" className="mt-3 rounded-control bg-success-soft px-4 py-3 text-sm text-success">
-            {meetLinkNotice}
-          </p>
-        )}
-      </Card>
-
-      <Card className="mb-8">
-        <form onSubmit={handleRelease} className="space-y-5">
-          <div className="flex flex-wrap gap-4">
-            <Field
-              label="Start date"
-              id="startDate"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              required
-              className="w-full sm:w-48"
-            />
-            <Field
-              label="End date"
-              id="endDate"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              required
-              className="w-full sm:w-48"
-            />
-          </div>
-
-          <fieldset className="flex flex-wrap gap-4 text-sm text-ink">
-            <legend className="mb-1.5 text-sm font-medium text-ink">Hours</legend>
-            <label className="flex items-center gap-1.5">
-              <input type="radio" checked={mode === 'bulk'} onChange={() => setMode('bulk')} />
-              Same hours for every day
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input type="radio" checked={mode === 'perDay'} onChange={() => setMode('perDay')} />
-              Custom hours per day
-            </label>
-          </fieldset>
-
-          {!startDate || !endDate ? (
-            <p className="text-sm text-ink-muted">Pick a start and end date to configure hours.</p>
-          ) : dateRange.length === 0 ? (
-            <p className="text-sm text-danger">End date must be on or after the start date.</p>
-          ) : dateRange.length > MAX_DAYS_PER_RELEASE ? (
-            <p className="text-sm text-danger">
-              That range covers more than {MAX_DAYS_PER_RELEASE} days — a single release can't cover that
-              much at once. Pick a shorter range.
-            </p>
-          ) : mode === 'bulk' ? (
-            <HourBlockEditor blocks={bulkHours} onChange={setBulkHours} />
-          ) : (
-            <div className="space-y-4">
-              {dateRange.map((date) => (
-                <div key={date} className="rounded-control bg-canvas p-3">
-                  <p className="mb-2 text-sm font-medium text-ink">{formatDate(date)}</p>
-                  <HourBlockEditor
-                    blocks={perDayHours[date] ?? []}
-                    onChange={(blocks) => updateDayBlocks(date, blocks)}
-                  />
-                </div>
-              ))}
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <form onSubmit={handleRelease} className="min-w-70 flex-1 space-y-5">
+            <div className="flex flex-wrap gap-4">
+              <Field
+                label="Start date"
+                id="startDate"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                required
+                className="w-full sm:w-48"
+              />
+              <Field
+                label="End date"
+                id="endDate"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                required
+                className="w-full sm:w-48"
+              />
             </div>
-          )}
 
-          <Button type="submit" loading={releasing} loadingLabel="Releasing...">
-            Release Slots
-          </Button>
-        </form>
+            <fieldset className="flex flex-wrap gap-4 text-sm text-ink">
+              <legend className="mb-1.5 text-sm font-medium text-ink">Hours</legend>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" checked={mode === 'bulk'} onChange={() => setMode('bulk')} />
+                Same hours for every day
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" checked={mode === 'perDay'} onChange={() => setMode('perDay')} />
+                Custom hours per day
+              </label>
+            </fieldset>
+
+            {!startDate || !endDate ? (
+              <p className="text-sm text-ink-muted">Pick a start and end date to configure hours.</p>
+            ) : dateRange.length === 0 ? (
+              <p className="text-sm text-danger">End date must be on or after the start date.</p>
+            ) : dateRange.length > MAX_DAYS_PER_RELEASE ? (
+              <p className="text-sm text-danger">
+                That range covers more than {MAX_DAYS_PER_RELEASE} days — a single release can't cover that
+                much at once. Pick a shorter range.
+              </p>
+            ) : mode === 'bulk' ? (
+              <HourBlockEditor blocks={bulkHours} onChange={setBulkHours} />
+            ) : (
+              <div className="space-y-4">
+                {dateRange.map((date) => (
+                  <div key={date} className="rounded-control bg-canvas p-3">
+                    <p className="mb-2 text-sm font-medium text-ink">{formatDate(date)}</p>
+                    <HourBlockEditor
+                      blocks={perDayHours[date] ?? []}
+                      onChange={(blocks) => updateDayBlocks(date, blocks)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <Button type="submit" loading={releasing} loadingLabel="Releasing...">
+              Release Slots
+            </Button>
+          </form>
+
+          <form onSubmit={handleSaveMeetLink} className="w-full max-w-xs shrink-0 space-y-2 sm:w-72">
+            <Field
+              label="Meet Link"
+              id="meetLink"
+              type="url"
+              placeholder="https://meet.google.com/..."
+              description="Shown to your students once their viva window opens. Save with nothing in it to remove the link."
+              value={meetLinkInput}
+              onChange={(e) => setMeetLinkInput(e.target.value)}
+            />
+            <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
+              Save
+            </Button>
+            {meetLinkError && (
+              <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
+                {meetLinkError}
+              </p>
+            )}
+            {meetLinkNotice && (
+              <p role="status" className="rounded-control bg-success-soft px-4 py-3 text-sm text-success">
+                {meetLinkNotice}
+              </p>
+            )}
+          </form>
+        </div>
       </Card>
 
       {slots.length === 0 ? (
