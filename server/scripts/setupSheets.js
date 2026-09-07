@@ -5,7 +5,7 @@ import dotenv from 'dotenv'
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.env') })
 
 const { getSheetsClient } = await import('../src/config/sheetsClient.js')
-const { EVALUATIONS } = await import('../src/config/rubrics.js')
+const { EVALUATIONS, CRITERIA_COUNT, columnSpanFor } = await import('../src/config/rubrics.js')
 
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
@@ -15,11 +15,26 @@ const ADMIN_HEADER = ['username', 'password']
 
 // Only the marks half of the Students tab. Columns A:D are the identity fields
 // the admin owns, and this script never writes them.
+//
+// Both the labels and the range they are written to come from the same column
+// map, so the two can no longer disagree in length — a hardcoded range that
+// outlived a layout change would shift every header one column off its data.
 const STUDENT_MARKS_HEADER = EVALUATIONS.flatMap((evaluation) => [
+  `${evaluation.label}: Attendance`,
   ...evaluation.criteria.map((c) => `${evaluation.label}: ${c.label} (${c.max})`),
   `${evaluation.label}: Total`,
   `${evaluation.label}: Marked At`,
 ])
+
+const STUDENT_MARKS_RANGE = (() => {
+  const first = columnSpanFor(EVALUATIONS[0]).first
+  const last = columnSpanFor(EVALUATIONS[EVALUATIONS.length - 1]).last
+  return `Students!${first}1:${last}1`
+})()
+
+if (STUDENT_MARKS_HEADER.length !== EVALUATIONS.length * (CRITERIA_COUNT + 3)) {
+  throw new Error('The Students header does not match the column map; one of the two has drifted.')
+}
 
 // Seeded so the integration suite has an admin to log in as once admin auth
 // reads the sheet instead of ADMIN_PASSWORD. Not a real administrator.
@@ -72,7 +87,7 @@ async function main() {
         { range: 'Credentials!A1:F1', values: [CREDENTIALS_HEADER] },
         { range: 'BookingLog!A1:F1', values: [BOOKING_LOG_HEADER] },
         { range: 'Admin!A1:B1', values: [ADMIN_HEADER] },
-        { range: 'Students!E1:R1', values: [STUDENT_MARKS_HEADER] },
+        { range: STUDENT_MARKS_RANGE, values: [STUDENT_MARKS_HEADER] },
       ],
     },
   })

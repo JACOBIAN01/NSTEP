@@ -4,7 +4,7 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**98 / 112 done.** Phases 99-112 remain.
+**99 / 112 done.** Phases 100-112 remain.
 
 Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar).
 
@@ -36,7 +36,7 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Viva countdown in the nav bar (88-89) | 88, 89 | — | — |
 | Countdown seconds (90) | 90 | — | — |
 | Admin status colouring (91-96) | 91, 92, 93, 94, 95, 96 | — | — |
-| Attendance (97-102) | 97, 98 | — | 99, 100, 101, 102 |
+| Attendance (97-102) | 97, 98, 99 | — | 100, 101, 102 |
 | Removing one booking (103-105) | — | — | 103, 104, 105 |
 | Coverage (106-109) | — | — | 106, 107, 108, 109 |
 | Login throttling (110-112) | — | — | 110, 111, 112 |
@@ -406,7 +406,7 @@ The `Students` tab was found holding **315 rows with only `A:D` populated** — 
 |---|---|---|---|
 | 97 | Done | `config/rubrics.js`: each evaluation declares its columns by name (`firstCriterion`, `total`, `markedAt`) instead of a single `firstColumn`, with `columnSpanFor` giving the block's A1 span. A pure refactor — the layout is unchanged | Readers and writers name a column instead of computing a distance to it, every existing test passes untouched, and a malformed or inverted span is refused before it becomes a write range |
 | 98 | Done | `studentDirectoryService.js`: range → `Students!A2:T`; parse and write by column name; attendance parsed onto each evaluation and written with the scores; an `Absent` entry has its scores replaced with zeros here | A marks row is eight wide, an absent entry writes `Absent` with five zeros, and a write range still cannot reach `A:D` |
-| 99 | Pending | `scripts/setupSheets.js`: the header derived from the column map rather than the hardcoded `Students!E1:R1`, plus `tests/helpers.js`'s `clearStudentMarks` widened to `T` | The header range and the header array can no longer disagree in length |
+| 99 | Done | `scripts/setupSheets.js`: the header derived from the column map rather than the hardcoded `Students!E1:R1`, plus `tests/helpers.js`'s `clearStudentMarks` widened to `T` | The header range and the header array can no longer disagree in length |
 | 100 | Pending | `POST /admin/slots/:id/marks` accepts and validates `attendance` per student; an absent student skips score validation, since their scores are server-supplied | An absent submission with no scores succeeds; a present one still requires all five |
 | 101 | Pending | Client roster: a Present/Absent control per card that disables the inputs and shows `0` when absent, an `Absent` badge, and `allComplete` treating absent as complete | A session of no-shows can be submitted; a present student still gates on all five criteria |
 | 102 | Pending | Docs: `data-model.md` columns, `api-spec.md` marks request, `database.md` rules 1 and 8, `backend.md` rule 16 — all of which name `E:R` literally | No rule or doc still describes a seven-column block |
