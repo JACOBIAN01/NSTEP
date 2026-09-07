@@ -12,7 +12,7 @@ import {
   deleteSlot,
   getSlotRoster,
 } from '../services/slotService.js'
-import { listSessions, removeBooking } from '../services/bookingService.js'
+import { listSessions, removeBooking, hasBookingUnderAdmin } from '../services/bookingService.js'
 import { listBatches, getCoverage } from '../services/coverageService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
@@ -187,6 +187,14 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
+    // The directory itself is shared, admin-agnostic data (Students tab), so
+    // the boundary is booking history: an admin may view a student's profile
+    // only if that student has held a booking under them. 404 either way, so
+    // a fishing request can't tell "wrong admin" from "no such student".
+    if (!(await hasBookingUnderAdmin(req.params.userId, req.user.username))) {
+      throw new AppError('Student record not found.', 404, 'NOT_FOUND')
+    }
+
     const profile = await getStudentProfile(req.params.userId)
 
     if (!profile) {

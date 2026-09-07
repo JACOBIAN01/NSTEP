@@ -303,6 +303,16 @@ function markedFor(profile) {
   )
 }
 
+// Whether a student has ever held a booking under this admin — the boundary
+// for GET /admin/students/:userId, since the Students directory itself is
+// shared, admin-agnostic data with no owner of its own.
+export async function hasBookingUnderAdmin(studentUsername, adminUsername) {
+  const ownedSlotIds = await Slot.find({ adminUsername }, '_id')
+  return Boolean(
+    await Booking.exists({ studentUsername, slotId: { $in: ownedSlotIds.map((s) => s._id) } }),
+  )
+}
+
 // Scoped to the calling admin — each admin sees only their own sessions, with
 // no visibility into another admin's bookings or students.
 export async function listSessions(adminUsername) {

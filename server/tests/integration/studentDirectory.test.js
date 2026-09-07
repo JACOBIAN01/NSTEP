@@ -101,7 +101,10 @@ test('a student cannot read another student through the admin route', async () =
   assert.equal(res.data.error.code, 'FORBIDDEN')
 })
 
-test('an admin reads any student profile', async () => {
+test('an admin reads the profile of a student booked under them', async () => {
+  const slot = await createSlot({ startHour: 21, endHour: 22 })
+  await bookAs(studentCookie, slot._id.toString())
+
   const res = await apiRequest(
     server.baseUrl,
     `/admin/students/${TEST_STUDENT.username}`,
@@ -118,6 +121,33 @@ test('an admin gets 404 for a user id that is not in the directory', async () =>
 
   assert.equal(res.status, 404)
   assert.equal(res.data.error.code, 'NOT_FOUND')
+})
+
+test('an admin gets 404 for a real student who has never booked under them', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    adminCookie,
+  )
+
+  assert.equal(res.status, 404, 'no booking exists yet in this test, so this must read as not found')
+  assert.equal(res.data.error.code, 'NOT_FOUND')
+})
+
+test('a different admin cannot read a student booked under another admin', async () => {
+  const slot = await createSlot({ startHour: 22, endHour: 23 })
+  await bookAs(studentCookie, slot._id.toString())
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    otherAdminCookie,
+  )
+
+  assert.equal(res.status, 404, 'a student booked under a different admin reads the same as no such student')
 })
 
 test('an unauthenticated caller cannot read a profile', async () => {
