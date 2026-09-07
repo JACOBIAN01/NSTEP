@@ -43,8 +43,8 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Multi-admin: admin name (113-115) | 113, 114, 115 | — | — |
 | Multi-admin: slot ownership (116-119) | 116, 117, 118, 119 | — | — |
 | Multi-admin: display + overlap (120-124) | 120, 121, 122, 123, 124 | — | — |
-| Multi-admin: session/coverage/marks isolation (125-128) | 125, 126, 127 | — | 128 |
-| Multi-admin: per-admin Meet link (129-132) | — | — | 129, 130, 131, 132 |
+| Multi-admin: session/coverage/marks isolation (125-128) | 125, 126, 127, 128 | — | — |
+| Multi-admin: per-admin Meet link (129-132) | 129, 130 | — | 131, 132 |
 | Multi-admin: docs (133) | — | — | 133 |
 
 ## Scaffold
@@ -519,7 +519,7 @@ Each admin's Sessions, Coverage, and roster/marking views show only their own da
 | 125 | Done | `listSessions`, `listBatches`, `getCoverage` filtered to the acting admin | Admin B's Sessions/Coverage never shows admin A's slots or bookings |
 | 126 | Done | Ownership checks on `getSlotRoster`, `POST /admin/slots/:id/marks`, `DELETE /admin/bookings/:id` | Acting on another admin's slot/booking by id returns `403` |
 | 127 | Done | `GET /admin/students/:userId` scoped to students booked under the requesting admin; `404` otherwise | A profile lookup can't distinguish "wrong admin" from "no such student" |
-| 128 | Pending | Integration tests proving the isolation boundary across every route touched in this group | Admin B cannot read or act on any of admin A's resources by id |
+| 128 | Done | Integration tests proving the isolation boundary across every route touched in this group | Admin B cannot read or act on any of admin A's resources by id |
 
 ### Per-admin Meet link
 
@@ -527,8 +527,8 @@ Self-service, per admin, in MongoDB — the Admin sheet is out-of-band only and 
 
 | Phase | Status | What it does | Done when |
 |---|---|---|---|
-| 129 | Pending | `AdminSettings` model and `settingsService` (`getMeetLinkFor`/`setMeetLinkFor`) | Non-empty non-`https` values are rejected; an empty string clears the link |
-| 130 | Pending | `GET`/`PUT /admin/settings/meet-link`, scoped to `req.user.username` | An admin can read and write only their own link, with no id in the route |
+| 129 | Done | `AdminSettings` model and `settingsService` (`getMeetLinkFor`/`setMeetLinkFor`) | Non-empty non-`https` values are rejected; an empty string clears the link |
+| 130 | Done | `GET`/`PUT /admin/settings/meet-link`, scoped to `req.user.username` | An admin can read and write only their own link, with no id in the route |
 | 131 | Pending | `GET /bookings/me` resolves each booking's link via its slot's `adminUsername`; `VivaBar`/My Bookings show it, live only inside that booking's own window | A student with bookings under two admins sees the correct link on each |
 | 132 | Pending | `AdminSlotGrid` gets a self-service Meet Link field | An admin sets, updates, and clears their own link from their own dashboard |
 

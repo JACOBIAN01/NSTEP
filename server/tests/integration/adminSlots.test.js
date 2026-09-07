@@ -675,3 +675,88 @@ test('a student cannot remove a booking, not even their own', async () => {
   assert.equal(res.status, 403)
   assert.equal(await Booking.countDocuments({ _id: mine.data.booking.id }), 1, 'the booking must survive')
 })
+
+test('a second admin is blocked from every one of admin A\'s resources, end to end', async () => {
+  const release = await apiRequest(
+    server.baseUrl,
+    '/admin/slots/release',
+    {
+      method: 'POST',
+      body: JSON.stringify({ days: [{ date: '2027-10-04', hourBlocks: [{ startHour: 9, endHour: 10 }] }] }),
+    },
+    adminCookie,
+  )
+  assert.equal(release.status, 200)
+  const { batchId } = release.data
+
+  const slot = await Slot.findOne({ batchId })
+  const booked = await apiRequest(
+    server.baseUrl,
+    '/bookings',
+    { method: 'POST', body: JSON.stringify({ slotId: slot._id.toString() }) },
+    studentCookie,
+  )
+  assert.equal(booked.status, 201)
+  strayBookingLogIds.push(booked.data.booking.id)
+
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const slotsList = await apiRequest(server.baseUrl, '/admin/slots', {}, otherAdminCookie)
+  assert.ok(
+    slotsList.data.slots.every((s) => s.id !== slot._id.toString()),
+    'GET /admin/slots must never surface another admin\'s slot',
+  )
+
+  const sessions = await apiRequest(server.baseUrl, '/admin/sessions', {}, otherAdminCookie)
+  assert.ok(sessions.data.sessions.every((s) => s.slot.id !== slot._id.toString()))
+
+  const batches = await apiRequest(server.baseUrl, '/admin/batches', {}, otherAdminCookie)
+  assert.ok(batches.data.batches.every((b) => b.batchId !== batchId))
+
+  const coverage = await apiRequest(server.baseUrl, `/admin/coverage?batchId=${batchId}`, {}, otherAdminCookie)
+  assert.equal(coverage.status, 404)
+
+  const roster = await apiRequest(server.baseUrl, `/admin/slots/${slot._id}/roster`, {}, otherAdminCookie)
+  assert.equal(roster.status, 403)
+
+  const marks = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [{ userId: 'teststudent', scores: [10, 10, 10, 10, 10] }],
+      }),
+    },
+    otherAdminCookie,
+  )
+  assert.equal(marks.status, 403)
+
+  const removeBookingRes = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${booked.data.booking.id}`,
+    { method: 'DELETE' },
+    otherAdminCookie,
+  )
+  assert.equal(removeBookingRes.status, 403)
+
+  const students = await apiRequest(server.baseUrl, '/admin/students/teststudent', {}, otherAdminCookie)
+  assert.equal(students.status, 404)
+
+  const toggle = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}`,
+    { method: 'PATCH', body: JSON.stringify({ isOpenByAdmin: false }) },
+    otherAdminCookie,
+  )
+  assert.equal(toggle.status, 403)
+
+  const deleteSlotRes = await removeSlot(slot._id, otherAdminCookie)
+  assert.equal(deleteSlotRes.status, 403)
+
+  // Every rejection above must have been inert - admin A's world is untouched.
+  assert.ok(await Slot.findById(slot._id), 'the slot must still exist')
+  assert.equal((await Slot.findById(slot._id)).isOpenByAdmin, true)
+  assert.ok(await Booking.findById(booked.data.booking.id), 'the booking must still exist')
+})
