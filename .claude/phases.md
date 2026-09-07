@@ -4,9 +4,9 @@ Each phase does exactly one thing and requires explicit go-ahead before code is 
 
 ## Progress Tracker
 
-**112 / 112 done.** All phases complete.
+**112 / 133 done.** Phases 113-133 (multiple independent admins) approved via plan mode, not yet started.
 
-Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar).
+Phase 13 originally bundled a bookings list into the slot grid, but no `Booking` model/data exists until Phase 16 — split into Phase 13 (slot grid only, buildable now) and a new Phase 17 (bookings view, once real booking data can exist). Everything from the old Phase 17 onward shifted up by one; total phase count became 25, then 27 once Phases 26-27 were added below (found during a pre-deploy readiness check: the `/auth/logout` and `/bookings/me` endpoints were built and tested, but no UI ever called them), then 28 once Phase 28 was added (a full security audit, whose fixes were implemented before the phase entry was written — recorded here retroactively per the Top Priority Rule that all work stays tracked), then 38 once Phases 29-38 were added below (a full admin slot-management redesign: an arbitrary-date-range "Calendly-style" release flow replacing the rigid weekend/weekNumber model, plus a batch-scoped one-booking-per-release limit and matching student UI, approved via plan mode), then 44 once Phases 39-44 were added below (admin deletion of a released slot, cascading to its bookings), then 47 once Phases 45-47 were added below (extending that cascade to the BookingLog sheet, reversing Phase 44's decision to leave the mirror untouched — requested directly after the stale rows were seen in the sheet), then 57 once Phases 48-57 were added below (a visual system pass over the whole client: design tokens, a shared component kit, and an app shell, then applied to all six pages), then 74 once Phases 58-74 were added below (the student directory, sheet-backed admin auth, and the VIVA marks workflow, approved via plan mode), then 78 once Phases 75-78 were added below (regrouping the admin bookings list by session, with names, a date filter and a search box), then 82 once Phases 80-82 were added below (showing a student their own viva window and counting down to it — Phase 64 computed the window and served it, but no student-facing page ever rendered it)., then 87 once Phases 83-87 were added below (slot start times at quarter-hour granularity, chosen from a dropdown rather than typed as a bare hour). Then 89 once Phases 88-89 were added below (moving the viva countdown out of My Bookings and into the app bar). Then 112 once Phases 90-112 were added below (countdown seconds, time-based status colouring, attendance, single-booking removal, coverage, and login throttling — approved via plan mode). Then 133 once Phases 113-133 were added below (multiple independent admins, each with their own slots, students, and Meet link — approved via plan mode; supersedes the earlier deferred single global Meet link plan).
 
 | Group | Done | In Progress | Pending |
 |---|---|---|---|
@@ -40,6 +40,12 @@ Phase 13 originally bundled a bookings list into the slot grid, but no `Booking`
 | Removing one booking (103-105) | 103, 104, 105 | — | — |
 | Coverage (106-109) | 106, 107, 108, 109 | — | — |
 | Login throttling (110-112) | 110, 111, 112 | — | — |
+| Multi-admin: admin name (113-115) | — | — | 113, 114, 115 |
+| Multi-admin: slot ownership (116-119) | — | — | 116, 117, 118, 119 |
+| Multi-admin: display + overlap (120-124) | — | — | 120, 121, 122, 123, 124 |
+| Multi-admin: session/coverage/marks isolation (125-128) | — | — | 125, 126, 127, 128 |
+| Multi-admin: per-admin Meet link (129-132) | — | — | 129, 130, 131, 132 |
+| Multi-admin: docs (133) | — | — | 133 |
 
 ## Scaffold
 
@@ -466,3 +472,68 @@ Every login attempt is an unthrottled live read of a spreadsheet holding 315 pla
 - `Showing X of Y sessions` reads `sessions.length` as a total, which would become a page size.
 
 Rule 15 also still says "the admin bookings view", a name retired in Phase 79; that wording is corrected whenever this is picked up.
+
+## Multiple independent admins
+
+Approved via plan mode. Full context — including the four decisions confirmed with the user, the architecture rationale for each new mechanism, and the one accepted gap (a student can still hold non-overlapping bookings with two different admins for the same conceptual evaluation round) — lives in the plan at `.claude/plans/okay-now-we-have-sorted-anchor.md`; this section tracks status only. Supersedes the earlier deferred single global Meet link plan.
+
+### Admin name
+
+The Admin sheet gains a `Name` column, read live at login exactly like today and carried in the JWT rather than cached in Mongo — `GET /admin/auth/me` is called on every admin page load, so caching avoids repeating the exact Sheets-quota risk login throttling exists to prevent.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 113 | Pending | `verifyAdminCredentials` reads `Admin!A2:C`, returns `{ username, name }` | A blank name fails the same way a missing password does; an admin with a name logs in with it |
+| 114 | Pending | The JWT and the login response carry `name`; `GET /admin/auth/me` returns `{ role, username, name }` | The claim survives a request round-trip without a second Sheets or Mongo read |
+| 115 | Pending | `AdminShell` shows the signed-in admin's name instead of the hard-coded "Administrator"; `ui-ux.md` rule 12 updated to match | The nav bar reads the real name; the doc no longer says admins have no username |
+
+### Slot ownership
+
+`Slot` gains `adminUsername`/`adminName`, stamped once at release exactly like `batchId` already is. The uniqueness index changes from `(date, startHour, startMinute)` to `(adminUsername, date, startHour, startMinute)`, since two different admins must be able to release the identical date and time independently.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 116 | Pending | `Slot` schema: `adminUsername`, `adminName`; index becomes `(adminUsername, date, startHour, startMinute)` | Two slots for different admins at the same date+time can coexist |
+| 117 | Pending | `server/scripts/migrateSlotAdminOwnership.js` — backfills existing slots, drops the old index, creates the new one | A dry run reports counts and before/after indexes, matching `migrateSlotStartMinute.js`'s style |
+| 118 | Pending | `createSlots` stamps `adminUsername`/`adminName` from the caller; `listSlots` filters to the caller's own | A release by admin A never appears in admin B's slot grid |
+| 119 | Pending | Ownership checks on `setSlotOpenState` and `deleteSlot` | Admin B toggling or deleting admin A's slot by id is rejected with `403` |
+
+### Display + cross-admin overlap
+
+Students see which admin owns each slot. A new `ScheduleLock` collection turns "does this overlap a booking I already hold" into a real unique-index conflict — the same atomic primitive already used for capacity and same-batch double-booking, not a read-then-write app-level check, because the race (two different slots, same student, concurrent requests) isn't closed by Mongo's transaction isolation on its own.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 120 | Pending | `adminName` included in `listOpenSlots` and `GET /bookings/me`; shown per slot group and per booking in the client | A student can see whose session each open slot and each of their own bookings belongs to |
+| 121 | Pending | `ScheduleLock` model: `{ studentUsername, date, tick, bookingId }`, unique `(studentUsername, date, tick)` | Two inserts for the same student/date/tick collide |
+| 122 | Pending | `bookSlot` inserts the slot's 4 ticks in the existing transaction; `E11000` → `409 SCHEDULE_CONFLICT`. `deleteSlot`/`removeBooking` delete the matching rows in their existing transactions | A booking overlapping an existing one (any admin) is rejected; removing a booking frees its ticks |
+| 123 | Pending | `blockedByOtherBooking` in `listOpenSlots` also fires on a cross-admin tick overlap, not just a same-batch booking | A slot overlapping an existing booking shows as unavailable before the student tries to book it |
+| 124 | Pending | Concurrency test: two admins' overlapping slots, one student, parallel requests; unit tests for tick edges (adjacent-not-overlapping allowed, partial overlap blocked) | Exactly one booking succeeds; `bookedCount`, `Booking`, and `ScheduleLock` stay consistent |
+
+### Session/coverage/marks isolation
+
+Each admin's Sessions, Coverage, and roster/marking views show only their own data — the same ownership-from-JWT pattern already required for booking writes, extended to slots and, for the one shared-data case, to the student profile lookup.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 125 | Pending | `listSessions`, `listBatches`, `getCoverage` filtered to the acting admin | Admin B's Sessions/Coverage never shows admin A's slots or bookings |
+| 126 | Pending | Ownership checks on `getSlotRoster`, `POST /admin/slots/:id/marks`, `DELETE /admin/bookings/:id` | Acting on another admin's slot/booking by id returns `403` |
+| 127 | Pending | `GET /admin/students/:userId` scoped to students booked under the requesting admin; `404` otherwise | A profile lookup can't distinguish "wrong admin" from "no such student" |
+| 128 | Pending | Integration tests proving the isolation boundary across every route touched in this group | Admin B cannot read or act on any of admin A's resources by id |
+
+### Per-admin Meet link
+
+Self-service, per admin, in MongoDB — the Admin sheet is out-of-band only and a link changes far more often than a name.
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 129 | Pending | `AdminSettings` model and `settingsService` (`getMeetLinkFor`/`setMeetLinkFor`) | Non-empty non-`https` values are rejected; an empty string clears the link |
+| 130 | Pending | `GET`/`PUT /admin/settings/meet-link`, scoped to `req.user.username` | An admin can read and write only their own link, with no id in the route |
+| 131 | Pending | `GET /bookings/me` resolves each booking's link via its slot's `adminUsername`; `VivaBar`/My Bookings show it, live only inside that booking's own window | A student with bookings under two admins sees the correct link on each |
+| 132 | Pending | `AdminSlotGrid` gets a self-service Meet Link field | An admin sets, updates, and clears their own link from their own dashboard |
+
+### Docs
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 133 | Pending | `data-model.md`, `api-spec.md`, `backend.md`, `ui-ux.md`, `database.md` updated for the new collections, endpoints, and ownership rules | The documented behaviour matches the shipped code |
