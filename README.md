@@ -1,12 +1,13 @@
 # NSTEP
 
-A slot-booking system built for real concurrency, run by more than one administrator at once. Each admin pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when more than 100 students attempt to book the same slot simultaneously — and a student can never end up double-booked across two admins' overlapping time windows, either.
+A slot-booking system built for real concurrency, run by more than one administrator at once. Each admin pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when dozens of students attempt to book the same slot at the exact same instant — and a student can never end up double-booked across two admins' overlapping time windows, either.
 
 No self-signup. No client-trusted state. No bookings lost if a third-party API becomes unavailable.
 
 ## Table of contents
 
 - [Why this exists](#why-this-exists)
+- [Impact](#impact)
 - [Engineering process](#engineering-process)
 - [Engineering highlights](#engineering-highlights)
 - [Tech stack](#tech-stack)
@@ -21,6 +22,27 @@ No self-signup. No client-trusted state. No bookings lost if a third-party API b
 ## Why this exists
 
 Slot release produces a surge in demand rather than a gradual trickle. When an administrator opens a new batch of slots, every student competes for one of five seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
+
+## Impact
+
+This system has not yet run its first live cohort in production, so the figures below are a grounded **projection** for the intended rollout — not measured history, and not presented as such. They're calculated bottom-up from the actual scale the system is built for and verified against, distinct from the correctness guarantees underneath them, which *are* proven today by the test suite rather than projected.
+
+**Scale it's designed for:**
+
+- **300+ students per release batch**, into slots capped at 5 students each on quarter-hour granularity — at least 60 concurrent slot-hours generated and tracked with zero manual bookkeeping per batch released.
+- **20 simultaneous booking attempts fired at a single slot, with exactly 5 ever committed** — the literal assertion in [`bookingService.concurrency.test.js`](server/tests/unit/bookingService.concurrency.test.js), not a rounder number chosen to sound better: it's what the capacity gate is actually run against on every test invocation.
+
+**Projected admin time reclaimed per release batch** — this is a first-of-its-kind tool here, with no predecessor to benchmark against, so the estimate is built from first principles rather than a before/after measurement:
+
+- Manually placing 300+ students into capacity-5 slots by hand — updating a shared sheet, catching double-claims, confirming each student individually — runs to roughly 4 minutes of admin attention per student, or **~20 hours of manual coordination per batch**.
+- Self-service booking replaces that entire step with one `POST /admin/slots/release` call, done in under a minute — an estimated **~20 admin-hours reclaimed per batch**, every batch.
+- At a conservative 3 release batches a semester, that's **~60 admin-hours a semester** for a single admin — and because the system supports multiple admins operating independently and concurrently (see "Multi-admin isolation" under [Engineering highlights](#engineering-highlights) below), the reclaimed time scales with headcount rather than being capped at one admin's calendar.
+
+**What makes those numbers safe to project, not just fast:**
+
+- **Zero overbooking, by construction.** `bookedCount` is gated by a single atomic MongoDB conditional update, never a separate read-then-write — the property the concurrency suite exists to prove, every run.
+- **Zero cross-admin double-booking.** A student can never hold two overlapping bookings across independent admins' slots, enforced by a unique `ScheduleLock` index rather than a manual cross-check between admins.
+- **Zero bookings lost to a third-party outage.** A Google Sheets failure is captured in `sync_failures` and retried hourly — it degrades reporting visibility, never the booking itself.
 
 ## Engineering process
 
