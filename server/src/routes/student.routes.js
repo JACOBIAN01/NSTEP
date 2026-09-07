@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { AppError } from '../utils/AppError.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
+import { requireCredentials } from '../utils/validation.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
-import { listOpenSlots } from '../services/slotService.js'
+import { listOpenSlots, pickSlotFields } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
 import { instantFor } from '../services/vivaSchedule.js'
 import { getStudentProfile } from '../services/studentDirectoryService.js'
@@ -41,16 +42,7 @@ router.get('/auth/me', authGuard, (req, res) => {
 router.post(
   '/auth/login',
   asyncHandler(async (req, res) => {
-    const { username, password } = req.body ?? {}
-
-    if (
-      typeof username !== 'string' ||
-      username.length === 0 ||
-      typeof password !== 'string' ||
-      password.length === 0
-    ) {
-      throw new AppError('Username and password are required.', 400, 'VALIDATION_ERROR')
-    }
+    const { username, password } = requireCredentials(req.body)
 
     // Before the credential check, so a locked account costs no Sheets read —
     // every attempt reads the credentials sheet live, and an unthrottled run
@@ -131,12 +123,7 @@ router.get(
         bookedAt: b.bookedAt,
         slot: b.slotId
           ? {
-              id: b.slotId._id,
-              date: b.slotId.date,
-              startHour: b.slotId.startHour,
-              endHour: b.slotId.endHour,
-              startMinute: b.slotId.startMinute,
-              endMinute: b.slotId.endMinute,
+              ...pickSlotFields(b.slotId),
               adminName: b.slotId.adminName,
               // Live only during this booking's own window — VivaBar and My
               // Bookings gate it client-side on the same countdown phase they

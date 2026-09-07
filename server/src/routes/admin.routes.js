@@ -5,6 +5,7 @@ import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
 import { adminGuard } from '../middleware/adminGuard.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
+import { requireCredentials } from '../utils/validation.js'
 import {
   createSlots,
   setSlotOpenState,
@@ -231,16 +232,7 @@ router.get(
 router.post(
   '/auth/login',
   asyncHandler(async (req, res) => {
-    const { username, password } = req.body ?? {}
-
-    if (
-      typeof username !== 'string' ||
-      username.length === 0 ||
-      typeof password !== 'string' ||
-      password.length === 0
-    ) {
-      throw new AppError('Username and password are required.', 400, 'VALIDATION_ERROR')
-    }
+    const { username, password } = requireCredentials(req.body)
 
     // Verified against the Admin sheet tab, so an administrator can be added or
     // removed without a redeploy. There is deliberately no env-var fallback:

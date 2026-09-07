@@ -1,8 +1,8 @@
-import mongoose from 'mongoose'
 import { AdminConfig } from '../models/AdminConfig.js'
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
 import { AppError } from '../utils/AppError.js'
+import { assertValidObjectId } from '../utils/validation.js'
 import { SLOT_CAPACITY } from './vivaSchedule.js'
 import { listAllStudentProfiles } from './studentDirectoryService.js'
 
@@ -63,9 +63,7 @@ export async function listBatches(adminUsername) {
 // admin reports the same 404 as one that doesn't exist at all, since
 // listBatches never surfaces another admin's batchId to begin with.
 export async function getCoverage(batchId, adminUsername) {
-  if (!mongoose.isValidObjectId(batchId)) {
-    throw new AppError('Invalid batch id.', 400, 'VALIDATION_ERROR')
-  }
+  assertValidObjectId(batchId, 'batch')
 
   const release = await AdminConfig.findOne({ _id: batchId, type: 'slot_release', changedBy: adminUsername })
 

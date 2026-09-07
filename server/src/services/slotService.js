@@ -1,10 +1,12 @@
-import mongoose from 'mongoose'
 import { AdminConfig } from '../models/AdminConfig.js'
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
 import { SyncFailure } from '../models/SyncFailure.js'
 import { ScheduleLock } from '../models/ScheduleLock.js'
 import { AppError } from '../utils/AppError.js'
+import { assertValidObjectId } from '../utils/validation.js'
+import { assertOwnsSlot } from '../utils/ownership.js'
+import { runTransaction } from '../utils/txn.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
@@ -15,13 +17,13 @@ import { listStudentProfiles } from './studentDirectoryService.js'
 // this only ever escalates an existing slot belonging to someone else to 403.
 async function assertSlotOwnership(slotId, adminUsername) {
   const slot = await Slot.findById(slotId, 'adminUsername')
-
-  if (slot && slot.adminUsername !== adminUsername) {
-    throw new AppError('This slot belongs to another admin.', 403, 'FORBIDDEN')
-  }
+  assertOwnsSlot(slot, adminUsername)
 }
 
-function toSlotDTO(slot) {
+// The fields every client-facing slot shape shares, regardless of who's
+// asking or what else they need alongside them (admin-only fields here,
+// booking-only fields in student.routes.js's /bookings/me).
+export function pickSlotFields(slot) {
   return {
     id: slot._id,
     date: slot.date,
@@ -29,6 +31,12 @@ function toSlotDTO(slot) {
     endHour: slot.endHour,
     startMinute: slot.startMinute,
     endMinute: slot.endMinute,
+  }
+}
+
+function toSlotDTO(slot) {
+  return {
+    ...pickSlotFields(slot),
     isOpenByAdmin: slot.isOpenByAdmin,
     bookedCount: slot.bookedCount,
   }
@@ -148,9 +156,9 @@ async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, ba
   }
 }
 
-// Bounds the release transaction the same way deleteSlot's is bounded (see there):
-// an unbounded withTransaction retries a write-conflicted transaction for up to
-// two minutes rather than failing fast.
+// Same bound and reason as deleteSlot's below: an unbounded withTransaction
+// retries a write-conflicted transaction for up to two minutes rather than
+// failing fast.
 const RELEASE_TRANSACTION_TIMEOUT_MS = 5000
 
 export async function createSlots({ days, changedBy, adminUsername, adminName }) {
@@ -172,55 +180,42 @@ export async function createSlots({ days, changedBy, adminUsername, adminName })
     validateDay(day)
   }
 
-  const session = await mongoose.startSession()
-  let batchId
-  let slotCount = 0
+  // The batch record and every slot it produces commit together or not at
+  // all — previously the batch record was written first with no transaction,
+  // so any interruption partway through the per-slot loop (a timeout, a
+  // dropped connection) left a batch with no slots behind it, visible forever
+  // afterward in Coverage/batches as a phantom "0 slots" release.
+  return runTransaction(
+    async (session) => {
+      const [config] = await AdminConfig.create([{ type: 'slot_release', data: { days }, changedBy }], { session })
+      const batchId = config._id
+      let slotCount = 0
 
-  try {
-    // The batch record and every slot it produces commit together or not at
-    // all — previously the batch record was written first with no transaction,
-    // so any interruption partway through the per-slot loop (a timeout, a
-    // dropped connection) left a batch with no slots behind it, visible forever
-    // afterward in Coverage/batches as a phantom "0 slots" release.
-    await session.withTransaction(
-      async () => {
-        const [config] = await AdminConfig.create([{ type: 'slot_release', data: { days }, changedBy }], { session })
-        batchId = config._id
-        slotCount = 0
-
-        for (const { date, hourBlocks } of days) {
-          for (const block of hourBlocks) {
-            await upsertSlot({
-              date,
-              startHour: block.startHour,
-              endHour: block.endHour,
-              startMinute: block.startMinute ?? 0,
-              endMinute: block.endMinute ?? 0,
-              batchId,
-              adminUsername,
-              adminName,
-              session,
-            })
-            slotCount += 1
-          }
+      for (const { date, hourBlocks } of days) {
+        for (const block of hourBlocks) {
+          await upsertSlot({
+            date,
+            startHour: block.startHour,
+            endHour: block.endHour,
+            startMinute: block.startMinute ?? 0,
+            endMinute: block.endMinute ?? 0,
+            batchId,
+            adminUsername,
+            adminName,
+            session,
+          })
+          slotCount += 1
         }
-      },
-      { timeoutMS: RELEASE_TRANSACTION_TIMEOUT_MS },
-    )
-  } catch (err) {
-    if (err.name === 'MongoOperationTimeoutError') {
-      throw new AppError(
-        'Releasing these slots is taking longer than expected. Please try again.',
-        503,
-        'RELEASE_CONTENTION_TIMEOUT',
-      )
-    }
-    throw err
-  } finally {
-    await session.endSession()
-  }
+      }
 
-  return { batchId, slotCount }
+      return { batchId, slotCount }
+    },
+    {
+      timeoutMS: RELEASE_TRANSACTION_TIMEOUT_MS,
+      contentionMessage: 'Releasing these slots is taking longer than expected. Please try again.',
+      contentionCode: 'RELEASE_CONTENTION_TIMEOUT',
+    },
+  )
 }
 
 // Scoped to the calling admin — each admin manages their own releases only,
@@ -287,79 +282,63 @@ const DELETE_TRANSACTION_TIMEOUT_MS = 5000
 // that students stranded on a cancelled slot are freed from their one-booking-per-
 // batch allowance and can book elsewhere in the same release.
 export async function deleteSlot(slotId, changedBy) {
-  if (!mongoose.isValidObjectId(slotId)) {
-    throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
-  }
+  assertValidObjectId(slotId, 'slot')
 
-  const session = await mongoose.startSession()
-  let removedBookingIds = []
+  const removedBookingIds = await runTransaction(
+    async (session) => {
+      const slot = await Slot.findById(slotId).session(session)
 
-  try {
-    await session.withTransaction(
-      async () => {
-        const slot = await Slot.findById(slotId).session(session)
+      if (!slot) {
+        throw new AppError('Slot not found.', 404, 'NOT_FOUND')
+      }
 
-        if (!slot) {
-          throw new AppError('Slot not found.', 404, 'NOT_FOUND')
-        }
+      assertOwnsSlot(slot, changedBy)
 
-        if (slot.adminUsername !== changedBy) {
-          throw new AppError('This slot belongs to another admin.', 403, 'FORBIDDEN')
-        }
+      const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt').session(session)
+      const bookingIds = bookings.map((b) => b._id)
 
-        const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt').session(session)
-        const bookingIds = bookings.map((b) => b._id)
-
-        // Written before the deletes, inside the same transaction: once the bookings
-        // are gone nothing else records who held them.
-        await AdminConfig.create(
-          [
-            {
-              type: 'slot_deletion',
-              data: {
-                slotId: slot._id,
-                date: slot.date,
-                startHour: slot.startHour,
-                endHour: slot.endHour,
-                startMinute: slot.startMinute,
-                endMinute: slot.endMinute,
-                removedBookings: bookings.map((b) => ({
-                  studentUsername: b.studentUsername,
-                  bookedAt: b.bookedAt,
-                })),
-              },
-              changedBy,
+      // Written before the deletes, inside the same transaction: once the bookings
+      // are gone nothing else records who held them.
+      await AdminConfig.create(
+        [
+          {
+            type: 'slot_deletion',
+            data: {
+              slotId: slot._id,
+              date: slot.date,
+              startHour: slot.startHour,
+              endHour: slot.endHour,
+              startMinute: slot.startMinute,
+              endMinute: slot.endMinute,
+              removedBookings: bookings.map((b) => ({
+                studentUsername: b.studentUsername,
+                bookedAt: b.bookedAt,
+              })),
             },
-          ],
-          { session },
-        )
-
-        await Booking.deleteMany({ slotId }).session(session)
-        await Slot.deleteOne({ _id: slotId }).session(session)
-
-        // An unresolved failure row would let the retry job re-append these
-        // bookings to the sheet after the cleanup below has already run.
-        await SyncFailure.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
-
-        // Frees the ticks every removed booking claimed.
-        await ScheduleLock.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
-
-        removedBookingIds = bookingIds
-      },
-      { timeoutMS: DELETE_TRANSACTION_TIMEOUT_MS },
-    )
-  } catch (err) {
-    if (err.name === 'MongoOperationTimeoutError') {
-      throw new AppError(
-        'This slot is receiving a lot of requests right now. Please try again in a moment.',
-        503,
-        'DELETE_CONTENTION_TIMEOUT',
+            changedBy,
+          },
+        ],
+        { session },
       )
-    }
-    throw err
-  } finally {
-    await session.endSession()
-  }
+
+      await Booking.deleteMany({ slotId }).session(session)
+      await Slot.deleteOne({ _id: slotId }).session(session)
+
+      // An unresolved failure row would let the retry job re-append these
+      // bookings to the sheet after the cleanup below has already run.
+      await SyncFailure.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
+
+      // Frees the ticks every removed booking claimed.
+      await ScheduleLock.deleteMany({ bookingId: { $in: bookingIds } }).session(session)
+
+      return bookingIds
+    },
+    {
+      timeoutMS: DELETE_TRANSACTION_TIMEOUT_MS,
+      contentionMessage: 'This slot is receiving a lot of requests right now. Please try again in a moment.',
+      contentionCode: 'DELETE_CONTENTION_TIMEOUT',
+    },
+  )
 
   // Best-effort, non-blocking: the deletion is already committed above. A Sheets
   // outage must never turn a successful deletion into an error for the admin.
@@ -371,9 +350,7 @@ export async function deleteSlot(slotId, changedBy) {
 }
 
 export async function setSlotOpenState(slotId, isOpenByAdmin, adminUsername) {
-  if (!mongoose.isValidObjectId(slotId)) {
-    throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
-  }
+  assertValidObjectId(slotId, 'slot')
 
   const slot = await Slot.findOneAndUpdate({ _id: slotId, adminUsername }, { isOpenByAdmin }, { new: true })
 
@@ -393,9 +370,7 @@ export async function setSlotOpenState(slotId, isOpenByAdmin, adminUsername) {
  * so the page costs a fixed two round trips no matter how many are booked.
  */
 export async function getSlotRoster(slotId, adminUsername) {
-  if (!mongoose.isValidObjectId(slotId)) {
-    throw new AppError('Invalid slot id.', 400, 'VALIDATION_ERROR')
-  }
+  assertValidObjectId(slotId, 'slot')
 
   const slot = await Slot.findById(slotId)
 
@@ -403,9 +378,7 @@ export async function getSlotRoster(slotId, adminUsername) {
     throw new AppError('Slot not found.', 404, 'NOT_FOUND')
   }
 
-  if (slot.adminUsername !== adminUsername) {
-    throw new AppError('This slot belongs to another admin.', 403, 'FORBIDDEN')
-  }
+  assertOwnsSlot(slot, adminUsername)
 
   const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt')
   const ordered = assignVivaWindows(slotStartMinutes(slot), bookings)
