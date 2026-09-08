@@ -453,6 +453,27 @@ Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
 
 ---
 
+### `GET /api/admin/coverage/daily`
+Total slots and seats per calendar date, across every batch the calling admin has released — the simple "how much capacity exists on this day" question, independent of which release action created it.
+
+Auth: admin role required.
+
+Success — `200`:
+```json
+{
+  "days": [
+    { "date": "2026-09-12", "slotCount": 6, "seatCount": 30, "bookedCount": 0, "seatsFree": 30 },
+    { "date": "2026-09-13", "slotCount": 6, "seatCount": 30, "bookedCount": 0, "seatsFree": 30 }
+  ]
+}
+```
+
+`GET /api/admin/coverage?batchId=` deliberately stays scoped to one release (a student may hold one booking per batch, so per-release is the correctness-relevant unit); this endpoint is the day-level rollup on top for a quick capacity check without picking a batch first. Two batches releasing slots on the same date are summed into one row.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
+
+---
+
 ### `GET /api/admin/coverage?batchId=`
 Who holds no booking in one release. The release must belong to the calling admin — a real `batchId` belonging to another admin reads as `404`, the same as one that doesn't exist, since `GET /api/admin/batches` never surfaces another admin's batch id to begin with.
 

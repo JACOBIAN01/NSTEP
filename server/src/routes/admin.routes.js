@@ -14,7 +14,7 @@ import {
   getSlotRoster,
 } from '../services/slotService.js'
 import { listSessions, removeBooking, hasBookingUnderAdmin } from '../services/bookingService.js'
-import { listBatches, getCoverage } from '../services/coverageService.js'
+import { listBatches, getCoverage, getDailyCoverage } from '../services/coverageService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
@@ -109,6 +109,17 @@ router.get(
   adminGuard,
   asyncHandler(async (req, res) => {
     res.json({ batches: await listBatches(req.user.username) })
+  }),
+)
+
+// Total slots/seats per day across every release, for a quick capacity check
+// without picking one batch first.
+router.get(
+  '/coverage/daily',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    res.json({ days: await getDailyCoverage(req.user.username) })
   }),
 )
 

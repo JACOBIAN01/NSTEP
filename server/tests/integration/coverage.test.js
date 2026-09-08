@@ -119,6 +119,43 @@ test('coverage reports who holds no booking in the release', async () => {
   )
 })
 
+test('daily coverage sums slots and seats per date across every batch', async () => {
+  await release('2027-11-07', [11, 12])
+  await release('2027-11-07', [14])
+  await release('2027-11-08', [11])
+
+  const res = await apiRequest(server.baseUrl, '/admin/coverage/daily', {}, adminCookie)
+  assert.equal(res.status, 200)
+
+  const day7 = res.data.days.find((d) => d.date === '2027-11-07')
+  const day8 = res.data.days.find((d) => d.date === '2027-11-08')
+
+  assert.equal(day7.slotCount, 3, 'both releases on the same date are combined')
+  assert.equal(day7.seatCount, 15)
+  assert.equal(day7.bookedCount, 0)
+  assert.equal(day7.seatsFree, 15)
+
+  assert.equal(day8.slotCount, 1)
+  assert.equal(day8.seatCount, 5)
+})
+
+test('daily coverage never includes another admin\'s slots', async () => {
+  await release('2027-11-09', [11])
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await apiRequest(server.baseUrl, '/admin/coverage/daily', {}, otherAdminCookie)
+  assert.equal(res.status, 200)
+  assert.ok(
+    res.data.days.every((d) => d.date !== '2027-11-09'),
+    'admin B must never see admin A\'s day totals',
+  )
+})
+
+test('a student cannot read daily coverage', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/coverage/daily', {}, studentCookie)
+  assert.equal(res.status, 403)
+})
+
 test('coverage is per release, so booking one batch leaves the other short', async () => {
   const mine = await release('2027-11-04', [11])
   const other = await release('2027-11-05', [11])

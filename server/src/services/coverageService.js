@@ -47,6 +47,30 @@ export async function listBatches(adminUsername) {
 }
 
 /**
+ * Total slots and seats per calendar date, across every batch the admin has
+ * released — the simple question "how much capacity exists on this day",
+ * independent of which release action created it. `getCoverage` deliberately
+ * stays scoped to one batch (rule 13); this is the day-level rollup on top.
+ */
+// Scoped to the calling admin via the same adminUsername match every other
+// coverage/slot read uses — never another admin's slots.
+export async function getDailyCoverage(adminUsername) {
+  const rows = await Slot.aggregate([
+    { $match: { adminUsername } },
+    { $group: { _id: '$date', slotCount: { $sum: 1 }, bookedCount: { $sum: '$bookedCount' } } },
+    { $sort: { _id: 1 } },
+  ])
+
+  return rows.map((row) => ({
+    date: row._id,
+    slotCount: row.slotCount,
+    seatCount: row.slotCount * SLOT_CAPACITY,
+    bookedCount: row.bookedCount,
+    seatsFree: row.slotCount * SLOT_CAPACITY - row.bookedCount,
+  }))
+}
+
+/**
  * Who holds no booking in one release.
  *
  * A set difference: every student in the directory, minus everyone with a
