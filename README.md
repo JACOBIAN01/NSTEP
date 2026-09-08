@@ -46,14 +46,14 @@ This system has not yet run its first live cohort in production, so the figures 
 
 ## Engineering process
 
-This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent per-day coverage rollup — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **134/134 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
+This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent Coverage search/filter pass — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **135/135 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
 
 The engineering standard each phase is held to is written down once and applied every time, not re-negotiated per pull request:
 
 - **[`CLAUDE.md`](CLAUDE.md)** plus five domain rule files under [`.claude/rules/`](.claude/rules/) (`general`, `backend`, `frontend`, `database`, `ui-ux`, `security`) encode the project's non-negotiables — atomic capacity checks, server-side authorization, the MongoDB/Sheets data-ownership split, the visual token system — as a persistent contract read before every change, not a one-time onboarding doc.
 - **Six accepted [ADRs](docs/architecture-decision-record/)** record why the architecture is shaped the way it is — hybrid datastore, stateless JWT auth, transactional booking, single-function deployment, async Sheets sync, batch-scoped slot release — including the trade-offs rejected, at the time the decision was made.
 - **A custom `/review` command** ([`.claude/commands/review.md`](.claude/commands/review.md)) checks every diff against seven named invariants before it's considered mergeable: no overbooking, no booking on an unopened slot, no client-trusted capacity/eligibility check, no double-booking, Sheets sync that never blocks or loses a booking, credentials that are never cached stale, and typed errors throughout.
-- The result is 213 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
+- The result is 217 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
 
 ## Engineering highlights
 
@@ -189,7 +189,7 @@ A single Vercel project: one serverless function for the API, one static build f
 | [CLAUDE.md](CLAUDE.md) | Business rules, conventions, and hard constraints for anyone, human or AI, working on this codebase |
 | [.claude/rules/](.claude/rules/) | Domain-specific engineering standards (backend, frontend, database, security, UI/UX) enforced on every change |
 | [.claude/product-requirements.md](.claude/product-requirements.md) | The fixed business rules the product must never violate |
-| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status (134/134 complete) |
+| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status (135/135 complete) |
 
 ## Known limitations
 
