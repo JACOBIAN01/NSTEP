@@ -36,6 +36,7 @@ export function AdminCoverage() {
   const [batches, setBatches] = useState([])
   const [batchId, setBatchId] = useState('')
   const [coverage, setCoverage] = useState(null)
+  const [dailyCoverage, setDailyCoverage] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -54,6 +55,23 @@ export function AdminCoverage() {
       })
       .finally(() => {
         if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    api
+      .get('/admin/coverage/daily')
+      .then((data) => {
+        if (active) setDailyCoverage(data.days)
+      })
+      .catch((err) => {
+        if (active) setError(err.message)
       })
 
     return () => {
@@ -100,6 +118,38 @@ export function AdminCoverage() {
       />
 
       {error && <Alert className="mb-4">{error}</Alert>}
+
+      {dailyCoverage.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-2 px-1 text-sm font-semibold text-ink-muted">All releases, by day</h2>
+          <Card padded={false} className="overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-surface-subtle/60">
+                  <tr>
+                    <th className="px-4 py-3 font-medium text-ink-muted">Date</th>
+                    <th className="px-4 py-3 font-medium text-ink-muted">Slots</th>
+                    <th className="px-4 py-3 font-medium text-ink-muted">Total seats</th>
+                    <th className="px-4 py-3 font-medium text-ink-muted">Booked</th>
+                    <th className="px-4 py-3 font-medium text-ink-muted">Free</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {dailyCoverage.map((day) => (
+                    <tr key={day.date} className="transition duration-200 ease-smooth hover:bg-surface-subtle/40">
+                      <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">{formatDate(day.date)}</td>
+                      <td className="px-4 py-3 text-ink">{day.slotCount}</td>
+                      <td className="px-4 py-3 text-ink">{day.seatCount}</td>
+                      <td className="px-4 py-3 text-ink">{day.bookedCount}</td>
+                      <td className="px-4 py-3 text-ink">{day.seatsFree}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </section>
+      )}
 
       {batches.length === 0 ? (
         <EmptyState
