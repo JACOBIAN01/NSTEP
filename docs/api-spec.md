@@ -492,11 +492,12 @@ Success — `200`:
   "bookedCount": 272,
   "unbookedCount": 43,
   "unbooked": [{ "userId": "1777481", "name": "string", "email": "string" }],
+  "bookedStudents": [{ "userId": "1901202", "name": "string", "email": "string" }],
   "unknownBooked": []
 }
 ```
 
-The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a set difference — every student in the directory minus everyone with a booking in this batch — from one Sheets read and one Mongo query, so the cost is flat regardless of cohort size.
+The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a single pass over every student in the directory, splitting them into `unbooked` and `bookedStudents` by whether they hold a booking in this batch — one Sheets read and one Mongo query, so the cost is flat regardless of cohort size. `bookedStudents` is a name-and-email list, not a number — kept distinct from the existing `bookedCount` field.
 
 Per release rather than overall, because a student may hold one booking per release: a booking in one batch says nothing about another.
 

@@ -117,6 +117,10 @@ test('coverage reports who holds no booking in the release', async () => {
     !after.data.unbooked.some((s) => s.userId === 'teststudent'),
     'a booked student drops off the list',
   )
+  assert.ok(
+    after.data.bookedStudents.some((s) => s.userId === 'teststudent'),
+    'a booked student appears in bookedStudents by name',
+  )
 })
 
 test('daily coverage sums slots and seats per date across every batch', async () => {

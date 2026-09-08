@@ -71,11 +71,12 @@ export async function getDailyCoverage(adminUsername) {
 }
 
 /**
- * Who holds no booking in one release.
+ * Who holds no booking in one release, and who does.
  *
- * A set difference: every student in the directory, minus everyone with a
- * booking in this batch. One sheet read and one Mongo query, so the cost is
- * flat regardless of cohort size.
+ * A single pass over every student in the directory splits them into
+ * `unbooked` and `bookedStudents` by whether they hold a booking in this
+ * batch. One sheet read and one Mongo query, so the cost is flat regardless
+ * of cohort size.
  *
  * The two id spaces come from different sheets — a booking's `studentUsername`
  * is a `Credentials` row, while a profile keys on `Students` — so any booked id
@@ -104,9 +105,13 @@ export async function getCoverage(batchId, adminUsername) {
   const booked = new Set(bookings.map((b) => b.studentUsername))
 
   const unbooked = []
+  const bookedStudents = []
   for (const [userId, profile] of profiles) {
-    if (!booked.has(userId)) {
-      unbooked.push({ userId, name: profile.name, email: profile.email })
+    const entry = { userId, name: profile.name, email: profile.email }
+    if (booked.has(userId)) {
+      bookedStudents.push(entry)
+    } else {
+      unbooked.push(entry)
     }
   }
 
@@ -123,6 +128,7 @@ export async function getCoverage(batchId, adminUsername) {
     bookedCount: booked.size,
     unbookedCount: unbooked.length,
     unbooked,
+    bookedStudents,
     unknownBooked,
   }
 }
