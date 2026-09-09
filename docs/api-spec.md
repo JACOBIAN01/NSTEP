@@ -422,69 +422,35 @@ Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint",
 
 Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row).
 
-### `GET /api/admin/batches`
-Every slot release the calling admin has made, newest first — scoped by the `changedBy` already stamped on every `admin_config` document.
-
-Auth: admin role required.
-
-Success — `200`:
-```json
-{
-  "batches": [
-    {
-      "batchId": "ObjectId",
-      "releasedAt": "2026-09-01T10:00:00.000Z",
-      "releasedBy": "admin",
-      "firstDate": "2026-09-09",
-      "lastDate": "2026-09-11",
-      "slotCount": 63,
-      "seatCount": 315,
-      "seatsTaken": 288
-    }
-  ]
-}
-```
-
-`admin_config` was written but never read back before this, so a release was unaddressable after the call that created it.
-
-`slotCount` and `seatsTaken` are counted from the slots themselves, not from the release payload: re-releasing a date+hour that already exists keeps the original `batchId` (`$setOnInsert`), so the payload can list slots that belong to an earlier batch. `seatCount` is `slotCount × 5`.
-
-Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
-
----
-
 ### `GET /api/admin/coverage/daily`
-Total slots and seats per calendar date, across every batch the calling admin has released — the simple "how much capacity exists on this day" question, independent of which release action created it.
+Total slots and seats per calendar date, summed across **every admin's** releases — not just the caller's. This is a deliberate exception to the usual per-admin scoping (see `backend.md` rule 8): it answers an institution-wide question ("how much capacity exists on this day, from anyone"), so any admin sees the identical numbers.
 
-Auth: admin role required.
+Auth: admin role required. No parameters — there is nothing to scope by.
 
 Success — `200`:
 ```json
 {
   "days": [
-    { "date": "2026-09-12", "slotCount": 6, "seatCount": 30, "bookedCount": 0, "seatsFree": 30 },
-    { "date": "2026-09-13", "slotCount": 6, "seatCount": 30, "bookedCount": 0, "seatsFree": 30 }
+    { "date": "2026-09-12", "slotCount": 12, "seatCount": 60, "bookedCount": 0, "seatsFree": 60 },
+    { "date": "2026-09-13", "slotCount": 12, "seatCount": 60, "bookedCount": 0, "seatsFree": 60 }
   ]
 }
 ```
 
-`GET /api/admin/coverage?batchId=` deliberately stays scoped to one release (a student may hold one booking per batch, so per-release is the correctness-relevant unit); this endpoint is the day-level rollup on top for a quick capacity check without picking a batch first. Two batches releasing slots on the same date are summed into one row.
+Two different admins releasing slots on the same date are summed into one row.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
 
 ---
 
-### `GET /api/admin/coverage?batchId=`
-Who holds no booking in one release. The release must belong to the calling admin — a real `batchId` belonging to another admin reads as `404`, the same as one that doesn't exist, since `GET /api/admin/batches` never surfaces another admin's batch id to begin with.
+### `GET /api/admin/coverage`
+Who holds no booking anywhere, across every admin — not scoped to one release or one admin. The same deliberate exception as `GET /api/admin/coverage/daily` above: a student counts as covered the moment they hold a single booking with *any* admin, ever, since this answers "has every student got a slot with someone," not a per-admin question.
 
-Auth: admin role required. `batchId` is required.
+Auth: admin role required. No parameters.
 
 Success — `200`:
 ```json
 {
-  "batchId": "ObjectId",
-  "releasedAt": "2026-09-01T10:00:00.000Z",
-  "firstDate": "2026-09-09",
   "slotCount": 63,
   "seatCount": 315,
   "seatsTaken": 288,
@@ -493,17 +459,21 @@ Success — `200`:
   "unbookedCount": 43,
   "unbooked": [{ "userId": "1777481", "name": "string", "email": "string" }],
   "bookedStudents": [{ "userId": "1901202", "name": "string", "email": "string" }],
-  "unknownBooked": []
+  "unknownBooked": [],
+  "byAdmin": [
+    { "adminUsername": "admin1", "adminName": "Mentor 1", "slotCount": 30, "seatCount": 150, "bookedCount": 140, "seatsFree": 10 },
+    { "adminUsername": "admin2", "adminName": "Mentor 2", "slotCount": 33, "seatCount": 165, "bookedCount": 148, "seatsFree": 17 }
+  ]
 }
 ```
 
-The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a single pass over every student in the directory, splitting them into `unbooked` and `bookedStudents` by whether they hold a booking in this batch — one Sheets read and one Mongo query, so the cost is flat regardless of cohort size. `bookedStudents` is a name-and-email list, not a number — kept distinct from the existing `bookedCount` field.
+The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a single pass over every student in the directory, splitting them into `unbooked` and `bookedStudents` by whether they hold a booking with *any* admin — one Sheets read and two Mongo queries, so the cost is flat regardless of cohort size. `bookedStudents` is a name-and-email list, not a number — kept distinct from the existing `bookedCount` field.
 
-Per release rather than overall, because a student may hold one booking per release: a booking in one batch says nothing about another.
+`byAdmin` is the per-admin breakdown underneath the totals, sourced from `Slot.adminName` (stamped on every slot at release) rather than a separate admin listing, since none exists. Its rows sum to the top-level `slotCount`/`seatCount`/`bookedCount`.
 
 `unknownBooked` lists booked usernames with no directory row. A booking's `studentUsername` comes from the `Credentials` tab while a profile keys on `Students`, so the set difference is exact only while those two agree. **A non-empty list means the tabs have drifted and every count above it is unreliable** until they are reconciled — the ids are reported rather than silently dropped for exactly that reason.
 
-Errors: `VALIDATION_ERROR` (400, `batchId` missing or not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403) · `NOT_FOUND` (404, no such release, or a real release belonging to another admin).
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
 
 ---
 

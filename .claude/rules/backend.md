@@ -164,7 +164,7 @@ Request "my bookings"
 Backend filters by the authenticated studentUsername only
 ```
 
-The same principle extends to admins now that several operate independently: an admin may only read or act on their own slots, sessions, coverage and marks — never another admin's, even by guessing an id. `Slot.adminUsername`, stamped once at release (the same snapshot treatment as `batchId`), is the ownership field every admin-scoped read and write checks the authenticated admin's JWT username against, exactly the same "identity from the token, never the client" rule as booking ownership above.
+The same principle extends to admins now that several operate independently: an admin may only read or act on their own slots, sessions, and marks — never another admin's, even by guessing an id. `Slot.adminUsername`, stamped once at release (the same snapshot treatment as `batchId`), is the ownership field every admin-scoped read and write checks the authenticated admin's JWT username against, exactly the same "identity from the token, never the client" rule as booking ownership above.
 
 ```text
 Admin B
@@ -176,7 +176,10 @@ Backend ownership check (Slot.adminUsername / AdminConfig.changedBy)
 Reject: 403 FORBIDDEN
 ```
 
-The one exception is `GET /admin/students/:userId`: the `Students` directory is shared, admin-agnostic data with no owner of its own, so the boundary there is booking history (does this student hold a booking under the requesting admin?) rather than a field on the resource itself, and it answers `404` rather than `403` — a real student who has never booked under this admin must read identically to a user id that doesn't exist, so the endpoint cannot be used to discover which students belong to another admin.
+Two deliberate exceptions:
+
+- `GET /admin/students/:userId`: the `Students` directory is shared, admin-agnostic data with no owner of its own, so the boundary there is booking history (does this student hold a booking under the requesting admin?) rather than a field on the resource itself, and it answers `404` rather than `403` — a real student who has never booked under this admin must read identically to a user id that doesn't exist, so the endpoint cannot be used to discover which students belong to another admin.
+- `GET /admin/coverage` and `GET /admin/coverage/daily` are intentionally **not** admin-scoped at all. Coverage answers an institution-wide question — "has every student got a slot with *someone*" — not a per-admin one, so every admin sees the identical totals, summed across every admin's slots and bookings, plus a `byAdmin` breakdown. This was a direct, informed product decision (not a default), made after two admins' separately-released capacity produced confusingly split numbers that never added up to the real total. Sessions, the Slot Grid, rosters, and marks are unaffected and remain fully isolated as above.
 
 ---
 

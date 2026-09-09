@@ -64,7 +64,7 @@ An append-only record of admin actions. Two document types share the collection,
 ```
 Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
 
-`changedBy` already records the acting admin's username on every document here, which is what scopes batches per admin — `listBatches`/`getCoverage` filter on it directly; no separate ownership field was needed for multi-admin support.
+`changedBy` already records the acting admin's username on every document here, which every admin-scoped read (Sessions, the Slot Grid, rosters, marks) filters on directly — no separate ownership field was needed for multi-admin support. Coverage reporting is the one deliberate exception: `getGlobalCoverage`/`getGlobalDailyCoverage` aggregate `Slot`/`Booking` across every admin rather than filtering by `changedBy`, since Coverage answers an institution-wide question (see `backend.md` rule 8).
 
 ### `login_attempts`
 
