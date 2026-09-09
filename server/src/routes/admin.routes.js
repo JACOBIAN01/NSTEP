@@ -14,7 +14,7 @@ import {
   getSlotRoster,
 } from '../services/slotService.js'
 import { listSessions, removeBooking, hasBookingUnderAdmin } from '../services/bookingService.js'
-import { listBatches, getCoverage, getDailyCoverage } from '../services/coverageService.js'
+import { getGlobalCoverage, getGlobalDailyCoverage } from '../services/coverageService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
@@ -102,41 +102,27 @@ router.get(
   }),
 )
 
-// Which releases exist, so one can be chosen on the coverage view.
-router.get(
-  '/batches',
-  authGuard,
-  adminGuard,
-  asyncHandler(async (req, res) => {
-    res.json({ batches: await listBatches(req.user.username) })
-  }),
-)
-
-// Total slots/seats per day across every release, for a quick capacity check
-// without picking one batch first.
+// Total slots/seats per day, summed across every admin — a quick global
+// capacity check. Deliberately not scoped to the caller (see backend.md rule
+// 8's Coverage exception).
 router.get(
   '/coverage/daily',
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ days: await getDailyCoverage(req.user.username) })
+    res.json({ days: await getGlobalDailyCoverage() })
   }),
 )
 
-// Who holds no booking in one release — the question with a deadline attached,
-// which the sessions list cannot answer because it only shows bookings that exist.
+// Who holds no booking anywhere, across every admin — the question with a
+// deadline attached, which the sessions list cannot answer because it only
+// shows bookings that exist. Deliberately global, same exception as above.
 router.get(
   '/coverage',
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    const { batchId } = req.query
-
-    if (!batchId) {
-      throw new AppError('batchId is required.', 400, 'VALIDATION_ERROR')
-    }
-
-    res.json(await getCoverage(String(batchId), req.user.username))
+    res.json(await getGlobalCoverage())
   }),
 )
 
