@@ -118,9 +118,12 @@ function StudentMarksCard({
   criteria,
   scores,
   absent,
+  released,
+  togglingRelease,
   onChange,
   onAttendanceChange,
   onRemove,
+  onToggleRelease,
   disabled,
 }) {
   const complete = absent || criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
@@ -149,11 +152,24 @@ function StudentMarksCard({
           </Badge>
           {absent && <Badge tone="danger">Absent</Badge>}
           {student.inDirectory && (
-            <Link to={`/admin/students/${student.userId}`}>
-              <Button variant="ghost" size="sm">
-                Profile
+            <>
+              <Badge tone={released ? 'booked' : 'closed'}>{released ? 'Released' : 'On hold'}</Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onToggleRelease}
+                loading={togglingRelease}
+                loadingLabel={released ? 'Holding...' : 'Releasing...'}
+                disabled={disabled}
+              >
+                {released ? 'Hold' : 'Release'}
               </Button>
-            </Link>
+              <Link to={`/admin/students/${student.userId}`}>
+                <Button variant="ghost" size="sm">
+                  Profile
+                </Button>
+              </Link>
+            </>
           )}
           <Button variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
             Remove
@@ -262,6 +278,7 @@ export function AdminSlotRoster() {
   const [removeError, setRemoveError] = useState('')
   const [notice, setNotice] = useState('')
   const [submitError, setSubmitError] = useState('')
+  const [togglingUserId, setTogglingUserId] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -331,6 +348,35 @@ export function AdminSlotRoster() {
 
   function updateAttendance(userId, value) {
     setAttendanceEdits((prev) => ({ ...prev, [userId]: value }))
+  }
+
+  // Updates the roster in place from the response rather than refetching the
+  // whole roster, so toggling one student's release state doesn't discard
+  // anything else the examiner has already typed for the others.
+  async function toggleRelease(student) {
+    if (!evaluation) return
+
+    const nextReleased = !(student.released?.[evaluation.id] ?? false)
+    setTogglingUserId(student.userId)
+    setSubmitError('')
+    try {
+      await api.patch(`/admin/students/${student.userId}/marks-release`, {
+        evaluationId: evaluation.id,
+        released: nextReleased,
+      })
+      setState((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.userId === student.userId
+            ? { ...s, released: { ...s.released, [evaluation.id]: nextReleased } }
+            : s,
+        ),
+      }))
+    } catch (err) {
+      setSubmitError(err.message)
+    } finally {
+      setTogglingUserId(null)
+    }
   }
 
   // Each student's own twelve-minute window, not the slot's hour — this page is
@@ -496,8 +542,11 @@ export function AdminSlotRoster() {
                   criteria={evaluation.criteria}
                   scores={scoresFor(student)}
                   absent={isAbsent(student)}
+                  released={student.released?.[evaluation.id] ?? false}
+                  togglingRelease={togglingUserId === student.userId}
                   onChange={(key, value) => updateScore(student.userId, key, value)}
                   onAttendanceChange={(value) => updateAttendance(student.userId, value)}
+                  onToggleRelease={() => toggleRelease(student)}
                   onRemove={() => {
                     setRemoveError('')
                     setStudentToRemove(student)
