@@ -436,6 +436,17 @@ Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint",
 
 Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row).
 
+### `PATCH /api/admin/slots/:id/marks-release`
+The bulk form of `PATCH /api/admin/students/:userId/marks-release`: release or hold one evaluation for **every** student on this slot's roster who has a directory row, in one call — the "Release all"/"Hold all" action on the roster page.
+
+Auth: admin role required. Body: `{ "evaluationId": "midPoint", "released": true }`.
+
+Scoped by resolving the roster first, the same as `POST /api/admin/slots/:id/marks` just above — an admin cookie for another admin's slot gets `403`, not `404` (this is the one difference from the single-student route, which is scoped by booking history instead of slot ownership).
+
+Success — `200`: `{ "success": true, "slotId": "...", "evaluationId": "midPoint", "released": true, "count": 4 }` — `count` is how many students (with a directory row) the toggle applied to. As with the single-student route, this never touches the marks themselves, only their visibility.
+
+Errors: `VALIDATION_ERROR` (400, an unrecognised `evaluationId`, or `released` not a boolean) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot doesn't exist).
+
 ### `GET /api/admin/coverage/daily`
 Total slots and seats per calendar date, summed across **every admin's** releases — not just the caller's. This is a deliberate exception to the usual per-admin scoping (see `backend.md` rule 8): it answers an institution-wide question ("how much capacity exists on this day, from anyone"), so any admin sees the identical numbers.
 
