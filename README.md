@@ -46,14 +46,14 @@ This system has not yet run its first live cohort in production, so the figures 
 
 ## Engineering process
 
-This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent Global Coverage pass — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **136/136 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
+This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent marks release/hold control — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **137/137 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
 
 The engineering standard each phase is held to is written down once and applied every time, not re-negotiated per pull request:
 
 - **[`CLAUDE.md`](CLAUDE.md)** plus five domain rule files under [`.claude/rules/`](.claude/rules/) (`general`, `backend`, `frontend`, `database`, `ui-ux`, `security`) encode the project's non-negotiables — atomic capacity checks, server-side authorization, the MongoDB/Sheets data-ownership split, the visual token system — as a persistent contract read before every change, not a one-time onboarding doc.
 - **Six accepted [ADRs](docs/architecture-decision-record/)** record why the architecture is shaped the way it is — hybrid datastore, stateless JWT auth, transactional booking, single-function deployment, async Sheets sync, batch-scoped slot release — including the trade-offs rejected, at the time the decision was made.
 - **A custom `/review` command** ([`.claude/commands/review.md`](.claude/commands/review.md)) checks every diff against seven named invariants before it's considered mergeable: no overbooking, no booking on an unopened slot, no client-trusted capacity/eligibility check, no double-booking, Sheets sync that never blocks or loses a booking, credentials that are never cached stale, and typed errors throughout.
-- The result is 221 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
+- The result is 226 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
 
 ## Engineering highlights
 
@@ -131,7 +131,7 @@ The client dev-server proxy mirrors exactly how `vercel.json` routes client and 
 
 ## API surface
 
-26 application endpoints spanning student authentication and booking, admin slot/session/coverage management, and per-admin settings — plus a bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
+27 application endpoints spanning student authentication and booking, admin slot/session/coverage management, and per-admin settings — plus a bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
 
 ```
 Student                              Admin
@@ -144,6 +144,7 @@ GET    /api/bookings/me              PATCH  /api/admin/slots/:id
 GET    /api/students/me              DELETE /api/admin/slots/:id
                                       DELETE /api/admin/bookings/:id
                                       GET    /api/admin/students/:userId
+                                      PATCH  /api/admin/students/:userId/marks-release
                                       GET    /api/admin/rubrics
                                       GET    /api/admin/slots/:id/roster
                                       POST   /api/admin/slots/:id/marks
@@ -159,7 +160,7 @@ GET    /api/cron/retry-sync          GET    /api/health
 ## Testing
 
 ```bash
-cd server && npm test    # 205 tests across 11 unit suites and 7 integration suites, all passing
+cd server && npm test    # 215 tests across 12 unit suites and 7 integration suites, all passing
 cd client && npm test    # pure-logic unit suites (viva countdown, session status)
 ```
 
@@ -188,7 +189,7 @@ A single Vercel project: one serverless function for the API, one static build f
 | [CLAUDE.md](CLAUDE.md) | Business rules, conventions, and hard constraints for anyone, human or AI, working on this codebase |
 | [.claude/rules/](.claude/rules/) | Domain-specific engineering standards (backend, frontend, database, security, UI/UX) enforced on every change |
 | [.claude/product-requirements.md](.claude/product-requirements.md) | The fixed business rules the product must never violate |
-| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status (136/136 complete) |
+| [.claude/phases.md](.claude/phases.md) | The phased build plan and its current status (137/137 complete) |
 
 ## Known limitations
 
