@@ -279,6 +279,7 @@ export function AdminSlotRoster() {
   const [notice, setNotice] = useState('')
   const [submitError, setSubmitError] = useState('')
   const [togglingUserId, setTogglingUserId] = useState(null)
+  const [bulkReleasing, setBulkReleasing] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -376,6 +377,35 @@ export function AdminSlotRoster() {
       setSubmitError(err.message)
     } finally {
       setTogglingUserId(null)
+    }
+  }
+
+  // The bulk form of toggleRelease above: same in-place update, applied to
+  // every markable student on this slot in one request instead of one per
+  // student.
+  async function bulkSetRelease(released) {
+    if (!evaluation || markable.length === 0) return
+
+    setBulkReleasing(true)
+    setSubmitError('')
+    try {
+      const result = await api.patch(`/admin/slots/${slotId}/marks-release`, {
+        evaluationId: evaluation.id,
+        released,
+      })
+      setState((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.inDirectory ? { ...s, released: { ...s.released, [evaluation.id]: released } } : s,
+        ),
+      }))
+      setNotice(
+        `${released ? 'Released' : 'Held'} for ${result.count} student${result.count === 1 ? '' : 's'}.`,
+      )
+    } catch (err) {
+      setSubmitError(err.message)
+    } finally {
+      setBulkReleasing(false)
     }
   }
 
@@ -509,26 +539,52 @@ export function AdminSlotRoster() {
         : evaluation && (
             <form onSubmit={handleSubmit} className="space-y-6">
               <Card>
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-ink">Evaluation</legend>
-                  <div className="flex flex-wrap gap-4 text-sm text-ink">
-                    {evaluations.map((e) => (
-                      <label key={e.id} className="flex items-center gap-1.5">
-                        <input
-                          type="radio"
-                          name="evaluation"
-                          checked={evaluationId === e.id}
-                          onChange={() => {
-                            setEdits({})
-                            setAttendanceEdits({})
-                            setEvaluationId(e.id)
-                          }}
-                        />
-                        {e.label} ({e.criteria.reduce((sum, c) => sum + c.max, 0)} marks)
-                      </label>
-                    ))}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium text-ink">Evaluation</legend>
+                    <div className="flex flex-wrap gap-4 text-sm text-ink">
+                      {evaluations.map((e) => (
+                        <label key={e.id} className="flex items-center gap-1.5">
+                          <input
+                            type="radio"
+                            name="evaluation"
+                            checked={evaluationId === e.id}
+                            onChange={() => {
+                              setEdits({})
+                              setAttendanceEdits({})
+                              setEvaluationId(e.id)
+                            }}
+                          />
+                          {e.label} ({e.criteria.reduce((sum, c) => sum + c.max, 0)} marks)
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => bulkSetRelease(true)}
+                      loading={bulkReleasing}
+                      loadingLabel="Releasing..."
+                      disabled={!evaluation || markable.length === 0}
+                    >
+                      Release all
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => bulkSetRelease(false)}
+                      loading={bulkReleasing}
+                      loadingLabel="Holding..."
+                      disabled={!evaluation || markable.length === 0}
+                    >
+                      Hold all
+                    </Button>
                   </div>
-                </fieldset>
+                </div>
               </Card>
 
               {notice && <Alert tone="success">{notice}</Alert>}
