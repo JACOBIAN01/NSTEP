@@ -36,6 +36,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 7. Booking: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 5 students/slot; full slot shows FULL/blocked.
 8. A student may hold at most one booking per batch — booking a different slot in the same batch is rejected, but a student can book again once a different batch is released.
 9. All data (students, slots, bookings, admin config) is stored in a structured, normalized way — split across MongoDB collections and Google Sheets tabs (see Data Model Summary), never as one messy flat store.
+10. VIVA marks are held from a student by default once entered — an admin must explicitly release each evaluation (Mid-Point and Final separately) before that student sees it. The admin always sees the true marks regardless of hold state.
 
 ## Conventions
 - Naming: camelCase for JS/TS, snake_case is not used — MongoDB fields also use camelCase (e.g. `startHour`, `bookedCount`)

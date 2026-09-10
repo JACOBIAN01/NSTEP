@@ -18,6 +18,7 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 - Sync failure records (`sync_failures`)
 - Schedule locks (`schedule_locks`) — the per-student, per-quarter-hour claims that make cross-admin time overlap a real database conflict
 - Per-admin settings (`admin_settings`) — currently just each admin's own Meet link
+- Marks release/hold flags (`marks_release`) — one per (student, evaluation), layered on top of the Sheets-authoritative marks below rather than a copy of them; being written to the sheet and being visible to the student are two separate, independently-controlled facts
 
 **Google Sheets** stores admin-managed, low-write-volume data across four tabs:
 
@@ -124,6 +125,8 @@ Any admin correction (e.g. removing a student from a slot) must be an explicit, 
 Credentials — student and admin alike — originate from the Google Sheet. The running application never writes to the `Credentials` or `Admin` tabs; the only writer is the out-of-band `scripts/generateCredentials.js`, run once.
 
 VIVA marks are the exception to "Sheets data is admin-owned". The `Students` tab's marks columns are written by the application and are the authoritative record of an evaluation — there is no MongoDB copy. The identity columns beside them are not, and must never appear in a write range.
+
+Being recorded and being visible to the student are not the same fact. `marks_release` (MongoDB) gates whether a written evaluation is shown to the student at all — held by default, until an admin explicitly releases it — and is consulted only on the student-facing read (`GET /students/me`). The admin-facing reads (`GET /admin/students/:userId`, `GET /admin/slots/:id/roster`) always show the true, unfiltered marks plus the release flags themselves, since an admin needs to see what's actually recorded to decide whether to release it.
 
 Clearly distinguish:
 

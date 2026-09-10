@@ -199,7 +199,7 @@ Success — `200`:
 }
 ```
 
-Each criterion carries its own label and max, so a consumer renders a full breakdown from the profile alone without also fetching the rubric. An evaluation reads `null` until someone has been marked — distinguishable from a genuine zero.
+Each criterion carries its own label and max, so a consumer renders a full breakdown from the profile alone without also fetching the rubric. An evaluation reads `null` until someone has been marked — distinguishable from a genuine zero — and reads `null` just the same while it's been marked but not yet released (see `marks_release` in `docs/data-model.md`). Marks are held from the student by default; there's no way to tell the two `null` cases apart from here, by design.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, an admin cookie — admins have no student profile) · `NOT_FOUND` (404, the username has no row in the `Students` tab).
 
@@ -339,9 +339,20 @@ Auth: admin role required.
 
 The `Students` directory is shared, admin-agnostic data with no owner of its own, so the boundary here is booking history: an admin may read a profile only if that student holds (or has held) a booking under *them* specifically. A real student who has never booked under the calling admin reads exactly the same as a user id that doesn't exist at all — `404` either way — so the endpoint can never be used to discover which students belong to another admin.
 
-Success — `200`: the same `{ profile }` shape as `GET /api/students/me`.
+Success — `200`: the same `{ profile }` shape as `GET /api/students/me`, plus one field: `profile.released` (`{ "midPoint": false, "final": true }`) — and unlike the student-facing route, `profile.evaluations` here is **never** filtered by release state. The admin needs to see the true marks to decide whether to release them.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `NOT_FOUND` (404, no such student, or a real student with no booking under this admin).
+
+### `PATCH /api/admin/students/:userId/marks-release`
+Release or hold one evaluation for one student. Scoped identically to `GET /api/admin/students/:userId` just above (booking history, `404` not `403`).
+
+Auth: admin role required. Body: `{ "evaluationId": "midPoint", "released": true }`.
+
+Success — `200`: `{ "success": true, "userId": "1777481", "evaluationId": "midPoint", "released": true }`.
+
+Marks are held from the student by default (see `marks_release` in `docs/data-model.md`) — this is the only way to change that. Toggling it never touches the marks themselves, only their visibility to the student.
+
+Errors: `VALIDATION_ERROR` (400, an unrecognised `evaluationId`, or `released` not a boolean) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `NOT_FOUND` (404, no such student, or a real student with no booking under this admin).
 
 ### `GET /api/admin/rubrics`
 The evaluation definitions the marks form renders its inputs from.
@@ -378,13 +389,16 @@ Success — `200`:
         "startsAt": "2026-01-01T04:30:00.000Z",
         "endsAt": "2026-01-01T04:42:00.000Z"
       },
-      "evaluations": { "midPoint": null, "final": null }
+      "evaluations": { "midPoint": null, "final": null },
+      "released": { "midPoint": false, "final": false }
     }
   ]
 }
 ```
 
 `startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same twelve-minute window as absolute instants, and `now` is the server's clock at the moment of the response. Together they let the page tint each student's card by whether their window is `Ongoing`, `Next` or `Done`, without trusting the browser's clock.
+
+`evaluations` here is the true, unfiltered record — same as `GET /api/admin/students/:userId` — and `released` is what the marks-entry screen renders its release/hold control from.
 
 The directory is read once for the whole roster, so the response costs a fixed two round trips regardless of how many students are booked. A booking whose student has no directory row still appears, with `inDirectory: false` and empty identity fields — the booking is the authoritative record, not the sheet row.
 

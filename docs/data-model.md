@@ -122,6 +122,20 @@ Per-admin operational config — currently just the Meet link each admin manages
 
 Unique index: `adminUsername`. `GET`/`PUT /api/admin/settings/meet-link` are scoped to the authenticated admin with no id in the route, so an admin can only ever read or write their own document.
 
+### `marks_release`
+A visibility flag layered on top of the Students sheet's marks columns, not a copy of them — the scores themselves stay exactly where they are (see the `Students` tab below). Absence of a document means "on hold", the default: a student's evaluation is held from them until an admin explicitly releases it, so this document only needs to exist once something has actually been toggled.
+
+| field | type | notes |
+|---|---|---|
+| `_id` | ObjectId | |
+| `studentUsername` | string | |
+| `evaluationId` | string | `midPoint` or `final` — matches `EVALUATIONS[].id` in `server/src/config/rubrics.js` |
+| `released` | boolean | default `false` |
+| `updatedAt` | Date | |
+| `updatedBy` | string | the admin who last toggled it |
+
+Unique index: `(studentUsername, evaluationId)`. `GET /students/me` filters `evaluations` through this before responding — an unreleased evaluation comes back as `null`, identical to one that was never entered. `GET /admin/students/:userId` and `GET /admin/slots/:id/roster` never filter — an admin always sees the true marks regardless of hold state, plus the release flags themselves, so they can decide whether to release. `PATCH /admin/students/:userId/marks-release` is the only write path, scoped the same way as `GET /admin/students/:userId` (booking history, 404 rather than 403 — see `backend.md` rule 8).
+
 ## Google Sheets
 
 Both tabs live in the "NSTEP MasterSheet" spreadsheet (id in `GOOGLE_SHEETS_SPREADSHEET_ID`). The backend's Google service account has been granted **Editor** access on this spreadsheet, so both the live credential read and the async `BookingLog` append are backed by real permissions — no further sharing step needed before Phase 0.
@@ -152,6 +166,8 @@ A marks write updates exactly one evaluation's own eight columns on one located 
 A present student who genuinely scored zero on everything is distinguishable from an absent one by the attendance column alone.
 
 The two evaluations, their per-criterion maxima, and the column each field occupies are defined once in [`server/src/config/rubrics.js`](../server/src/config/rubrics.js) — Mid-Point is 5 × 10 = 50, Final is 15/10/15/15/15 = 70. Every column is named there rather than derived as an offset from a starting letter, because an off-by-one in that arithmetic would write into the neighbouring evaluation's columns. The header row written by `scripts/setupSheets.js` comes from the same map, with an assertion that the two cannot disagree in width.
+
+Being written here is not the same as being visible to the student — see `marks_release` above. A marks write and a release are two separate, independent actions.
 
 ### `Admin` tab
 | username | password | name |
