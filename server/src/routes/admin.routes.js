@@ -18,7 +18,11 @@ import { getGlobalCoverage, getGlobalDailyCoverage } from '../services/coverageS
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
-import { getReleaseMap, setReleaseState } from '../services/marksReleaseService.js'
+import {
+  getReleaseMap,
+  setReleaseState,
+  setReleaseStateForUsernames,
+} from '../services/marksReleaseService.js'
 import { getMeetLinkFor, setMeetLinkFor } from '../services/settingsService.js'
 import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
 
@@ -201,6 +205,38 @@ router.post(
 
     const result = await writeMarks(evaluationId, marks)
     res.json({ success: true, ...result })
+  }),
+)
+
+// Bulk form of PATCH /students/:userId/marks-release, scoped to one slot's
+// roster instead of one student. getSlotRoster is the same authority the
+// marks-writing route above already leans on: it 404s a slot that isn't the
+// caller's, so no separate ownership check is needed here.
+router.patch(
+  '/slots/:id/marks-release',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { evaluationId, released } = req.body ?? {}
+
+    if (typeof released !== 'boolean') {
+      throw new AppError('released must be a boolean.', 400, 'VALIDATION_ERROR')
+    }
+
+    const { students } = await getSlotRoster(req.params.id, req.user.username)
+    // Only students with a directory row can ever have marks to release —
+    // mirrors the roster card's own "marks cannot be recorded for them" guard.
+    const usernames = students.filter((s) => s.inDirectory).map((s) => s.userId)
+
+    await setReleaseStateForUsernames(usernames, evaluationId, released, req.user.username)
+
+    res.json({
+      success: true,
+      slotId: req.params.id,
+      evaluationId,
+      released,
+      count: usernames.length,
+    })
   }),
 )
 

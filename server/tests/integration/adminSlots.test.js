@@ -767,6 +767,14 @@ test('a second admin is blocked from every one of admin A\'s resources, end to e
   )
   assert.equal(marksRelease.status, 404)
 
+  const bulkMarksRelease = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    otherAdminCookie,
+  )
+  assert.equal(bulkMarksRelease.status, 403, 'scoped by slot ownership, like the roster and marks routes')
+
   const toggle = await apiRequest(
     server.baseUrl,
     `/admin/slots/${slot._id}`,

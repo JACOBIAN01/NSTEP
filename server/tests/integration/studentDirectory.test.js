@@ -404,6 +404,101 @@ test('marks-release is scoped the same way as GET /admin/students/:userId', asyn
   assert.equal(asStudent.status, 403)
 })
 
+test('releasing all for a slot releases every booked student, and holding all reverses it', async () => {
+  const slot = await createSlot({ startHour: 11, endHour: 12 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [{ userId: TEST_STUDENT.username, scores: [9, 8, 7, 6, 10] }],
+      }),
+    },
+    adminCookie,
+  )
+
+  const releaseAll = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    adminCookie,
+  )
+  assert.equal(releaseAll.status, 200)
+  assert.deepEqual(releaseAll.data, {
+    success: true,
+    slotId: slot._id.toString(),
+    evaluationId: 'midPoint',
+    released: true,
+    count: 1,
+  })
+
+  const released = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(released.data.profile.evaluations.midPoint.total, 40)
+
+  const holdAll = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: false }) },
+    adminCookie,
+  )
+  assert.equal(holdAll.status, 200)
+  assert.equal(holdAll.data.count, 1)
+
+  const held = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(held.data.profile.evaluations.midPoint, null)
+
+  const adminView = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    adminCookie,
+  )
+  assert.equal(adminView.data.profile.evaluations.midPoint.total, 40, 'the marks themselves are untouched')
+})
+
+test('releasing all for a slot is validated and scoped like the rest of the roster', async () => {
+  const slot = await createSlot({ startHour: 9, endHour: 10 })
+  await bookAs(studentCookie, slot._id.toString())
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const wrongAdmin = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    otherAdminCookie,
+  )
+  assert.equal(wrongAdmin.status, 403, 'scoped by slot ownership, the same as the roster and marks routes')
+
+  const badEvaluation = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'not-real', released: true }) },
+    adminCookie,
+  )
+  assert.equal(badEvaluation.status, 400)
+  assert.equal(badEvaluation.data.error.code, 'VALIDATION_ERROR')
+
+  const nonBoolean = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: 'yes' }) },
+    adminCookie,
+  )
+  assert.equal(nonBoolean.status, 400)
+
+  const asStudent = await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    studentCookie,
+  )
+  assert.equal(asStudent.status, 403)
+})
+
 test('an absent student is recorded with zeros and reads back as absent', async () => {
   const slot = await createSlot({ startHour: 17, endHour: 18 })
   await bookAs(studentCookie, slot._id.toString())
