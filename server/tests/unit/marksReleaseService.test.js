@@ -3,9 +3,8 @@ import assert from 'node:assert/strict'
 import { connectTestDb, disconnectTestDb } from '../helpers.js'
 
 const { MarksRelease } = await import('../../src/models/MarksRelease.js')
-const { getReleaseMap, setReleaseState, filterReleasedEvaluations } = await import(
-  '../../src/services/marksReleaseService.js'
-)
+const { getReleaseMap, setReleaseState, setReleaseStateForUsernames, filterReleasedEvaluations } =
+  await import('../../src/services/marksReleaseService.js')
 
 before(connectTestDb)
 
@@ -57,6 +56,46 @@ test('each student\'s release state is independent of another\'s', async () => {
   const map = await getReleaseMap(['alice', 'bob'])
   assert.deepEqual(map.get('alice'), { midPoint: true, final: false })
   assert.deepEqual(map.get('bob'), { midPoint: false, final: true })
+})
+
+test('setReleaseStateForUsernames releases several students in one call', async () => {
+  await setReleaseStateForUsernames(['alice', 'bob', 'carol'], 'midPoint', true, 'admin-a')
+
+  const map = await getReleaseMap(['alice', 'bob', 'carol'])
+  assert.equal(map.get('alice').midPoint, true)
+  assert.equal(map.get('bob').midPoint, true)
+  assert.equal(map.get('carol').midPoint, true)
+})
+
+test('setReleaseStateForUsernames only touches the evaluation it was given', async () => {
+  await setReleaseStateForUsernames(['alice'], 'midPoint', true, 'admin-a')
+
+  assert.deepEqual(await getReleaseMap(['alice']).then((m) => m.get('alice')), {
+    midPoint: true,
+    final: false,
+  })
+})
+
+test('setReleaseStateForUsernames updates in place rather than duplicating documents', async () => {
+  await setReleaseStateForUsernames(['alice', 'bob'], 'midPoint', true, 'admin-a')
+  await setReleaseStateForUsernames(['alice', 'bob'], 'midPoint', false, 'admin-a')
+
+  assert.equal(await MarksRelease.countDocuments({ evaluationId: 'midPoint' }), 2)
+  const map = await getReleaseMap(['alice', 'bob'])
+  assert.equal(map.get('alice').midPoint, false)
+  assert.equal(map.get('bob').midPoint, false)
+})
+
+test('setReleaseStateForUsernames rejects an unrecognised evaluationId', async () => {
+  await assert.rejects(
+    () => setReleaseStateForUsernames(['alice'], 'not-a-real-evaluation', true, 'admin-a'),
+    (err) => err.statusCode === 400 && err.code === 'VALIDATION_ERROR',
+  )
+})
+
+test('setReleaseStateForUsernames no-ops on an empty list', async () => {
+  await setReleaseStateForUsernames([], 'midPoint', true, 'admin-a')
+  assert.equal(await MarksRelease.countDocuments({}), 0)
 })
 
 test('filterReleasedEvaluations nulls out anything not released', () => {

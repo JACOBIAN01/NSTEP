@@ -54,3 +54,27 @@ export async function setReleaseState(studentUsername, evaluationId, released, a
     { upsert: true },
   )
 }
+
+// The bulk form behind "Release all"/"Hold all" on a roster — one round trip
+// for the whole slot rather than one write per student.
+export async function setReleaseStateForUsernames(studentUsernames, evaluationId, released, adminUsername) {
+  if (!EVALUATION_IDS.includes(evaluationId)) {
+    throw new AppError(`"${evaluationId}" is not a recognised evaluation.`, 400, 'VALIDATION_ERROR')
+  }
+
+  const unique = [...new Set(studentUsernames)]
+
+  if (unique.length === 0) {
+    return
+  }
+
+  await MarksRelease.bulkWrite(
+    unique.map((studentUsername) => ({
+      updateOne: {
+        filter: { studentUsername, evaluationId },
+        update: { released, updatedBy: adminUsername, updatedAt: new Date() },
+        upsert: true,
+      },
+    })),
+  )
+}
