@@ -18,6 +18,7 @@ import { getGlobalCoverage, getGlobalDailyCoverage } from '../services/coverageS
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
+import { getReleaseMap, setReleaseState } from '../services/marksReleaseService.js'
 import { getMeetLinkFor, setMeetLinkFor } from '../services/settingsService.js'
 import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
 
@@ -222,7 +223,37 @@ router.get(
       throw new AppError('Student record not found.', 404, 'NOT_FOUND')
     }
 
-    res.json({ profile })
+    // Unlike /students/me, the admin sees the true marks regardless of hold
+    // state — they need to know what's actually recorded to decide whether
+    // to release it.
+    const released = (await getReleaseMap([req.params.userId])).get(req.params.userId)
+
+    res.json({ profile: { ...profile, released } })
+  }),
+)
+
+// Same ownership shape as GET /admin/students/:userId just above: a student
+// who has never booked under this admin reads as 404, identical to a user id
+// that doesn't exist, so this can't be used to fish for another admin's
+// students.
+router.patch(
+  '/students/:userId/marks-release',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    if (!(await hasBookingUnderAdmin(req.params.userId, req.user.username))) {
+      throw new AppError('Student record not found.', 404, 'NOT_FOUND')
+    }
+
+    const { evaluationId, released } = req.body ?? {}
+
+    if (typeof released !== 'boolean') {
+      throw new AppError('released must be a boolean.', 400, 'VALIDATION_ERROR')
+    }
+
+    await setReleaseState(req.params.userId, evaluationId, released, req.user.username)
+
+    res.json({ success: true, userId: req.params.userId, evaluationId, released })
   }),
 )
 

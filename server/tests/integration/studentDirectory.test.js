@@ -16,6 +16,7 @@ const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
+const { MarksRelease } = await import('../../src/models/MarksRelease.js')
 
 // The seeded fixtures: a Credentials row and a matching Students directory row,
 // both written by scripts/setupSheets.js.
@@ -50,6 +51,7 @@ beforeEach(async () => {
   await Booking.deleteMany({})
   await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
+  await MarksRelease.deleteMany({})
 })
 
 after(async () => {
@@ -65,6 +67,7 @@ after(async () => {
   await Booking.deleteMany({})
   await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
+  await MarksRelease.deleteMany({})
   await server.close()
   await disconnectTestDb()
 })
@@ -189,6 +192,7 @@ test('a booked student appears on the slot roster with a viva window', async () 
   assert.equal(res.data.students[0].userId, TEST_STUDENT.username)
   assert.equal(res.data.students[0].viva.startLabel, '10:00 AM')
   assert.equal(res.data.students[0].inDirectory, true)
+  assert.deepEqual(res.data.students[0].released, { midPoint: false, final: false })
 
   // The admin roster colours each student by their window, so it needs the same
   // instants and server clock the student countdown relies on.
@@ -246,7 +250,7 @@ test('a different admin cannot read the roster or submit marks for another admin
   assert.equal(marks.data.error.code, 'FORBIDDEN')
 })
 
-test('submitting marks writes them to the directory and they read back on the profile', async () => {
+test('submitting marks writes them to the directory, but they are held from the student until released', async () => {
   const slot = await createSlot({ startHour: 15, endHour: 16 })
   await bookAs(studentCookie, slot._id.toString())
 
@@ -277,6 +281,34 @@ test('submitting marks writes them to the directory and they read back on the pr
   assert.equal(submit.status, 200)
   assert.equal(submit.data.updated, 1)
 
+  // On hold by default: the student sees nothing yet, identical to unmarked.
+  const held = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(held.data.profile.evaluations.midPoint, null, 'marks are on hold until an admin releases them')
+
+  // The admin sees the true marks regardless of hold state, plus the release flags.
+  const adminView = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    adminCookie,
+  )
+  assert.equal(adminView.data.profile.evaluations.midPoint.total, 40)
+  assert.deepEqual(adminView.data.profile.released, { midPoint: false, final: false })
+
+  const release = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    adminCookie,
+  )
+  assert.equal(release.status, 200)
+  assert.deepEqual(release.data, {
+    success: true,
+    userId: TEST_STUDENT.username,
+    evaluationId: 'midPoint',
+    released: true,
+  })
+
   const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
   assert.equal(profile.data.profile.evaluations.midPoint.total, 40)
   assert.equal(profile.data.profile.evaluations.midPoint.maxTotal, 50)
@@ -286,6 +318,90 @@ test('submitting marks writes them to the directory and they read back on the pr
   // still records that the student was there.
   assert.equal(profile.data.profile.evaluations.midPoint.attendance, 'Present')
   assert.equal(profile.data.profile.evaluations.midPoint.absent, false)
+})
+
+test('holding a released evaluation again hides it from the student without touching the marks', async () => {
+  const slot = await createSlot({ startHour: 19, endHour: 20 })
+  await bookAs(studentCookie, slot._id.toString())
+
+  await apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        evaluationId: 'midPoint',
+        marks: [{ userId: TEST_STUDENT.username, scores: [9, 8, 7, 6, 10] }],
+      }),
+    },
+    adminCookie,
+  )
+  await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    adminCookie,
+  )
+
+  const released = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(released.data.profile.evaluations.midPoint.total, 40)
+
+  await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: false }) },
+    adminCookie,
+  )
+
+  const held = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(held.data.profile.evaluations.midPoint, null)
+
+  const adminView = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    adminCookie,
+  )
+  assert.equal(adminView.data.profile.evaluations.midPoint.total, 40, 'the marks themselves are untouched')
+})
+
+test('marks-release is scoped the same way as GET /admin/students/:userId', async () => {
+  const slot = await createSlot({ startHour: 13, endHour: 14 })
+  await bookAs(studentCookie, slot._id.toString())
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const wrongAdmin = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    otherAdminCookie,
+  )
+  assert.equal(wrongAdmin.status, 404, 'a student booked under a different admin reads the same as no such student')
+
+  const badEvaluation = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'not-real', released: true }) },
+    adminCookie,
+  )
+  assert.equal(badEvaluation.status, 400)
+  assert.equal(badEvaluation.data.error.code, 'VALIDATION_ERROR')
+
+  const nonBoolean = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: 'yes' }) },
+    adminCookie,
+  )
+  assert.equal(nonBoolean.status, 400)
+
+  const asStudent = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}/marks-release`,
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    studentCookie,
+  )
+  assert.equal(asStudent.status, 403)
 })
 
 test('an absent student is recorded with zeros and reads back as absent', async () => {
@@ -309,7 +425,9 @@ test('an absent student is recorded with zeros and reads back as absent', async 
   assert.equal(submit.status, 200, JSON.stringify(submit.data))
   assert.equal(submit.data.updated, 1)
 
-  const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  // The admin route, not /students/me, since marks are held from the student by
+  // default (Phase 137) and this test is about what got written, not release state.
+  const profile = await apiRequest(server.baseUrl, `/admin/students/${TEST_STUDENT.username}`, {}, adminCookie)
   const midPoint = profile.data.profile.evaluations.midPoint
 
   assert.equal(midPoint.absent, true)

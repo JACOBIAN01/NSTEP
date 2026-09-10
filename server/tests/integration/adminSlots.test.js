@@ -759,6 +759,14 @@ test('a second admin is blocked from every one of admin A\'s resources, end to e
   const students = await apiRequest(server.baseUrl, '/admin/students/teststudent', {}, otherAdminCookie)
   assert.equal(students.status, 404)
 
+  const marksRelease = await apiRequest(
+    server.baseUrl,
+    '/admin/students/teststudent/marks-release',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', released: true }) },
+    otherAdminCookie,
+  )
+  assert.equal(marksRelease.status, 404)
+
   const toggle = await apiRequest(
     server.baseUrl,
     `/admin/slots/${slot._id}`,

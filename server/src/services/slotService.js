@@ -10,6 +10,7 @@ import { runTransaction } from '../utils/txn.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
+import { getReleaseMap } from './marksReleaseService.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
 // doesn't exist at all — the caller is expected to have already tried (and
@@ -382,7 +383,11 @@ export async function getSlotRoster(slotId, adminUsername) {
 
   const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt')
   const ordered = assignVivaWindows(slotStartMinutes(slot), bookings)
-  const profiles = await listStudentProfiles(ordered.map(({ booking }) => booking.studentUsername))
+  const usernames = ordered.map(({ booking }) => booking.studentUsername)
+  const [profiles, releaseMap] = await Promise.all([
+    listStudentProfiles(usernames),
+    getReleaseMap(usernames),
+  ])
 
   return {
     slot: toSlotDTO(slot),
@@ -409,6 +414,7 @@ export async function getSlotRoster(slotId, adminUsername) {
           endsAt: instantFor(slot.date, viva.endMinutes),
         },
         evaluations: profile?.evaluations ?? null,
+        released: releaseMap.get(booking.studentUsername),
       }
     }),
   }

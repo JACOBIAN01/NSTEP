@@ -8,6 +8,7 @@ import { listOpenSlots, pickSlotFields } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
 import { instantFor } from '../services/vivaSchedule.js'
 import { getStudentProfile } from '../services/studentDirectoryService.js'
+import { getReleaseMap, filterReleasedEvaluations } from '../services/marksReleaseService.js'
 import { getMeetLinksFor } from '../services/settingsService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
@@ -30,6 +31,11 @@ router.get(
     if (!profile) {
       throw new AppError('Student record not found.', 404, 'NOT_FOUND')
     }
+
+    // Marks are held by default (Phase 137) — an unreleased evaluation reads
+    // identically to one that was never entered, so no new UI state is needed.
+    const releaseState = (await getReleaseMap([req.user.username])).get(req.user.username)
+    profile.evaluations = filterReleasedEvaluations(profile.evaluations, releaseState)
 
     res.json({ profile })
   }),
