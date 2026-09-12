@@ -4,8 +4,9 @@ import { formatBookedAt } from '../lib/format'
 
 // One evaluation's breakdown. `evaluation` is null until someone has been
 // marked, which is why an unmarked review renders a pending state rather than a
-// row of zeroes.
-export function EvaluationCard({ title, evaluation, maxTotal }) {
+// row of zeroes. `submissionLink` is independent of that — a student can
+// submit their presentation before anyone has evaluated them.
+export function EvaluationCard({ title, evaluation, maxTotal, submissionLink }) {
   return (
     <Card padded={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-4">
@@ -20,6 +21,17 @@ export function EvaluationCard({ title, evaluation, maxTotal }) {
           </Badge>
         )}
       </div>
+
+      {submissionLink && (
+        <a
+          href={submissionLink}
+          target="_blank"
+          rel="noreferrer"
+          className="block border-b border-border px-5 py-2.5 text-sm font-medium text-brand transition duration-200 ease-smooth hover:text-brand-hover"
+        >
+          View submission →
+        </a>
+      )}
 
       {evaluation ? (
         <>

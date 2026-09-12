@@ -19,7 +19,7 @@ export function Profile() {
       {error && <Alert className="mb-4">{error}</Alert>}
 
       {profile ? (
-        <StudentProfileView profile={profile} />
+        <StudentProfileView profile={profile} editable />
       ) : (
         !error && (
           <EmptyState
