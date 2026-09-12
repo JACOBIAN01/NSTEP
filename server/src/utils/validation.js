@@ -10,6 +10,17 @@ export function assertValidObjectId(id, label) {
   }
 }
 
+// Shared by every feature that stores an admin- or student-supplied link
+// (the Meet link, the presentation submission link) — a plain-text note or an
+// http:// link must never be stored as if it were a usable link.
+export function isValidHttpsUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 // Shared by both login routes (student and admin) — rejects a malformed body
 // before it ever reaches a throttle check or a Sheets read.
 export function requireCredentials(body) {

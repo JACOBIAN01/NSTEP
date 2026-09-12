@@ -1,13 +1,6 @@
 import { AdminSettings } from '../models/AdminSettings.js'
 import { AppError } from '../utils/AppError.js'
-
-function isValidHttpsUrl(value) {
-  try {
-    return new URL(value).protocol === 'https:'
-  } catch {
-    return false
-  }
-}
+import { isValidHttpsUrl } from '../utils/validation.js'
 
 // No upsert on read — a document that has never been created simply means no
 // link has ever been set, which is exactly what an empty string already means.
