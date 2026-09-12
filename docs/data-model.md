@@ -154,6 +154,8 @@ The student directory, and the only place VIVA marks live.
 | M | Final Review: `Attendance` | `studentDirectoryService.writeMarks` |
 | N–R | Final Review: the five criteria | `studentDirectoryService.writeMarks` |
 | S–T | Final Review: `Total`, `Marked At` | `studentDirectoryService.writeMarks` |
+| U | Mid-Point Review: `Submission Link` | `studentDirectoryService.writeSubmissionLink` |
+| V | Final Review: `Submission Link` | `studentDirectoryService.writeSubmissionLink` |
 
 `User ID` is the identity the whole system keys on: it becomes a student's login username and therefore the `studentUsername` on every booking.
 
@@ -168,6 +170,8 @@ A present student who genuinely scored zero on everything is distinguishable fro
 The two evaluations, their per-criterion maxima, and the column each field occupies are defined once in [`server/src/config/rubrics.js`](../server/src/config/rubrics.js) — Mid-Point is 5 × 10 = 50, Final is 15/10/15/15/15 = 70. Every column is named there rather than derived as an offset from a starting letter, because an off-by-one in that arithmetic would write into the neighbouring evaluation's columns. The header row written by `scripts/setupSheets.js` comes from the same map, with an assertion that the two cannot disagree in width.
 
 Being written here is not the same as being visible to the student — see `marks_release` above. A marks write and a release are two separate, independent actions.
+
+`U`/`V` hold a student's own presentation link (e.g. a Google Drive share link to their PPT/PDF), one per evaluation, written by the student themselves via `PATCH /students/me/submission` — never by an admin. It is deliberately independent of the marks columns beside it: a student can submit before, during, or after their evaluation is entered, so it is not gated by `marks_release` and is never blank behind an unmarked evaluation. Only a valid `https://` URL is accepted (same check as the admin Meet Link); an empty submission clears the link. Admins see it read-only, on the slot roster and on `GET /admin/students/:userId`.
 
 ### `Admin` tab
 | username | password | name |

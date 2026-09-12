@@ -194,6 +194,10 @@ Success — `200`:
         "markedAt": "2026-01-01T00:00:00.000Z"
       },
       "final": null
+    },
+    "submissionLinks": {
+      "midPoint": "https://drive.google.com/...",
+      "final": null
     }
   }
 }
@@ -201,7 +205,28 @@ Success — `200`:
 
 Each criterion carries its own label and max, so a consumer renders a full breakdown from the profile alone without also fetching the rubric. An evaluation reads `null` until someone has been marked — distinguishable from a genuine zero — and reads `null` just the same while it's been marked but not yet released (see `marks_release` in `docs/data-model.md`). Marks are held from the student by default; there's no way to tell the two `null` cases apart from here, by design.
 
+`submissionLinks` is independent of `evaluations` — a student can submit their presentation link before, during, or after their evaluation is entered, so it is never hidden behind a `null` evaluation and is not subject to `marks_release`.
+
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, an admin cookie — admins have no student profile) · `NOT_FOUND` (404, the username has no row in the `Students` tab).
+
+### `PATCH /api/students/me/submission`
+Sets, or (given an empty string) clears, the signed-in student's own presentation link for one evaluation.
+
+Auth: student role required. The `User ID` written to is taken from the verified JWT, never from the request body.
+
+Request body:
+```json
+{ "evaluationId": "midPoint", "url": "https://drive.google.com/..." }
+```
+
+Success — `200`:
+```json
+{ "evaluationId": "midPoint", "link": "https://drive.google.com/..." }
+```
+
+`link` is `null` when `url` was empty (the link was cleared). Only a valid `https://` URL is accepted — the same check `PUT /api/admin/settings/meet-link` uses — so a plain-text note or an `http://` link is rejected rather than stored as if it worked.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, an admin cookie) · `VALIDATION_ERROR` (400, missing/non-string fields, an unrecognised `evaluationId`, or a `url` that isn't empty and isn't a valid `https://` link) · `NOT_FOUND` (404, no row in the `Students` tab for this username).
 
 ---
 
@@ -339,7 +364,7 @@ Auth: admin role required.
 
 The `Students` directory is shared, admin-agnostic data with no owner of its own, so the boundary here is booking history: an admin may read a profile only if that student holds (or has held) a booking under *them* specifically. A real student who has never booked under the calling admin reads exactly the same as a user id that doesn't exist at all — `404` either way — so the endpoint can never be used to discover which students belong to another admin.
 
-Success — `200`: the same `{ profile }` shape as `GET /api/students/me`, plus one field: `profile.released` (`{ "midPoint": false, "final": true }`) — and unlike the student-facing route, `profile.evaluations` here is **never** filtered by release state. The admin needs to see the true marks to decide whether to release them.
+Success — `200`: the same `{ profile }` shape as `GET /api/students/me`, plus one field: `profile.released` (`{ "midPoint": false, "final": true }`) — and unlike the student-facing route, `profile.evaluations` here is **never** filtered by release state. The admin needs to see the true marks to decide whether to release them. `profile.submissionLinks` is the same read-only field as the student route, unaffected by release state either way.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `NOT_FOUND` (404, no such student, or a real student with no booking under this admin).
 
@@ -390,6 +415,7 @@ Success — `200`:
         "endsAt": "2026-01-01T04:42:00.000Z"
       },
       "evaluations": { "midPoint": null, "final": null },
+      "submissionLinks": { "midPoint": null, "final": null },
       "released": { "midPoint": false, "final": false }
     }
   ]
@@ -398,7 +424,7 @@ Success — `200`:
 
 `startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same twelve-minute window as absolute instants, and `now` is the server's clock at the moment of the response. Together they let the page tint each student's card by whether their window is `Ongoing`, `Next` or `Done`, without trusting the browser's clock.
 
-`evaluations` here is the true, unfiltered record — same as `GET /api/admin/students/:userId` — and `released` is what the marks-entry screen renders its release/hold control from.
+`evaluations` here is the true, unfiltered record — same as `GET /api/admin/students/:userId` — and `released` is what the marks-entry screen renders its release/hold control from. `submissionLinks` is read-only here, set only by the student themselves via `PATCH /api/students/me/submission`.
 
 The directory is read once for the whole roster, so the response costs a fixed two round trips regardless of how many students are booked. A booking whose student has no directory row still appears, with `inDirectory: false` and empty identity fields — the booking is the authoritative record, not the sheet row.
 
