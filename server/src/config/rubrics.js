@@ -39,13 +39,13 @@ export const EVALUATIONS = [
     id: 'midPoint',
     label: 'Mid-Point Review Presentation',
     criteria: withMaxima([10, 10, 10, 10, 10]),
-    columns: { attendance: 'E', firstCriterion: 'F', total: 'K', markedAt: 'L' },
+    columns: { attendance: 'E', firstCriterion: 'F', total: 'K', markedAt: 'L', link: 'U' },
   },
   {
     id: 'final',
     label: 'Final Review Presentation',
     criteria: withMaxima([15, 10, 15, 15, 15]),
-    columns: { attendance: 'M', firstCriterion: 'N', total: 'S', markedAt: 'T' },
+    columns: { attendance: 'M', firstCriterion: 'N', total: 'S', markedAt: 'T', link: 'V' },
   },
 ]
 
@@ -63,4 +63,11 @@ export function totalMarksFor(evaluation) {
 // construction, so a single write covers the whole block.
 export function columnSpanFor(evaluation) {
   return { first: evaluation.columns.attendance, last: evaluation.columns.markedAt }
+}
+
+// The student's own submission-link column. Deliberately not part of
+// `columnSpanFor` — U and V sit after both evaluations' contiguous blocks
+// (E:L, M:T), not adjacent to either, so a marks write must never touch it.
+export function linkColumnFor(evaluation) {
+  return evaluation.columns.link
 }
