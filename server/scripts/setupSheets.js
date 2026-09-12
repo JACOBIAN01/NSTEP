@@ -5,7 +5,7 @@ import dotenv from 'dotenv'
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.env') })
 
 const { getSheetsClient } = await import('../src/config/sheetsClient.js')
-const { EVALUATIONS, CRITERIA_COUNT, columnSpanFor } = await import('../src/config/rubrics.js')
+const { EVALUATIONS, CRITERIA_COUNT, columnSpanFor, linkColumnFor } = await import('../src/config/rubrics.js')
 
 const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
 
@@ -35,6 +35,14 @@ const STUDENT_MARKS_RANGE = (() => {
 if (STUDENT_MARKS_HEADER.length !== EVALUATIONS.length * (CRITERIA_COUNT + 3)) {
   throw new Error('The Students header does not match the column map; one of the two has drifted.')
 }
+
+// The submission-link columns (U, V) sit after both evaluations' contiguous
+// blocks, not adjacent to either, so each gets its own single-cell header
+// write rather than joining STUDENT_MARKS_RANGE.
+const SUBMISSION_LINK_HEADERS = EVALUATIONS.map((evaluation) => ({
+  range: `Students!${linkColumnFor(evaluation)}1`,
+  values: [[`${evaluation.label}: Submission Link`]],
+}))
 
 // Seeded so the integration suite has an admin to log in as once admin auth
 // reads the sheet instead of ADMIN_PASSWORD. Not a real administrator.
@@ -88,6 +96,7 @@ async function main() {
         { range: 'BookingLog!A1:F1', values: [BOOKING_LOG_HEADER] },
         { range: 'Admin!A1:B1', values: [ADMIN_HEADER] },
         { range: STUDENT_MARKS_RANGE, values: [STUDENT_MARKS_HEADER] },
+        ...SUBMISSION_LINK_HEADERS,
       ],
     },
   })
