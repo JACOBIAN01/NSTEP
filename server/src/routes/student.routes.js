@@ -7,7 +7,7 @@ import { assertNotLocked, recordFailure, clearFailures } from '../services/login
 import { listOpenSlots, pickSlotFields } from '../services/slotService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
 import { instantFor } from '../services/vivaSchedule.js'
-import { getStudentProfile } from '../services/studentDirectoryService.js'
+import { getStudentProfile, writeSubmissionLink } from '../services/studentDirectoryService.js'
 import { getReleaseMap, filterReleasedEvaluations } from '../services/marksReleaseService.js'
 import { getMeetLinksFor } from '../services/settingsService.js'
 import { signToken } from '../auth/jwt.js'
@@ -38,6 +38,28 @@ router.get(
     profile.evaluations = filterReleasedEvaluations(profile.evaluations, releaseState)
 
     res.json({ profile })
+  }),
+)
+
+router.patch(
+  '/students/me/submission',
+  authGuard,
+  asyncHandler(async (req, res) => {
+    if (req.user.role !== 'student') {
+      throw new AppError('Only students can submit a presentation link.', 403, 'FORBIDDEN')
+    }
+
+    const { evaluationId, url } = req.body ?? {}
+
+    if (typeof evaluationId !== 'string' || evaluationId.length === 0 || typeof url !== 'string') {
+      throw new AppError('evaluationId and url are required.', 400, 'VALIDATION_ERROR')
+    }
+
+    // The identity comes from the verified token, never the request body, so
+    // a student can only ever write their own directory row.
+    const result = await writeSubmissionLink(req.user.username, evaluationId, url)
+
+    res.json(result)
   }),
 )
 

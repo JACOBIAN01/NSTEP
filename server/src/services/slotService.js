@@ -414,6 +414,7 @@ export async function getSlotRoster(slotId, adminUsername) {
           endsAt: instantFor(slot.date, viva.endMinutes),
         },
         evaluations: profile?.evaluations ?? null,
+        submissionLinks: profile?.submissionLinks ?? null,
         released: releaseMap.get(booking.studentUsername),
       }
     }),

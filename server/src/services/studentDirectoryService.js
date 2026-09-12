@@ -6,12 +6,15 @@ import {
   getEvaluation,
   totalMarksFor,
   columnSpanFor,
+  linkColumnFor,
 } from '../config/rubrics.js'
 import { AppError } from '../utils/AppError.js'
+import { isValidHttpsUrl } from '../utils/validation.js'
 import { withTimeout } from '../utils/withTimeout.js'
 
-// The identity columns (A:D) plus both evaluations' attendance and marks (E:T).
-const DIRECTORY_RANGE = 'Students!A2:T'
+// The identity columns (A:D), both evaluations' attendance and marks (E:T),
+// and their submission links (U:V).
+const DIRECTORY_RANGE = 'Students!A2:V'
 
 // A2 is the first data row, so a zero-based array index maps to this sheet row.
 const FIRST_DATA_ROW = 2
@@ -85,6 +88,15 @@ export function parseProfileRow(row) {
     email: cell(row, 3),
     evaluations: Object.fromEntries(
       EVALUATIONS.map((evaluation) => [evaluation.id, parseEvaluation(row, evaluation)]),
+    ),
+    // Kept separate from `evaluations`, which is null until marks exist: a
+    // student can submit their presentation link before anyone has evaluated
+    // them, so the link must not disappear behind the "not yet evaluated" state.
+    submissionLinks: Object.fromEntries(
+      EVALUATIONS.map((evaluation) => [
+        evaluation.id,
+        cell(row, columnToIndex(linkColumnFor(evaluation))) || null,
+      ]),
     ),
   }
 }
@@ -228,6 +240,51 @@ export function marksUpdateFor(
     range: `Students!${first}${rowNumber}:${last}${rowNumber}`,
     values: [[attendance, ...validated, total, markedAt]],
   }
+}
+
+/**
+ * Sets (or, given an empty string, clears) one student's own submission link
+ * for one evaluation — a single-cell write, entirely independent of marks.
+ *
+ * Empty always clears the link; anything else must be a real https URL, so a
+ * pasted plain-text note or an http:// link never gets stored as if it worked
+ * (same semantics as the admin Meet Link).
+ */
+export async function writeSubmissionLink(userId, evaluationId, url) {
+  const evaluation = getEvaluation(evaluationId)
+
+  if (!evaluation) {
+    throw new AppError('Unknown evaluation.', 400, 'VALIDATION_ERROR')
+  }
+
+  const link = typeof url === 'string' ? url.trim() : ''
+
+  if (link !== '' && !isValidHttpsUrl(link)) {
+    throw new AppError('The submission link must be a valid https:// URL.', 400, 'VALIDATION_ERROR')
+  }
+
+  const rows = await readDirectory()
+  const rowIndex = rows.findIndex((row) => cell(row, 0) === String(userId))
+
+  if (rowIndex === -1) {
+    throw new AppError('Student record not found.', 404, 'NOT_FOUND')
+  }
+
+  const rowNumber = rowIndex + FIRST_DATA_ROW
+  const column = linkColumnFor(evaluation)
+
+  const sheets = getSheetsClient()
+  await withTimeout(
+    sheets.spreadsheets.values.update({
+      spreadsheetId: process.env.GOOGLE_SHEETS_SPREADSHEET_ID,
+      range: `Students!${column}${rowNumber}`,
+      valueInputOption: 'RAW',
+      requestBody: { values: [[link]] },
+    }),
+    'Sheets submission link write',
+  )
+
+  return { evaluationId, link: link || null }
 }
 
 /**
