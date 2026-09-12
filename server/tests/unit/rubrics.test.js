@@ -42,7 +42,7 @@ test('every column an evaluation needs is named, none computed', () => {
   for (const evaluation of EVALUATIONS) {
     assert.deepEqual(
       Object.keys(evaluation.columns).sort(),
-      ['attendance', 'firstCriterion', 'markedAt', 'total'],
+      ['attendance', 'firstCriterion', 'link', 'markedAt', 'total'],
       `${evaluation.id} must name each of its column positions`,
     )
   }
@@ -82,6 +82,24 @@ test('a block is attendance, five criteria, the total, then the timestamp', () =
   for (const evaluation of EVALUATIONS) {
     const { first, last } = columnSpanFor(evaluation)
     assert.equal(index(last) - index(first) + 1, evaluation.criteria.length + 3)
+  }
+})
+
+test("a link column never falls inside either evaluation's marks span", () => {
+  // The whole reason linkColumnFor() is kept separate from columnSpanFor(): a
+  // marks write must never be able to reach U/V, and a submission-link write
+  // must never be able to reach E:L or M:T.
+  const spans = EVALUATIONS.map(columnSpanFor)
+
+  for (const evaluation of EVALUATIONS) {
+    const linkIndex = index(evaluation.columns.link)
+
+    for (const span of spans) {
+      assert.ok(
+        linkIndex < index(span.first) || linkIndex > index(span.last),
+        `${evaluation.id}'s link column must not fall inside a marks span`,
+      )
+    }
   }
 })
 
