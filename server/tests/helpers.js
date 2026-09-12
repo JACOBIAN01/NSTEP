@@ -37,8 +37,8 @@ export async function signAdminCookie(username, name) {
   return `token=${signToken({ role: 'admin', username, name })}`
 }
 
-// Clears both evaluations' columns for one student, so a directory test starts
-// and finishes with an unmarked row.
+// Clears both evaluations' columns, plus their submission links, for one
+// student, so a directory test starts and finishes with a blank row.
 export async function clearStudentMarks(userId) {
   const { getSheetsClient } = await import('../src/config/sheetsClient.js')
   const sheets = getSheetsClient()
@@ -52,7 +52,7 @@ export async function clearStudentMarks(userId) {
   }
 
   const rowNumber = rowIndex + 2
-  await sheets.spreadsheets.values.clear({ spreadsheetId, range: `Students!E${rowNumber}:T${rowNumber}` })
+  await sheets.spreadsheets.values.clear({ spreadsheetId, range: `Students!E${rowNumber}:V${rowNumber}` })
 }
 
 // Opt-in for tests that call bookSlot() directly (not through a real login) and

@@ -25,19 +25,22 @@ function row({
   fin = [],
   midAttendance = '',
   finAttendance = '',
+  midLink = '',
+  finLink = '',
 } = {}) {
   const cells = [...identity]
   cells.length = 4
 
-  for (const [evaluation, marks, attendance] of [
-    [midPoint, mid, midAttendance],
-    [final, fin, finAttendance],
+  for (const [evaluation, marks, attendance, link] of [
+    [midPoint, mid, midAttendance, midLink],
+    [final, fin, finAttendance, finLink],
   ]) {
     cells[index(evaluation.columns.attendance)] = attendance
     const start = index(evaluation.columns.firstCriterion)
     for (let i = 0; i < evaluation.criteria.length + 2; i += 1) {
       cells[start + i] = marks[i] ?? ''
     }
+    cells[index(evaluation.columns.link)] = link
   }
 
   return cells
@@ -283,6 +286,30 @@ test('a column outside A-Z is refused rather than silently misread', () => {
   }
 
   assert.throws(() => marksUpdateFor(bogus, 2, { k: 1 }), /need widening/)
+})
+
+test('a submission link is exposed even when nothing has been marked yet', () => {
+  const profile = parseProfileRow(row({ midLink: 'https://drive.example/mid.pdf' }))
+
+  assert.equal(profile.evaluations.midPoint, null, 'no marks yet, so the evaluation itself stays null')
+  assert.equal(profile.submissionLinks.midPoint, 'https://drive.example/mid.pdf')
+  assert.equal(profile.submissionLinks.final, null)
+})
+
+test('each evaluation reads its link from its own column', () => {
+  const profile = parseProfileRow(
+    row({ midLink: 'https://drive.example/mid.pdf', finLink: 'https://drive.example/final.pdf' }),
+  )
+
+  assert.equal(profile.submissionLinks.midPoint, 'https://drive.example/mid.pdf')
+  assert.equal(profile.submissionLinks.final, 'https://drive.example/final.pdf')
+})
+
+test('a blank link cell reads as null, not an empty string', () => {
+  const profile = parseProfileRow(row())
+
+  assert.equal(profile.submissionLinks.midPoint, null)
+  assert.equal(profile.submissionLinks.final, null)
 })
 
 test('an inverted column span is refused before it becomes a write range', () => {

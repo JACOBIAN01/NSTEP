@@ -627,6 +627,136 @@ test('a student cannot submit marks', async () => {
   assert.equal(res.status, 403)
 })
 
+test('a student sets their own submission link and reads it back', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'https://drive.example/mid.pdf' }) },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 200)
+  assert.deepEqual(res.data, { evaluationId: 'midPoint', link: 'https://drive.example/mid.pdf' })
+
+  const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(profile.data.profile.submissionLinks.midPoint, 'https://drive.example/mid.pdf')
+  assert.equal(profile.data.profile.submissionLinks.final, null)
+})
+
+test('a submission link is visible before any marks are entered', async () => {
+  await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'final', url: 'https://drive.example/final.pdf' }) },
+    studentCookie,
+  )
+
+  const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(profile.data.profile.evaluations.final, null, 'no marks yet')
+  assert.equal(profile.data.profile.submissionLinks.final, 'https://drive.example/final.pdf')
+})
+
+test('an empty submission link clears a previously set one', async () => {
+  await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'https://drive.example/mid.pdf' }) },
+    studentCookie,
+  )
+  const cleared = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: '' }) },
+    studentCookie,
+  )
+
+  assert.equal(cleared.status, 200)
+  assert.equal(cleared.data.link, null)
+
+  const profile = await apiRequest(server.baseUrl, '/students/me', {}, studentCookie)
+  assert.equal(profile.data.profile.submissionLinks.midPoint, null)
+})
+
+test('a non-https submission link is rejected', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'http://drive.example/mid.pdf' }) },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('a malformed submission link is rejected', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'not a link' }) },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('an unrecognised evaluationId is rejected', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'not-real', url: 'https://drive.example/mid.pdf' }) },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('an admin cannot submit a link (student-only self-service)', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'https://drive.example/mid.pdf' }) },
+    adminCookie,
+  )
+
+  assert.equal(res.status, 403)
+})
+
+test('an unauthenticated caller cannot submit a link', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'https://drive.example/mid.pdf' }) },
+  )
+
+  assert.equal(res.status, 401)
+})
+
+test('the admin view of a booked student shows the same submission link', async () => {
+  const slot = await createSlot({ startHour: 8, endHour: 9 })
+  await bookAs(studentCookie, slot._id.toString())
+  await apiRequest(
+    server.baseUrl,
+    '/students/me/submission',
+    { method: 'PATCH', body: JSON.stringify({ evaluationId: 'midPoint', url: 'https://drive.example/mid.pdf' }) },
+    studentCookie,
+  )
+
+  const adminView = await apiRequest(
+    server.baseUrl,
+    `/admin/students/${TEST_STUDENT.username}`,
+    {},
+    adminCookie,
+  )
+  assert.equal(adminView.data.profile.submissionLinks.midPoint, 'https://drive.example/mid.pdf')
+
+  const roster = await apiRequest(server.baseUrl, `/admin/slots/${slot._id}/roster`, {}, adminCookie)
+  const student = roster.data.students.find((s) => s.userId === TEST_STUDENT.username)
+  assert.equal(student.submissionLinks.midPoint, 'https://drive.example/mid.pdf')
+})
+
 test('a student sees their viva window on their own bookings', async () => {
   const slot = await createSlot({ startHour: 9, endHour: 10 })
   await bookAs(studentCookie, slot._id.toString())
