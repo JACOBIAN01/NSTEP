@@ -120,6 +120,7 @@ function StudentMarksCard({
   absent,
   released,
   togglingRelease,
+  submissionLink,
   onChange,
   onAttendanceChange,
   onRemove,
@@ -169,6 +170,13 @@ function StudentMarksCard({
                   Profile
                 </Button>
               </Link>
+              {submissionLink && (
+                <a href={submissionLink} target="_blank" rel="noreferrer">
+                  <Button variant="ghost" size="sm">
+                    View submission
+                  </Button>
+                </a>
+              )}
             </>
           )}
           <Button variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
@@ -600,6 +608,7 @@ export function AdminSlotRoster() {
                   absent={isAbsent(student)}
                   released={student.released?.[evaluation.id] ?? false}
                   togglingRelease={togglingUserId === student.userId}
+                  submissionLink={student.submissionLinks?.[evaluation.id] ?? null}
                   onChange={(key, value) => updateScore(student.userId, key, value)}
                   onAttendanceChange={(value) => updateAttendance(student.userId, value)}
                   onToggleRelease={() => toggleRelease(student)}
