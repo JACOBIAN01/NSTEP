@@ -46,14 +46,14 @@ This system has not yet run its first live cohort in production, so the figures 
 
 ## Engineering process
 
-This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent marks release/hold control — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **138/138 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
+This codebase is built phase by phase, not feature by feature. Every unit of work — from the first schema to the most recent marks release/hold control — is logged in [`.claude/phases.md`](.claude/phases.md) as a numbered phase with an explicit "done when" condition, and no phase is coded until it's explicitly approved. That log currently runs to **139/139 phases complete**, and it is the authoritative build history for this project — closer to a decision log than a changelog.
 
 The engineering standard each phase is held to is written down once and applied every time, not re-negotiated per pull request:
 
 - **[`CLAUDE.md`](CLAUDE.md)** plus five domain rule files under [`.claude/rules/`](.claude/rules/) (`general`, `backend`, `frontend`, `database`, `ui-ux`, `security`) encode the project's non-negotiables — atomic capacity checks, server-side authorization, the MongoDB/Sheets data-ownership split, the visual token system — as a persistent contract read before every change, not a one-time onboarding doc.
 - **Six accepted [ADRs](docs/architecture-decision-record/)** record why the architecture is shaped the way it is — hybrid datastore, stateless JWT auth, transactional booking, single-function deployment, async Sheets sync, batch-scoped slot release — including the trade-offs rejected, at the time the decision was made.
 - **A custom `/review` command** ([`.claude/commands/review.md`](.claude/commands/review.md)) checks every diff against seven named invariants before it's considered mergeable: no overbooking, no booking on an unopened slot, no client-trusted capacity/eligibility check, no double-booking, Sheets sync that never blocks or loses a booking, credentials that are never cached stale, and typed errors throughout.
-- The result is 231 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
+- The result is 251 commits, each a small, self-contained Conventional Commit — a discipline enforced by the process above, not asserted after the fact.
 
 ## Engineering highlights
 
@@ -65,6 +65,7 @@ The parts of this codebase most worth reading first:
 - **A fire-and-forget synchronization mechanism that cannot lose data.** Every booking is mirrored to a Google Sheet for administrative visibility, but Google Sheets is never on the critical path. A failed append is persisted to a `sync_failures` collection and drained by an hourly Vercel Cron job, so a third-party outage degrades reporting latency without ever affecting booking correctness. See [ADR 0005](docs/architecture-decision-record/0005-async-best-effort-sheets-sync.md).
 - **Login throttling keyed on the account, never the IP.** The entire student cohort shares one campus egress address, so IP-based locking would lock out everyone on exam day. [`loginThrottle`](server/src/services/loginThrottle.js) keys a TTL-indexed [`LoginAttempt`](server/src/models/LoginAttempt.js) on the *submitted* username for both student and admin login, checked before the Sheets credential read — so a locked account costs no Sheets quota at all, and a locked real account responds identically to a locked invented one.
 - **Multi-admin isolation, enforced end to end — with one deliberate, documented exception.** Every slot carries the `adminUsername` that released it; every admin-scoped read and write — sessions, roster, marks, booking removal, student profile lookups — checks it against the authenticated admin's JWT, never a client-supplied id. An [end-to-end isolation sweep](server/tests/integration/) asserts that admin B gets `403`/`404` on every one of admin A's resources by id, not just the happy path. Coverage reporting is the sole carve-out: it answers an institution-wide question — has every student got a slot with *someone* — so its totals are intentionally summed across every admin, not scoped to the caller. The exception is written into `.claude/rules/backend.md` rather than left as a silent inconsistency.
+- **New-slot notifications with no new endpoint, no websocket, and no extra requests for it.** [`StudentSlotsProvider`](client/src/components/StudentSlotsProvider.jsx) polls the existing `GET /api/slots` every 30s and diffs the returned slot ids against what the student has already seen — a new id can only mean an admin just released a batch, since booking or capacity changes never mint one. That's enough signal to drive both the nav bar's "N new slots" pill and the Book a Slot page's refresh prompt from one shared poll, without the server exposing `batchId`/`createdAt` to students — a boundary `docs/api-spec.md` already draws deliberately. The same discipline shows up in [`MyBookings`](client/src/pages/MyBookings.jsx): its per-booking viva highlight now ticks live off the identical `useTicker`/`countdownStateFor` pair that already drives the nav bar's countdown, rather than a second, driftable implementation of the same 12-minute-window math.
 
 ## Tech stack
 
@@ -148,6 +149,7 @@ PATCH  /api/students/me/submission   DELETE /api/admin/bookings/:id
                                       GET    /api/admin/rubrics
                                       GET    /api/admin/slots/:id/roster
                                       POST   /api/admin/slots/:id/marks
+                                      PATCH  /api/admin/slots/:id/marks-release
                                       GET    /api/admin/coverage
                                       GET    /api/admin/coverage/daily
                                       GET    /api/admin/sessions
@@ -160,15 +162,15 @@ GET    /api/cron/retry-sync          GET    /api/health
 ## Testing
 
 ```bash
-cd server && npm test    # 222 tests across 12 unit suites and 7 integration suites, all passing
-cd client && npm test    # pure-logic unit suites (viva countdown, session status)
+cd server && npm test    # 235 tests across 12 unit suites and 7 integration suites, all passing
+cd client && npm test    # pure-logic unit suites (viva countdown, session status, new-slot detection)
 ```
 
 | Suite | What it proves |
 |---|---|
 | `tests/unit/bookingService.test.js` | Every booking rule in isolation: empty slot, join under-capacity, reject full, reject not-open, reject already-booked, reject a second slot in the same release batch, allow a booking in a different batch |
 | `tests/unit/bookingService.concurrency.test.js` | Truly parallel bookings never produce more than five committed, never duplicate a student, never let two overlapping-time bookings across different admins both succeed, and `bookedCount` never drifts from actual `Booking` documents |
-| `tests/unit/loginThrottle.test.js`, `scheduleLock.test.js`, `settingsService.test.js`, `studentDirectoryService.test.js`, `rubrics.test.js`, `vivaSchedule.test.js`, `slotService.delete.test.js`, `slotStartMinute.test.js`, `secureCompare.test.js` | Business rules for throttling, cross-admin locking, per-admin settings, marks writing, evaluation rubrics, viva timing, cascade deletion, and the constant-time comparison used by the cron route's bearer check |
+| `tests/unit/loginThrottle.test.js`, `scheduleLock.test.js`, `settingsService.test.js`, `studentDirectoryService.test.js`, `marksReleaseService.test.js`, `rubrics.test.js`, `vivaSchedule.test.js`, `slotService.delete.test.js`, `slotStartMinute.test.js`, `secureCompare.test.js` | Business rules for throttling, cross-admin locking, per-admin settings, marks release/hold defaults and the bulk roster action, marks writing, evaluation rubrics, viva timing, cascade deletion, and the constant-time comparison used by the cron route's bearer check |
 | `tests/integration/*.test.js` | The real Express application, booted on an ephemeral port and driven over HTTP: authentication, role guarding, the full booking flow's status codes, coverage, meet-link self-service, and an end-to-end sweep proving one admin can never read or act on another admin's slot, session, roster, or booking by id |
 
 All suites run against the real MongoDB Atlas cluster, isolated in a dedicated `nstep_test` database that uses the same infrastructure as production. Nothing is mocked, and production data is never touched. See [docs/architecture.md#testing](docs/architecture.md#testing) for exactly how that isolation and the Sheets-side test cleanup work.
