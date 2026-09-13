@@ -153,7 +153,7 @@ export function BookSlot() {
               description="Choose a different date, or clear the filter to see every open slot."
             />
           ) : (
-            <div className="max-h-128 space-y-8 overflow-y-auto pr-1">
+            <div className="max-h-128 space-y-8 overflow-y-auto p-1 pr-2">
               {visibleGroups.map((group) => (
                 <section key={group.date}>
                   <h2 className="sticky top-0 z-10 mb-2 bg-canvas px-1 py-1 text-sm font-semibold text-ink-muted">
