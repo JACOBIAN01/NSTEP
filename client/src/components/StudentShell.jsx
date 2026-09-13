@@ -2,6 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { AppShell } from './AppShell'
 import { StudentBookingsProvider } from './StudentBookingsProvider'
+import { StudentSlotsProvider } from './StudentSlotsProvider'
+import { NewSlotsPill } from './NewSlotsPill'
 import { VivaBar } from './VivaBar'
 
 const links = [
@@ -23,9 +25,22 @@ export function StudentShell({ username, children }) {
 
   return (
     <StudentBookingsProvider>
-      <AppShell title="NSTEP" links={links} identity={username} banner={<VivaBar />} onLogout={handleLogout}>
-        {children}
-      </AppShell>
+      <StudentSlotsProvider>
+        <AppShell
+          title="NSTEP"
+          links={links}
+          identity={username}
+          banner={
+            <span className="flex items-center gap-2">
+              <NewSlotsPill />
+              <VivaBar />
+            </span>
+          }
+          onLogout={handleLogout}
+        >
+          {children}
+        </AppShell>
+      </StudentSlotsProvider>
     </StudentBookingsProvider>
   )
 }
