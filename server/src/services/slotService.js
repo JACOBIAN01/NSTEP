@@ -11,6 +11,8 @@ import { deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
+import { getAttendanceMap } from './evaluationGateService.js'
+import { getEvaluation } from '../config/rubrics.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
 // doesn't exist at all — the caller is expected to have already tried (and
@@ -40,6 +42,9 @@ function toSlotDTO(slot) {
     ...pickSlotFields(slot),
     isOpenByAdmin: slot.isOpenByAdmin,
     bookedCount: slot.bookedCount,
+    // Surfaced so the gate is visible on the admin's own slot table, not just
+    // enforced invisibly against students.
+    evaluationId: slot.evaluationId ?? null,
   }
 }
 
@@ -134,7 +139,18 @@ function validateDay(day) {
   validateDayHourBlocks(hourBlocks)
 }
 
-async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, batchId, adminUsername, adminName, session }) {
+async function upsertSlot({
+  date,
+  startHour,
+  endHour,
+  startMinute,
+  endMinute,
+  batchId,
+  adminUsername,
+  adminName,
+  evaluationId,
+  session,
+}) {
   // Matches on the whole start time *and* the admin, so 10:00 and 10:15 on one
   // date are two slots rather than one being mistaken for the other — and so
   // two different admins releasing the identical date and time each get their
@@ -144,7 +160,9 @@ async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, ba
   try {
     await Slot.findOneAndUpdate(
       identity,
-      { $setOnInsert: { endHour, endMinute, batchId, adminName }, $set: { isOpenByAdmin: true } },
+      // evaluationId is set once, same as batchId/adminName — a later
+      // re-release of this same time never overwrites it.
+      { $setOnInsert: { endHour, endMinute, batchId, adminName, evaluationId }, $set: { isOpenByAdmin: true } },
       { upsert: true, session },
     )
   } catch (err) {
@@ -162,7 +180,18 @@ async function upsertSlot({ date, startHour, endHour, startMinute, endMinute, ba
 // failing fast.
 const RELEASE_TRANSACTION_TIMEOUT_MS = 5000
 
-export async function createSlots({ days, changedBy, adminUsername, adminName }) {
+// null (ungated) is always allowed; anything else must be a real evaluation id.
+function validateEvaluationId(evaluationId) {
+  if (evaluationId == null) {
+    return null
+  }
+  if (!getEvaluation(evaluationId)) {
+    throw new AppError(`"${evaluationId}" is not a recognised evaluation.`, 400, 'VALIDATION_ERROR')
+  }
+  return evaluationId
+}
+
+export async function createSlots({ days, changedBy, adminUsername, adminName, evaluationId = null }) {
   if (!Array.isArray(days) || days.length === 0) {
     throw new AppError('days must be a non-empty array.', 400, 'VALIDATION_ERROR')
   }
@@ -170,6 +199,8 @@ export async function createSlots({ days, changedBy, adminUsername, adminName })
   if (days.length > MAX_DAYS_PER_RELEASE) {
     throw new AppError(`A single release can cover at most ${MAX_DAYS_PER_RELEASE} days.`, 400, 'VALIDATION_ERROR')
   }
+
+  const validEvaluationId = validateEvaluationId(evaluationId)
 
   const seenDates = new Set()
 
@@ -188,7 +219,10 @@ export async function createSlots({ days, changedBy, adminUsername, adminName })
   // afterward in Coverage/batches as a phantom "0 slots" release.
   return runTransaction(
     async (session) => {
-      const [config] = await AdminConfig.create([{ type: 'slot_release', data: { days }, changedBy }], { session })
+      const [config] = await AdminConfig.create(
+        [{ type: 'slot_release', data: { days, evaluationId: validEvaluationId }, changedBy }],
+        { session },
+      )
       const batchId = config._id
       let slotCount = 0
 
@@ -203,6 +237,7 @@ export async function createSlots({ days, changedBy, adminUsername, adminName })
             batchId,
             adminUsername,
             adminName,
+            evaluationId: validEvaluationId,
             session,
           })
           slotCount += 1
@@ -238,6 +273,23 @@ export async function listOpenSlots(studentUsername) {
   const myLocks = await ScheduleLock.find({ studentUsername }, 'date tick')
   const occupiedTicks = new Set(myLocks.map((l) => `${l.date}|${l.tick}`))
 
+  // No point paying a Sheets read for a student with nothing gated in view —
+  // an ungated release stays exactly as cheap as before this feature existed.
+  const hasGatedSlot = slots.some((slot) => slot.evaluationId)
+  let attendanceMap = null
+  let gateUnavailable = false
+
+  if (hasGatedSlot) {
+    try {
+      attendanceMap = await getAttendanceMap(studentUsername)
+    } catch (err) {
+      // Fail closed per-slot only: every gated slot below reports as blocked,
+      // but ungated slots must still list normally.
+      console.error('Evaluation attendance check failed:', err.message)
+      gateUnavailable = true
+    }
+  }
+
   const byDate = new Map()
 
   for (const slot of slots) {
@@ -246,12 +298,16 @@ export async function listOpenSlots(studentUsername) {
     }
 
     const overlapsExistingBooking = ticksForSlot(slot).some((tick) => occupiedTicks.has(`${slot.date}|${tick}`))
+    const alreadyEvaluated =
+      Boolean(slot.evaluationId) && (gateUnavailable || attendanceMap?.[slot.evaluationId] !== null)
 
     let status
     if (bookedSlotIds.has(slot._id.toString())) {
       status = 'bookedByMe'
     } else if (bookedBatchIds.has(slot.batchId.toString()) || overlapsExistingBooking) {
       status = 'blockedByOtherBooking'
+    } else if (alreadyEvaluated) {
+      status = 'alreadyEvaluated'
     } else if (slot.bookedCount >= 5) {
       status = 'full'
     } else {
@@ -266,6 +322,7 @@ export async function listOpenSlots(studentUsername) {
       endMinute: slot.endMinute,
       bookedCount: slot.bookedCount,
       adminName: slot.adminName,
+      evaluationId: slot.evaluationId ?? null,
       status,
     })
   }

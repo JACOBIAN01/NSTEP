@@ -11,6 +11,7 @@ import { appendBookingLog, deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, slotStartMinutes, slotEndMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
 import { EVALUATIONS } from '../config/rubrics.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
+import { assertEligibleForEvaluation } from './evaluationGateService.js'
 
 // Same bound and reason as removeBooking's below: a losing request under real
 // contention should fail fast with a typed error, not hang for up to 2 minutes.
@@ -18,6 +19,15 @@ const BOOKING_TRANSACTION_TIMEOUT_MS = 5000
 
 export async function bookSlot(slotId, studentUsername) {
   assertValidObjectId(slotId, 'slot')
+
+  // A Sheets read can't participate in the Mongo transaction below, so a
+  // gated slot's eligibility is checked first, outside it. A Sheets failure
+  // here propagates as a generic error rather than silently allowing or
+  // blocking the booking.
+  const slotPreview = await Slot.findById(slotId, 'evaluationId')
+  if (slotPreview?.evaluationId) {
+    await assertEligibleForEvaluation(studentUsername, slotPreview.evaluationId)
+  }
 
   const { booking, bookedSlot } = await runTransaction(
     async (session) => {
