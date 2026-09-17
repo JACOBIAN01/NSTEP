@@ -1,0 +1,19 @@
+import mongoose from 'mongoose'
+
+// A read-through mirror of one evaluation's Sheets attendance cell, not an
+// authoritative copy — the Sheet stays the sole source of truth (see
+// database.md rule 8). Every gate check reads the Sheet live and overwrites
+// this document with what it found; this collection is never itself consulted
+// to decide eligibility, only kept for observability. One per
+// (studentUsername, evaluationId).
+const evaluationAttendanceSchema = new mongoose.Schema({
+  studentUsername: { type: String, required: true },
+  evaluationId: { type: String, required: true },
+  attendance: { type: String, enum: ['Present', 'Absent', null], default: null },
+  syncedAt: { type: Date, default: Date.now },
+})
+
+evaluationAttendanceSchema.index({ studentUsername: 1, evaluationId: 1 }, { unique: true })
+
+export const EvaluationAttendance = mongoose.model('EvaluationAttendance', evaluationAttendanceSchema)
+export default EvaluationAttendance

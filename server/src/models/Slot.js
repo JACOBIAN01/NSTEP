@@ -21,6 +21,10 @@ const slotSchema = new mongoose.Schema(
     adminName: { type: String, required: true },
     isOpenByAdmin: { type: Boolean, default: false },
     bookedCount: { type: Number, default: 0, min: 0, max: 5 },
+    // Optional evaluation this slot is a makeup for. Stamped once at release,
+    // the same $setOnInsert treatment as batchId — a later re-release of the
+    // same time never changes it. Null means an ordinary, ungated slot.
+    evaluationId: { type: String, enum: ['midPoint', 'final', null], default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 )
