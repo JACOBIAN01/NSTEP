@@ -314,11 +314,11 @@ Any calendar date is allowed — there is no day-of-week restriction. Validation
 
 `startMinute`/`endMinute` may be omitted, meaning on the hour. `startHour` is bounded to 10-19 so every slot falls inside the 10 AM-8 PM viva day; the latest start is 7 PM (19:45 at the latest quarter-hour), ending by 8 PM. Two blocks that overlap (10:00 and 10:15) are both accepted — releasing overlapping slots is an admin decision, not a validation error. The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
 
-`evaluationId` (optional, omitted or `null` by default) tags the whole release — not per hour-block — as a makeup batch for one evaluation (`"midPoint"` or `"final"`, matching `GET /admin/rubrics`). It is stamped onto every `Slot` the call produces, the same `$setOnInsert` treatment as `batchId`: re-releasing an already-existing date+start-time never changes a slot's `evaluationId`, even if the new call passes a different one. See "Evaluation-gated makeup batches" in [data-model.md](data-model.md).
+`evaluationId` (required — `"midPoint"` or `"final"`, matching `GET /admin/rubrics`) tags the whole release — not per hour-block — as belonging to one evaluation. It is stamped onto every `Slot` the call produces, the same `$setOnInsert` treatment as `batchId`: re-releasing an already-existing date+start-time never changes a slot's `evaluationId`, even if the new call passes a different one. See "Evaluation-gated makeup batches" in [data-model.md](data-model.md). Slots created before this field existed keep `evaluationId: null` and remain bookable exactly as before — this requirement applies only to new releases.
 
 Success — `200`: `{ "success": true, "batchId": "ObjectId", "slotCount": 3 }` — `slotCount` counts (date × hour-block) pairs processed, not distinct dates.
 
-Errors: `VALIDATION_ERROR` (400, any of the validation rules above, including an unrecognised `evaluationId`).
+Errors: `VALIDATION_ERROR` (400, any of the validation rules above, including a missing or unrecognised `evaluationId`).
 
 ### `PATCH /api/admin/slots/:id`
 Toggle a single slot's open/closed state directly.

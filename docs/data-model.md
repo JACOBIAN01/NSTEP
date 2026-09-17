@@ -18,7 +18,7 @@ Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to 
 | `batchId` | ObjectId (ref `admin_config`) | the release that first created this slot; set once via `$setOnInsert`, never changed by a later re-release |
 | `adminUsername` | string | the releasing admin; set once at release, the same snapshot treatment as `batchId` — the ownership boundary every admin-scoped read/write checks against |
 | `adminName` | string | display snapshot of that admin's name at release time; may go stale if the admin is later renamed in the `Admin` tab, an accepted tradeoff for not joining through `batchId` on every slot listing |
-| `evaluationId` | `'midPoint'` \| `'final'` \| `null` | default `null`; the evaluation this slot is a makeup for, set once via `$setOnInsert`, never changed by a later re-release. `null` means an ordinary, ungated slot |
+| `evaluationId` | `'midPoint'` \| `'final'` \| `null` | the evaluation this slot is for, set once via `$setOnInsert`, never changed by a later re-release. Required on every new release (see `POST /admin/slots/release` below); `null` only ever appears on a slot created before this requirement existed |
 | `isOpenByAdmin` | boolean | default `false` — nothing is bookable until admin flips this |
 | `bookedCount` | number | default `0`; atomically incremented on booking, the concurrency-safe capacity gate (see architecture.md) |
 | `createdAt` | Date | |
@@ -53,7 +53,7 @@ An append-only record of admin actions. Two document types share the collection,
 ```
 { days: [{ date, hourBlocks: [{ startHour, endHour, startMinute, endMinute }] }], evaluationId }
 ```
-`evaluationId` (optional, `null` default) tags the *whole release call* — not per hour-block — as a makeup batch for one evaluation, stamped onto every `Slot` it creates the same way `batchId` is. See "Evaluation-gated makeup batches" below.
+`evaluationId` (required — `'midPoint'` or `'final'`) tags the *whole release call* — not per hour-block — as belonging to one evaluation, stamped onto every `Slot` it creates the same way `batchId` is. See "Evaluation-gated makeup batches" below.
 
 `slot_deletion` — `data` records what a slot deletion destroyed:
 ```
@@ -152,12 +152,14 @@ A **read-through mirror**, not a second source of truth — the Sheet's attendan
 Unique index: `(studentUsername, evaluationId)`.
 
 ### Evaluation-gated makeup batches
-An admin may optionally tag a slot release with `evaluationId` (`midPoint` or `final`), making every slot it creates a **makeup batch** for that evaluation. Booking one of those slots (`POST /api/bookings` → `bookingService.bookSlot`) first checks the student's attendance cell for that evaluation, live:
+Every slot release must tag `evaluationId` (`midPoint` or `final`), making every slot it creates belong to that evaluation. Booking one of those slots (`POST /api/bookings` → `bookingService.bookSlot`) first checks the student's attendance cell for that evaluation, live:
 
 - **Any recorded value** (`Present` *or* `Absent`) blocks the booking with `409 ALREADY_EVALUATED`.
 - **Blank/unrecorded (`null`)** is the only eligible state.
 
-There is deliberately no in-app "make this student eligible again" action — re-admitting a student is an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way. A release with no `evaluationId` is entirely unaffected — no extra Sheets read, no change in behavior.
+There is deliberately no in-app "make this student eligible again" action — re-admitting a student is an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way.
+
+This requirement applies only going forward: slots created before it existed keep `evaluationId: null` and stay bookable exactly as before, with no gate and no extra Sheets read — `listOpenSlots` only checks Sheets attendance at all when at least one visible slot actually carries an `evaluationId`.
 
 ## Google Sheets
 
