@@ -1,7 +1,7 @@
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
 import { SLOT_CAPACITY } from './vivaSchedule.js'
-import { listAllStudentProfiles } from './studentDirectoryService.js'
+import { listAllCredentialProfiles } from './sheetsSyncService.js'
 
 /**
  * Total slots and seats per calendar date, summed across every admin — the
@@ -37,11 +37,15 @@ export async function getGlobalDailyCoverage() {
  * `unbooked` and `bookedStudents`. One sheet read and one Mongo query, so the
  * cost is flat regardless of cohort size.
  *
- * The two id spaces come from different sheets — a booking's `studentUsername`
- * is a `Credentials` row, while a profile keys on `Students` — so any booked id
- * with no directory row is reported in `unknownBooked` rather than silently
- * dropped. A non-empty list there means the two tabs have drifted apart, and
- * the unbooked count below it cannot be trusted until they are reconciled.
+ * The directory here is `Credentials`, not `Students` — a booking's
+ * `studentUsername` is a `Credentials` row, and `Credentials` is the narrower,
+ * more current answer to "who can actually log in and book right now" (a
+ * student can be added to `Students` before `generateCredentials.js` has been
+ * (re-)run over them). Both sides of the comparison therefore come from the
+ * same tab, so any booked id with no matching row would mean a row was
+ * removed from `Credentials` after that student booked — reported in
+ * `unknownBooked` rather than silently dropped, though it should normally be
+ * empty.
  *
  * `byAdmin` is the per-admin breakdown underneath the totals — sourced
  * straight from Slot (adminName is stamped on every slot at release, so no
@@ -53,7 +57,7 @@ export async function getGlobalCoverage() {
   const [slots, bookings, profiles, byAdminRows] = await Promise.all([
     Slot.find({}, 'bookedCount'),
     Booking.find({}, 'studentUsername'),
-    listAllStudentProfiles(),
+    listAllCredentialProfiles(),
     Slot.aggregate([
       {
         $group: {

@@ -528,9 +528,11 @@ Success — `200`:
 
 The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a single pass over every student in the directory, splitting them into `unbooked` and `bookedStudents` by whether they hold a booking with *any* admin — one Sheets read and two Mongo queries, so the cost is flat regardless of cohort size. `bookedStudents` is a name-and-email list, not a number — kept distinct from the existing `bookedCount` field.
 
+The directory here is the `Credentials` tab, not `Students` — `Credentials` is the narrower, more current answer to "who can actually log in and book right now" (a student can be added to `Students` before `generateCredentials.js` has been (re-)run over them).
+
 `byAdmin` is the per-admin breakdown underneath the totals, sourced from `Slot.adminName` (stamped on every slot at release) rather than a separate admin listing, since none exists. Its rows sum to the top-level `slotCount`/`seatCount`/`bookedCount`.
 
-`unknownBooked` lists booked usernames with no directory row. A booking's `studentUsername` comes from the `Credentials` tab while a profile keys on `Students`, so the set difference is exact only while those two agree. **A non-empty list means the tabs have drifted and every count above it is unreliable** until they are reconciled — the ids are reported rather than silently dropped for exactly that reason.
+`unknownBooked` lists booked usernames with no matching `Credentials` row. Since a booking's `studentUsername` always originates from a `Credentials` login, this should normally be empty — a non-empty list means a row was removed from `Credentials` after that student booked, and the counts above should be treated as unreliable until that's investigated.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
 

@@ -220,8 +220,8 @@ export function AdminCoverage() {
               <Alert tone="warning" role="alert" className="mt-3">
                 {coverage.unknownBooked.length} booked{' '}
                 {coverage.unknownBooked.length === 1 ? 'account has' : 'accounts have'} no row in
-                the Students directory, so the counts above may be off. Reconcile the
-                Credentials and Students tabs.
+                the Credentials directory, so the counts above may be off. Check whether those
+                rows were removed from the Credentials tab after booking.
               </Alert>
             )}
           </Card>

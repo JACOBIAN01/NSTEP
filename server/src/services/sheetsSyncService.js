@@ -41,6 +41,37 @@ export async function verifyCredentials(username, password) {
   }
 }
 
+// Every provisioned student, for Coverage's directory denominator — deliberately
+// sourced from Credentials rather than Students. Students can be added to the
+// Students tab before generateCredentials.js has been (re-)run over them, so
+// Credentials is the narrower, more current answer to "who can actually log in
+// right now". Never returns the password column; callers only need identity.
+export async function listAllCredentialProfiles() {
+  const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
+  const { data } = await withTimeout(
+    sheets.spreadsheets.values.get({ spreadsheetId, range: 'Credentials!A2:F' }),
+    'Sheets credentials directory read',
+  )
+
+  const rows = data.values ?? []
+  const byUsername = new Map()
+
+  for (const row of rows) {
+    const username = row[0]
+    if (username && !byUsername.has(username)) {
+      byUsername.set(username, {
+        userId: username,
+        name: row[2] ?? '',
+        email: row[5] ?? '',
+      })
+    }
+  }
+
+  return byUsername
+}
+
 // Admin credentials live in their own tab so an administrator is never a row in
 // the student directory. Same shape as the student read, and the same
 // constant-time comparison. Column C (name) is what lets a student tell one
