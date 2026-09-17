@@ -180,18 +180,18 @@ async function upsertSlot({
 // failing fast.
 const RELEASE_TRANSACTION_TIMEOUT_MS = 5000
 
-// null (ungated) is always allowed; anything else must be a real evaluation id.
+// Every release must now say which evaluation it's for — there is no more
+// "ungated" release going forward. Pre-existing slots created before this
+// requirement keep their null evaluationId and stay bookable as before; this
+// only closes the door on creating new ones that way.
 function validateEvaluationId(evaluationId) {
-  if (evaluationId == null) {
-    return null
-  }
   if (!getEvaluation(evaluationId)) {
-    throw new AppError(`"${evaluationId}" is not a recognised evaluation.`, 400, 'VALIDATION_ERROR')
+    throw new AppError('evaluationId is required and must be "midPoint" or "final".', 400, 'VALIDATION_ERROR')
   }
   return evaluationId
 }
 
-export async function createSlots({ days, changedBy, adminUsername, adminName, evaluationId = null }) {
+export async function createSlots({ days, changedBy, adminUsername, adminName, evaluationId }) {
   if (!Array.isArray(days) || days.length === 0) {
     throw new AppError('days must be a non-empty array.', 400, 'VALIDATION_ERROR')
   }
