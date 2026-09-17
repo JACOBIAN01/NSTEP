@@ -67,11 +67,14 @@ after(async () => {
   await disconnectTestDb()
 })
 
-function release(days) {
+// This file tests release mechanics, not evaluation gating (see
+// evaluationGate.test.js for that) — every call defaults to a valid
+// evaluationId purely because the field is now mandatory.
+function release(days, evaluationId = 'midPoint') {
   return apiRequest(
     server.baseUrl,
     '/admin/slots/release',
-    { method: 'POST', body: JSON.stringify({ days }) },
+    { method: 'POST', body: JSON.stringify({ days, evaluationId }) },
     adminCookie,
   )
 }
@@ -166,6 +169,23 @@ test('release rejects a range longer than the safety cap', async () => {
   const res = await release(days)
   assert.equal(res.status, 400)
   assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test('release rejects a missing or unrecognised evaluationId', async () => {
+  const day = [{ date: '2027-07-03', hourBlocks: [{ startHour: 10, endHour: 11 }] }]
+
+  const missing = await apiRequest(
+    server.baseUrl,
+    '/admin/slots/release',
+    { method: 'POST', body: JSON.stringify({ days: day }) },
+    adminCookie,
+  )
+  assert.equal(missing.status, 400)
+  assert.equal(missing.data.error.code, 'VALIDATION_ERROR')
+
+  const unrecognised = await release(day, 'not-real')
+  assert.equal(unrecognised.status, 400)
+  assert.equal(unrecognised.data.error.code, 'VALIDATION_ERROR')
 })
 
 test('two concurrent releases targeting the same not-yet-existing slot never crash or duplicate', async () => {
@@ -699,7 +719,10 @@ test('a second admin is blocked from every one of admin A\'s resources, end to e
     '/admin/slots/release',
     {
       method: 'POST',
-      body: JSON.stringify({ days: [{ date: '2027-10-04', hourBlocks: [{ startHour: 11, endHour: 12 }] }] }),
+      body: JSON.stringify({
+        days: [{ date: '2027-10-04', hourBlocks: [{ startHour: 11, endHour: 12 }] }],
+        evaluationId: 'midPoint',
+      }),
     },
     adminCookie,
   )

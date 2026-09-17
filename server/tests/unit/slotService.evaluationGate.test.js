@@ -55,6 +55,14 @@ test('createSlots rejects an unrecognised evaluationId', async () => {
   )
 })
 
+test('createSlots rejects a release with no evaluationId at all', async () => {
+  await assert.rejects(
+    () => release({ days: [{ date: '2999-01-05', hourBlocks: [{ startHour: 10, endHour: 11 }] }] }),
+    (err) => err instanceof AppError && err.code === 'VALIDATION_ERROR',
+    'every new release must say which evaluation it belongs to',
+  )
+})
+
 test('createSlots stamps evaluationId onto every slot it creates', async () => {
   await release({
     days: [{ date: '2999-01-02', hourBlocks: [{ startHour: 10, endHour: 11 }] }],
@@ -65,10 +73,10 @@ test('createSlots stamps evaluationId onto every slot it creates', async () => {
   assert.equal(slot.evaluationId, 'midPoint')
 })
 
-test('a release with no evaluationId creates an ordinary, ungated slot', async () => {
-  await release({ days: [{ date: '2999-01-04', hourBlocks: [{ startHour: 10, endHour: 11 }] }] })
-
-  const slot = await Slot.findOne({ date: '2999-01-04', adminUsername: TEST_ADMIN.username })
+test('a pre-existing ungated slot (created before evaluationId was required) stays null', async () => {
+  // Simulates a slot from before this requirement existed — createSlots itself
+  // can no longer produce one, but old data must keep working.
+  const slot = await createSlot()
   assert.equal(slot.evaluationId, null)
 })
 

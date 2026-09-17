@@ -47,8 +47,10 @@ after(async () => {
 })
 
 // One release covering `hours` on a single date, through the real endpoint so
-// the batch is created exactly as an admin would create it.
-async function release(date, hours, cookie = adminCookie) {
+// the batch is created exactly as an admin would create it. Coverage doesn't
+// care which evaluation a release is for, so it always defaults to one —
+// evaluationId is now mandatory on every release.
+async function release(date, hours, cookie = adminCookie, evaluationId = 'midPoint') {
   const res = await apiRequest(
     server.baseUrl,
     '/admin/slots/release',
@@ -56,6 +58,7 @@ async function release(date, hours, cookie = adminCookie) {
       method: 'POST',
       body: JSON.stringify({
         days: [{ date, hourBlocks: hours.map((h) => ({ startHour: h, endHour: h + 1 })) }],
+        evaluationId,
       }),
     },
     cookie,
