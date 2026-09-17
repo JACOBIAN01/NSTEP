@@ -203,6 +203,7 @@ export function AdminSlotGrid() {
   const [releasing, setReleasing] = useState(false)
   const [evaluations, setEvaluations] = useState([])
   const [evaluationId, setEvaluationId] = useState('')
+  const [evaluationsError, setEvaluationsError] = useState('')
 
   const [meetLinkInput, setMeetLinkInput] = useState('')
   const [savingMeetLink, setSavingMeetLink] = useState(false)
@@ -233,9 +234,11 @@ export function AdminSlotGrid() {
     try {
       const data = await api.get('/admin/rubrics')
       setEvaluations(data.evaluations)
-    } catch {
-      // The release form still works without this — the evaluation picker
-      // just won't offer any options, same as an ungated release today.
+      setEvaluationsError('')
+    } catch (err) {
+      // A release now always needs an evaluation choice, so a failed load
+      // here blocks releasing entirely — the admin needs to know why.
+      setEvaluationsError(err.message)
     }
   }
 
@@ -290,9 +293,14 @@ export function AdminSlotGrid() {
       return
     }
 
+    if (!evaluationId) {
+      setError('Choose which evaluation this release is for.')
+      return
+    }
+
     setReleasing(true)
     try {
-      await api.post('/admin/slots/release', { days, evaluationId: evaluationId || null })
+      await api.post('/admin/slots/release', { days, evaluationId })
       setStartDate('')
       setEndDate('')
       setBulkHours([])
@@ -418,32 +426,37 @@ export function AdminSlotGrid() {
               </div>
             )}
 
-            {evaluations.length > 0 && (
-              <div>
-                <label htmlFor="evaluationId" className="mb-1.5 block text-sm font-medium text-ink">
-                  Evaluation (optional)
-                </label>
-                <select
-                  id="evaluationId"
-                  value={evaluationId}
-                  onChange={(e) => setEvaluationId(e.target.value)}
-                  className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-sm text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none sm:w-64"
-                >
-                  <option value="">None — ordinary release</option>
-                  {evaluations.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1.5 text-xs text-ink-muted">
-                  Tags this whole release as a makeup batch: a student already evaluated for this review
-                  (Present or Absent) cannot book into it.
+            <div>
+              <label htmlFor="evaluationId" className="mb-1.5 block text-sm font-medium text-ink">
+                Evaluation
+              </label>
+              <select
+                id="evaluationId"
+                required
+                value={evaluationId}
+                onChange={(e) => setEvaluationId(e.target.value)}
+                disabled={evaluations.length === 0}
+                className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-sm text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none disabled:opacity-60 sm:w-64"
+              >
+                <option value="">Choose an evaluation</option>
+                {evaluations.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-xs text-ink-muted">
+                A student already evaluated for this review (Present or Absent) cannot book into this
+                release.
+              </p>
+              {evaluationsError && (
+                <p className="mt-1.5 text-xs text-danger">
+                  Couldn't load the evaluation list ({evaluationsError}) — reload the page to release slots.
                 </p>
-              </div>
-            )}
+              )}
+            </div>
 
-            <Button type="submit" loading={releasing} loadingLabel="Releasing...">
+            <Button type="submit" loading={releasing} loadingLabel="Releasing..." disabled={evaluations.length === 0}>
               Release Slots
             </Button>
           </form>
