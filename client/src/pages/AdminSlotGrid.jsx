@@ -201,6 +201,8 @@ export function AdminSlotGrid() {
   const [bulkHours, setBulkHours] = useState([])
   const [perDayHours, setPerDayHours] = useState({})
   const [releasing, setReleasing] = useState(false)
+  const [evaluations, setEvaluations] = useState([])
+  const [evaluationId, setEvaluationId] = useState('')
 
   const [meetLinkInput, setMeetLinkInput] = useState('')
   const [savingMeetLink, setSavingMeetLink] = useState(false)
@@ -227,6 +229,16 @@ export function AdminSlotGrid() {
     }
   }
 
+  async function loadEvaluations() {
+    try {
+      const data = await api.get('/admin/rubrics')
+      setEvaluations(data.evaluations)
+    } catch {
+      // The release form still works without this — the evaluation picker
+      // just won't offer any options, same as an ungated release today.
+    }
+  }
+
   useEffect(() => {
     // No stale-response guard here, unlike a keyed-fetch page: loadSlots and
     // loadMeetLink are also called after release/toggle/delete actions, and
@@ -234,6 +246,7 @@ export function AdminSlotGrid() {
     // late is a harmless no-op update, not a wrong-data race to guard against.
     loadSlots().finally(() => setLoading(false))
     loadMeetLink()
+    loadEvaluations()
   }, [])
 
   async function handleSaveMeetLink(e) {
@@ -279,11 +292,12 @@ export function AdminSlotGrid() {
 
     setReleasing(true)
     try {
-      await api.post('/admin/slots/release', { days })
+      await api.post('/admin/slots/release', { days, evaluationId: evaluationId || null })
       setStartDate('')
       setEndDate('')
       setBulkHours([])
       setPerDayHours({})
+      setEvaluationId('')
       await loadSlots()
     } catch (err) {
       setError(err.message)
@@ -404,6 +418,31 @@ export function AdminSlotGrid() {
               </div>
             )}
 
+            {evaluations.length > 0 && (
+              <div>
+                <label htmlFor="evaluationId" className="mb-1.5 block text-sm font-medium text-ink">
+                  Evaluation (optional)
+                </label>
+                <select
+                  id="evaluationId"
+                  value={evaluationId}
+                  onChange={(e) => setEvaluationId(e.target.value)}
+                  className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-sm text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none sm:w-64"
+                >
+                  <option value="">None — ordinary release</option>
+                  {evaluations.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-xs text-ink-muted">
+                  Tags this whole release as a makeup batch: a student already evaluated for this review
+                  (Present or Absent) cannot book into it.
+                </p>
+              </div>
+            )}
+
             <Button type="submit" loading={releasing} loadingLabel="Releasing...">
               Release Slots
             </Button>
@@ -446,6 +485,7 @@ export function AdminSlotGrid() {
                   <th className="px-4 py-3 font-medium text-ink-muted">Date</th>
                   <th className="px-4 py-3 font-medium text-ink-muted">Hour</th>
                   <th className="px-4 py-3 font-medium text-ink-muted">Capacity</th>
+                  <th className="px-4 py-3 font-medium text-ink-muted">Evaluation</th>
                   <th className="px-4 py-3 font-medium text-ink-muted">Status</th>
                   <th className="px-4 py-3 text-right font-medium text-ink-muted">Actions</th>
                 </tr>
@@ -453,6 +493,7 @@ export function AdminSlotGrid() {
               <tbody className="divide-y divide-border">
                 {slots.map((slot) => {
                   const status = statusFor(slot)
+                  const evaluationLabel = evaluations.find((e) => e.id === slot.evaluationId)?.label
                   return (
                     <tr
                       key={slot.id}
@@ -465,6 +506,7 @@ export function AdminSlotGrid() {
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
                         {slot.bookedCount}/{SLOT_CAPACITY}
                       </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink-muted">{evaluationLabel ?? '—'}</td>
                       <td className="px-4 py-3">
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </td>

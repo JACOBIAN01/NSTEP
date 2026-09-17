@@ -18,6 +18,8 @@ function statusFor(slot) {
       return { label: 'Booked', tone: 'booked' }
     case 'blockedByOtherBooking':
       return { label: 'Unavailable', tone: 'closed' }
+    case 'alreadyEvaluated':
+      return { label: 'Already Evaluated', tone: 'closed' }
     case 'full':
       return { label: 'Full', tone: 'full' }
     default:
