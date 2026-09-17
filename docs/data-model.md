@@ -18,6 +18,7 @@ Database name: `nstep` (set explicitly in `MONGODB_URI`, not left to default to 
 | `batchId` | ObjectId (ref `admin_config`) | the release that first created this slot; set once via `$setOnInsert`, never changed by a later re-release |
 | `adminUsername` | string | the releasing admin; set once at release, the same snapshot treatment as `batchId` — the ownership boundary every admin-scoped read/write checks against |
 | `adminName` | string | display snapshot of that admin's name at release time; may go stale if the admin is later renamed in the `Admin` tab, an accepted tradeoff for not joining through `batchId` on every slot listing |
+| `evaluationId` | `'midPoint'` \| `'final'` \| `null` | default `null`; the evaluation this slot is a makeup for, set once via `$setOnInsert`, never changed by a later re-release. `null` means an ordinary, ungated slot |
 | `isOpenByAdmin` | boolean | default `false` — nothing is bookable until admin flips this |
 | `bookedCount` | number | default `0`; atomically incremented on booking, the concurrency-safe capacity gate (see architecture.md) |
 | `createdAt` | Date | |
@@ -50,8 +51,9 @@ An append-only record of admin actions. Two document types share the collection,
 
 `slot_release` — `data` is the exact submitted payload:
 ```
-{ days: [{ date, hourBlocks: [{ startHour, endHour, startMinute, endMinute }] }] }
+{ days: [{ date, hourBlocks: [{ startHour, endHour, startMinute, endMinute }] }], evaluationId }
 ```
+`evaluationId` (optional, `null` default) tags the *whole release call* — not per hour-block — as a makeup batch for one evaluation, stamped onto every `Slot` it creates the same way `batchId` is. See "Evaluation-gated makeup batches" below.
 
 `slot_deletion` — `data` records what a slot deletion destroyed:
 ```
@@ -135,6 +137,27 @@ A visibility flag layered on top of the Students sheet's marks columns, not a co
 | `updatedBy` | string | the admin who last toggled it |
 
 Unique index: `(studentUsername, evaluationId)`. `GET /students/me` filters `evaluations` through this before responding — an unreleased evaluation comes back as `null`, identical to one that was never entered. `GET /admin/students/:userId` and `GET /admin/slots/:id/roster` never filter — an admin always sees the true marks regardless of hold state, plus the release flags themselves, so they can decide whether to release. `PATCH /admin/students/:userId/marks-release` is the only write path, scoped the same way as `GET /admin/students/:userId` (booking history, 404 rather than 403 — see `backend.md` rule 8).
+
+### `evaluation_attendance`
+A **read-through mirror**, not a second source of truth — the Sheet's attendance cell (see the `Students` tab below) stays authoritative, exactly as `marks_release` is a flag layered over Sheets-owned marks rather than a copy of them. Every eligibility check (`evaluationGateService.getAttendanceMap`) reads the `Students` tab live and overwrites this document with what it found; the document is never itself read to make a gating decision, only kept for observability.
+
+| field | type | notes |
+|---|---|---|
+| `_id` | ObjectId | |
+| `studentUsername` | string | |
+| `evaluationId` | `'midPoint'` \| `'final'` | |
+| `attendance` | `'Present'` \| `'Absent'` \| `null` | mirrors the Sheet's attendance cell at the moment of the last check |
+| `syncedAt` | Date | when this mirror was last refreshed |
+
+Unique index: `(studentUsername, evaluationId)`.
+
+### Evaluation-gated makeup batches
+An admin may optionally tag a slot release with `evaluationId` (`midPoint` or `final`), making every slot it creates a **makeup batch** for that evaluation. Booking one of those slots (`POST /api/bookings` → `bookingService.bookSlot`) first checks the student's attendance cell for that evaluation, live:
+
+- **Any recorded value** (`Present` *or* `Absent`) blocks the booking with `409 ALREADY_EVALUATED`.
+- **Blank/unrecorded (`null`)** is the only eligible state.
+
+There is deliberately no in-app "make this student eligible again" action — re-admitting a student is an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way. A release with no `evaluationId` is entirely unaffected — no extra Sheets read, no change in behavior.
 
 ## Google Sheets
 

@@ -89,15 +89,17 @@ Success — `200`:
     {
       "date": "2025-09-13",
       "slots": [
-        { "id": "ObjectId", "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15, "bookedCount": 3, "adminName": "string", "status": "open" }
+        { "id": "ObjectId", "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15, "bookedCount": 3, "adminName": "string", "evaluationId": null, "status": "open" }
       ]
     }
   ]
 }
 ```
-Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin`, `batchId` and `adminUsername` are intentionally not exposed to this endpoint — `adminName` is, so a student can tell one admin's sessions apart from another's when several are open at once.
+Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin`, `batchId` and `adminUsername` are intentionally not exposed to this endpoint — `adminName` is, so a student can tell one admin's sessions apart from another's when several are open at once. `evaluationId` (`"midPoint"` | `"final"` | `null`) is exposed so the client can label a makeup-batch slot.
 
-`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"blockedByOtherBooking"` (either they hold a different booking in this slot's release batch, or this slot's time overlaps a booking they hold under *any* admin — see `schedule_locks` in [data-model.md](data-model.md)), which beats `"full"` (`bookedCount` at 5), which beats `"open"`. The client never has to infer bookability itself.
+`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"blockedByOtherBooking"` (either they hold a different booking in this slot's release batch, or this slot's time overlaps a booking they hold under *any* admin — see `schedule_locks` in [data-model.md](data-model.md)), which beats `"alreadyEvaluated"` (this slot carries an `evaluationId` and the student's Sheets attendance cell for it already holds a value — `Present` or `Absent` — checked live on every call; see "Evaluation-gated makeup batches" in [data-model.md](data-model.md)), which beats `"full"` (`bookedCount` at 5), which beats `"open"`. The client never has to infer bookability itself.
+
+If the live Sheets attendance check itself fails (timeout, quota, bad response), every gated slot in the response fails closed to `"alreadyEvaluated"` rather than `"open"`; every ungated slot is unaffected and lists normally.
 
 Errors: `UNAUTHENTICATED` (401).
 
@@ -119,7 +121,9 @@ Success — `201`:
 }
 ```
 
-Errors: `VALIDATION_ERROR` (400, missing/invalid slotId) · `FORBIDDEN` (403, an admin cookie hit this route) · `NOT_FOUND` (404) · `NOT_OPEN` (400) · `FULL` (409) · `ALREADY_BOOKED` (409, the student already has a booking in this slot's release batch — either this exact slot or a different one in the same batch) · `SCHEDULE_CONFLICT` (409, this slot's 1-hour window overlaps a booking the student already holds under *any* admin — see `schedule_locks` in [data-model.md](data-model.md)) · `BOOKING_CONTENTION_TIMEOUT` (503).
+Errors: `VALIDATION_ERROR` (400, missing/invalid slotId) · `FORBIDDEN` (403, an admin cookie hit this route) · `NOT_FOUND` (404) · `NOT_OPEN` (400) · `FULL` (409) · `ALREADY_BOOKED` (409, the student already has a booking in this slot's release batch — either this exact slot or a different one in the same batch) · `ALREADY_EVALUATED` (409, this slot carries an `evaluationId` and the student's live Sheets attendance cell for it already holds a value — see "Evaluation-gated makeup batches" in [data-model.md](data-model.md)) · `SCHEDULE_CONFLICT` (409, this slot's 1-hour window overlaps a booking the student already holds under *any* admin — see `schedule_locks` in [data-model.md](data-model.md)) · `BOOKING_CONTENTION_TIMEOUT` (503).
+
+A slot carrying an `evaluationId` is checked against Sheets *before* the transaction above — a Sheets failure here (timeout, quota, bad response) is not caught specially and surfaces as a generic `500`, since this is a single action rather than a list that must otherwise stay usable.
 
 A successful booking also triggers a fire-and-forget append to the Google Sheets `BookingLog` tab (see [ADR 0005](architecture-decision-record/0005-async-best-effort-sheets-sync.md)) — this never affects the response above, success or failure.
 
@@ -278,7 +282,8 @@ Success — `200`:
       "startMinute": 30,
       "endMinute": 30,
       "isOpenByAdmin": true,
-      "bookedCount": 3
+      "bookedCount": 3,
+      "evaluationId": null
     }
   ]
 }
@@ -301,16 +306,19 @@ Request body:
         { "startHour": 14, "endHour": 15, "startMinute": 0, "endMinute": 0 }
       ]
     }
-  ]
+  ],
+  "evaluationId": "midPoint"
 }
 ```
 Any calendar date is allowed — there is no day-of-week restriction. Validation: `days` must be a non-empty array of at most 90 entries; no two entries may repeat the same `date`; each `date` must be a real calendar date on or after today (IST); each entry's `hourBlocks` must be a non-empty array whose blocks each have an integer `startHour` 10-19 (vivas run 10 AM to 7 PM) with `endHour === startHour + 1`, a `startMinute` of `0`/`15`/`30`/`45` with `endMinute === startMinute`, and no duplicate *start time* within the day.
 
 `startMinute`/`endMinute` may be omitted, meaning on the hour. `startHour` is bounded to 10-19 so every slot falls inside the 10 AM-8 PM viva day; the latest start is 7 PM (19:45 at the latest quarter-hour), ending by 8 PM. Two blocks that overlap (10:00 and 10:15) are both accepted — releasing overlapping slots is an admin decision, not a validation error. The whole call is validated before anything is written — an invalid entry anywhere rejects the entire release, nothing partial is created.
 
+`evaluationId` (optional, omitted or `null` by default) tags the whole release — not per hour-block — as a makeup batch for one evaluation (`"midPoint"` or `"final"`, matching `GET /admin/rubrics`). It is stamped onto every `Slot` the call produces, the same `$setOnInsert` treatment as `batchId`: re-releasing an already-existing date+start-time never changes a slot's `evaluationId`, even if the new call passes a different one. See "Evaluation-gated makeup batches" in [data-model.md](data-model.md).
+
 Success — `200`: `{ "success": true, "batchId": "ObjectId", "slotCount": 3 }` — `slotCount` counts (date × hour-block) pairs processed, not distinct dates.
 
-Errors: `VALIDATION_ERROR` (400, any of the validation rules above).
+Errors: `VALIDATION_ERROR` (400, any of the validation rules above, including an unrecognised `evaluationId`).
 
 ### `PATCH /api/admin/slots/:id`
 Toggle a single slot's open/closed state directly.
