@@ -264,9 +264,12 @@ export async function listSlots(adminUsername) {
 export async function listOpenSlots(studentUsername) {
   const slots = await Slot.find({ isOpenByAdmin: true }).sort({ date: 1, startHour: 1, startMinute: 1 })
 
-  const myBookings = await Booking.find({ studentUsername }, 'slotId batchId')
+  const myBookings = await Booking.find({ studentUsername }, 'slotId batchId evaluationId')
   const bookedSlotIds = new Set(myBookings.map((b) => b.slotId.toString()))
   const bookedBatchIds = new Set(myBookings.map((b) => b.batchId.toString()))
+  // A pending booking for this evaluation blocks another one anywhere else,
+  // not just within its own batch — same rule bookSlot's unique index enforces.
+  const bookedEvaluationIds = new Set(myBookings.filter((b) => b.evaluationId).map((b) => b.evaluationId))
 
   // The same ticks bookSlot's transaction checks, read here for display so a
   // conflict shows before the student tries to book it rather than only after.
@@ -304,7 +307,11 @@ export async function listOpenSlots(studentUsername) {
     let status
     if (bookedSlotIds.has(slot._id.toString())) {
       status = 'bookedByMe'
-    } else if (bookedBatchIds.has(slot.batchId.toString()) || overlapsExistingBooking) {
+    } else if (
+      bookedBatchIds.has(slot.batchId.toString()) ||
+      overlapsExistingBooking ||
+      (slot.evaluationId && bookedEvaluationIds.has(slot.evaluationId))
+    ) {
       status = 'blockedByOtherBooking'
     } else if (alreadyEvaluated) {
       status = 'alreadyEvaluated'

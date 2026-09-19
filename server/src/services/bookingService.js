@@ -53,12 +53,24 @@ export async function bookSlot(slotId, studentUsername) {
 
       try {
         const created = await Booking.create(
-          [{ slotId, studentUsername, batchId: slot.batchId, bookedAt: new Date() }],
+          [{ slotId, studentUsername, batchId: slot.batchId, evaluationId: slot.evaluationId, bookedAt: new Date() }],
           { session },
         )
         booking = created[0]
       } catch (err) {
         if (err.code === 11000) {
+          // Two different unique indexes can produce this: (batchId,
+          // studentUsername) for a duplicate in this same release, or
+          // (studentUsername, evaluationId) for a pending booking already
+          // held in a *different* batch for this same evaluation — the gate
+          // check above only catches attendance already marked, not this.
+          if ('evaluationId' in (err.keyPattern ?? {})) {
+            throw new AppError(
+              'You already have a booking for this evaluation. Cancel it before booking another.',
+              409,
+              'ALREADY_BOOKED_FOR_EVALUATION',
+            )
+          }
           throw new AppError('You already have a booking for this release.', 409, 'ALREADY_BOOKED')
         }
         throw err
