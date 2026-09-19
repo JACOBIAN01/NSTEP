@@ -34,9 +34,12 @@ Unique index: `(adminUsername, date, startHour, startMinute)`. This supersedes a
 | `slotId` | ObjectId (ref `slots`) | |
 | `studentUsername` | string | matches the Sheets credential row |
 | `batchId` | ObjectId (ref `admin_config`) | copied from the slot's `batchId` at booking time |
+| `evaluationId` | `'midPoint'` \| `'final'` \| `null` | copied from the slot's `evaluationId` at booking time |
 | `bookedAt` | Date | |
 
 Unique index: `(batchId, studentUsername)` — a student may hold at most one booking per release batch. This is a strict superset of "no double-booking one slot" (a slot's batch never changes after creation, so the same slot always implies the same batch), which is why one index covers both rules.
+
+Second unique index: `(studentUsername, evaluationId)`, partial — only applied when `evaluationId` is a string, so bookings for ungated (`evaluationId: null`) slots never collide with each other. This spans *every* batch, unlike the index above: a student may hold at most one pending booking per evaluation at a time, closing the gap where two different makeup batches for the same evaluation could otherwise both be booked before either is marked (removing a booking frees the key, same as the batch index). See "Evaluation-gated makeup batches" below. `server/scripts/migrateBookingEvaluationConstraint.js` backfills `evaluationId` onto bookings written before it existed and reports any pre-existing conflicts that must be resolved by hand before the index can build, mirroring how `migrateSlotAdminOwnership.js` handled the earlier index change.
 
 ### `admin_config`
 An append-only record of admin actions. Two document types share the collection, distinguished by `type`:
@@ -160,6 +163,8 @@ Every slot release must tag `evaluationId` (`midPoint` or `final`), making every
 There is deliberately no in-app "make this student eligible again" action — re-admitting a student is an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way.
 
 This requirement applies only going forward: slots created before it existed keep `evaluationId: null` and stay bookable exactly as before, with no gate and no extra Sheets read — `listOpenSlots` only checks Sheets attendance at all when at least one visible slot actually carries an `evaluationId`.
+
+**A student may also hold only one *pending* booking per evaluation, across every batch — not just within one.** The attendance check above only ever blocks a booking once a student has actually been marked `Present`/`Absent`; on its own, a student could still book a second makeup batch for the same evaluation before either is attended, since two different batches never collide on the `(batchId, studentUsername)` index. The `(studentUsername, evaluationId)` partial unique index on `bookings` (above) closes that gap the same way `schedule_locks` closes the cross-admin time-overlap gap: atomically, inside the booking transaction, rather than as a read-then-write pre-check — a duplicate-key error here rejects with `409 ALREADY_BOOKED_FOR_EVALUATION`. `GET /api/slots` surfaces this too, folded into the existing `blockedByOtherBooking` status rather than a new one, since it is the same kind of "you already have something blocking you elsewhere" condition as a batch conflict or a time overlap.
 
 ## Google Sheets
 
