@@ -72,7 +72,11 @@ export function disableSheetsWrites() {
 // the same job scripts/migrateSlotStartMinute.js does for production.
 async function syncSlotIndexes() {
   const { Slot } = await import('../src/models/Slot.js')
+  const { Booking } = await import('../src/models/Booking.js')
   await Slot.syncIndexes()
+  // Booking's (studentUsername, evaluationId) partial unique index — see
+  // scripts/migrateBookingEvaluationConstraint.js for the production equivalent.
+  await Booking.syncIndexes()
 }
 
 export async function connectTestDb() {

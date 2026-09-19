@@ -115,6 +115,24 @@ test(
   },
 )
 
+test('listOpenSlots blocks a second slot for an evaluation the student already has a pending booking for', async () => {
+  const held = await createSlot({ evaluationId: 'midPoint' })
+  const other = await createSlot({ startHour: 12, endHour: 13, evaluationId: 'midPoint' })
+
+  await Booking.create({
+    slotId: held._id,
+    studentUsername: 'has-a-pending-booking',
+    batchId: held.batchId,
+    evaluationId: held.evaluationId,
+    bookedAt: new Date(),
+  })
+
+  const groups = await listOpenSlots('has-a-pending-booking')
+  const otherDTO = groups.flatMap((g) => g.slots).find((s) => s.id.toString() === other._id.toString())
+
+  assert.equal(otherDTO.status, 'blockedByOtherBooking')
+})
+
 test('listOpenSlots never touches Sheets when nothing in view is gated', async () => {
   await createSlot()
 

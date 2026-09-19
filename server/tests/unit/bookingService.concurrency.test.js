@@ -123,6 +123,10 @@ test('never lets one student hold two overlapping bookings under different admin
   assert.equal(lockCount, 4, 'ScheduleLock must stay consistent with the one committed booking')
 })
 
+// The equivalent concurrency test for the evaluation-scoped cross-batch
+// constraint lives in bookingService.evaluationConflict.test.js, not here —
+// see the note at the top of that file for why it needs Sheets reachable.
+
 test('two students can hold overlapping bookings under different admins, since only one student cares', async () => {
   const slotA = await createSlot({ adminUsername: 'admin-a', startHour: 10, startMinute: 0 })
   const slotB = await createSlot({ adminUsername: 'admin-b', startHour: 10, startMinute: 30 })

@@ -121,6 +121,13 @@ test('allows booking slots in two different batches', async () => {
   assert.notEqual(bookingA.batchId.toString(), bookingB.batchId.toString())
 })
 
+// Evaluation-scoped cross-batch conflict tests live in
+// bookingService.evaluationConflict.test.js, not here: this file disables
+// Sheets entirely (see disableSheetsWrites() above), but any evaluationId-
+// tagged slot's booking flow always makes a live Sheets attendance check
+// first (evaluationGateService.assertEligibleForEvaluation), which would
+// simply fail against the fake spreadsheet id this file relies on.
+
 test('rejects booking a slot that does not exist', async () => {
   const missingId = new mongoose.Types.ObjectId().toString()
 
