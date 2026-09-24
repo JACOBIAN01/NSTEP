@@ -125,6 +125,8 @@ function StudentMarksCard({
   onAttendanceChange,
   onRemove,
   onToggleRelease,
+  onFreeEvaluation,
+  freeingEvaluation,
   disabled,
 }) {
   const complete = absent || criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
@@ -178,6 +180,22 @@ function StudentMarksCard({
                 </a>
               )}
             </>
+          )}
+          {student.evaluationId && (
+            // Non-destructive: keeps the booking (and this roster row) intact,
+            // only releases the per-evaluation uniqueness key so a new booking
+            // for this evaluation is possible again (ui-ux rule 27 — no modal
+            // needed, this isn't an irreversible action).
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onFreeEvaluation}
+              loading={freeingEvaluation}
+              loadingLabel="Freeing..."
+              disabled={disabled}
+            >
+              Free for Rebooking
+            </Button>
           )}
           <Button variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
             Remove
@@ -287,6 +305,7 @@ export function AdminSlotRoster() {
   const [notice, setNotice] = useState('')
   const [submitError, setSubmitError] = useState('')
   const [togglingUserId, setTogglingUserId] = useState(null)
+  const [freeingUserId, setFreeingUserId] = useState(null)
   const [bulkReleasing, setBulkReleasing] = useState(false)
 
   useEffect(() => {
@@ -385,6 +404,28 @@ export function AdminSlotRoster() {
       setSubmitError(err.message)
     } finally {
       setTogglingUserId(null)
+    }
+  }
+
+  // Frees the student to hold a new booking for this evaluation without
+  // touching the booking itself — the roster row, marks and viva window stay
+  // exactly as they are. A deliberate, separate action from marking attendance.
+  async function freeEvaluation(student) {
+    setFreeingUserId(student.userId)
+    setSubmitError('')
+    try {
+      await api.patch(`/admin/bookings/${student.bookingId}/free-evaluation`)
+      setState((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.userId === student.userId ? { ...s, evaluationId: null } : s,
+        ),
+      }))
+      setNotice(`${student.name || student.userId} can now book a new slot for this evaluation.`)
+    } catch (err) {
+      setSubmitError(err.message)
+    } finally {
+      setFreeingUserId(null)
     }
   }
 
@@ -612,6 +653,8 @@ export function AdminSlotRoster() {
                   onChange={(key, value) => updateScore(student.userId, key, value)}
                   onAttendanceChange={(value) => updateAttendance(student.userId, value)}
                   onToggleRelease={() => toggleRelease(student)}
+                  onFreeEvaluation={() => freeEvaluation(student)}
+                  freeingEvaluation={freeingUserId === student.userId}
                   onRemove={() => {
                     setRemoveError('')
                     setStudentToRemove(student)

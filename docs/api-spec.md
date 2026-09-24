@@ -365,6 +365,19 @@ Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICA
 
 The `BookingLog` row is pruned after the transaction commits, best-effort, for the same reason as a slot deletion: the mirror is not authoritative, so a Sheets outage must never fail a committed removal.
 
+### `PATCH /api/admin/bookings/:id/free-evaluation`
+Frees one booking for rebooking without deleting it.
+
+Auth: admin role required.
+
+Clearing a student's attendance in the Sheet is not, by itself, enough to let them book again for that evaluation: their original booking still holds the `(studentUsername, evaluationId)` key (see [data-model.md](data-model.md#bookings)), and nothing about marking attendance touches it. This endpoint is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null`, leaving the booking, its roster entry and its recorded marks exactly as they were. Unlike `DELETE /api/admin/bookings/:id`, nothing is removed and `bookedCount`/`schedule_locks` are untouched.
+
+The audit doc (`booking_evaluation_freed`) and the `evaluationId` clear commit in one transaction.
+
+Success — `200`: `{ "success": true, "bookingId": "...", "studentUsername": "1777481", "evaluationId": "midPoint" }` — `evaluationId` here is the value the booking held *before* being cleared.
+
+Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie whose slot doesn't own this booking) · `NOT_FOUND` (404, no booking with this id) · `NOT_EVALUATION_GATED` (400, the booking's `evaluationId` is already `null` — nothing to free) · `FREE_EVALUATION_CONTENTION_TIMEOUT` (503, safe to retry).
+
 ### `GET /api/admin/students/:userId`
 A student's directory record and evaluation results — scoped to students booked under the calling admin.
 
@@ -410,6 +423,7 @@ Success — `200`:
     {
       "bookingId": "ObjectId",
       "userId": "1777481",
+      "evaluationId": "midPoint",
       "name": "string",
       "enrollmentNo": "string",
       "email": "string",
@@ -431,6 +445,8 @@ Success — `200`:
 ```
 
 `startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same twelve-minute window as absolute instants, and `now` is the server's clock at the moment of the response. Together they let the page tint each student's card by whether their window is `Ongoing`, `Next` or `Done`, without trusting the browser's clock.
+
+`evaluationId` is the booking's own field (`null` for an ungated booking) — non-null is what the admin UI uses to decide whether "Free for Rebooking" (`PATCH /api/admin/bookings/:id/free-evaluation`, above) applies to that student.
 
 `evaluations` here is the true, unfiltered record — same as `GET /api/admin/students/:userId` — and `released` is what the marks-entry screen renders its release/hold control from. `submissionLinks` is read-only here, set only by the student themselves via `PATCH /api/students/me/submission`.
 

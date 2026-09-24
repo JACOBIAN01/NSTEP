@@ -231,6 +231,75 @@ export async function removeBooking(bookingId, changedBy) {
   return removed
 }
 
+// Same bound and reason as the other two transactions: this only touches two
+// documents, but a losing request under contention should still fail fast.
+const FREE_EVALUATION_TRANSACTION_TIMEOUT_MS = 5000
+
+/**
+ * Clears one booking's evaluationId so it drops out of the partial unique
+ * index on (studentUsername, evaluationId), without deleting the booking.
+ *
+ * Unlike removeBooking, the slot's bookedCount, the roster entry, the recorded
+ * marks, and any ScheduleLock rows are all left untouched — this only frees the
+ * student to hold a *new* booking for the same evaluation (typically after
+ * being marked absent). It is a deliberate, separate admin action, never an
+ * implicit side effect of marking attendance.
+ */
+export async function freeEvaluationBooking(bookingId, changedBy) {
+  assertValidObjectId(bookingId, 'booking')
+
+  return runTransaction(
+    async (session) => {
+      const booking = await Booking.findById(bookingId).session(session)
+
+      if (!booking) {
+        throw new AppError('Booking not found.', 404, 'NOT_FOUND')
+      }
+
+      if (booking.evaluationId === null) {
+        throw new AppError('This booking is not tied to an evaluation.', 400, 'NOT_EVALUATION_GATED')
+      }
+
+      const slot = await Slot.findById(booking.slotId).session(session)
+
+      assertOwnsSlot(slot, changedBy, 'This booking belongs to another admin.')
+
+      const previousEvaluationId = booking.evaluationId
+
+      // Written before the update, inside the same transaction — the same
+      // "audit first" ordering removeBooking uses for its own correction.
+      await AdminConfig.create(
+        [
+          {
+            type: 'booking_evaluation_freed',
+            data: {
+              bookingId: booking._id,
+              slotId: booking.slotId,
+              studentUsername: booking.studentUsername,
+              evaluationId: previousEvaluationId,
+            },
+            changedBy,
+          },
+        ],
+        { session },
+      )
+
+      await Booking.updateOne({ _id: booking._id }, { $set: { evaluationId: null } }).session(session)
+
+      return {
+        bookingId: booking._id.toString(),
+        studentUsername: booking.studentUsername,
+        evaluationId: previousEvaluationId,
+      }
+    },
+    {
+      timeoutMS: FREE_EVALUATION_TRANSACTION_TIMEOUT_MS,
+      contentionMessage: 'This booking is receiving a lot of requests right now. Please try again in a moment.',
+      contentionCode: 'FREE_EVALUATION_CONTENTION_TIMEOUT',
+    },
+  )
+}
+
 async function listMyBookings(studentUsername) {
   return Booking.find({ studentUsername })
     .populate('slotId', 'date startHour endHour startMinute endMinute adminName adminUsername')

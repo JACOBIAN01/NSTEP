@@ -39,7 +39,7 @@ Unique index: `(adminUsername, date, startHour, startMinute)`. This supersedes a
 
 Unique index: `(batchId, studentUsername)` — a student may hold at most one booking per release batch. This is a strict superset of "no double-booking one slot" (a slot's batch never changes after creation, so the same slot always implies the same batch), which is why one index covers both rules.
 
-Second unique index: `(studentUsername, evaluationId)`, partial — only applied when `evaluationId` is a string, so bookings for ungated (`evaluationId: null`) slots never collide with each other. This spans *every* batch, unlike the index above: a student may hold at most one pending booking per evaluation at a time, closing the gap where two different makeup batches for the same evaluation could otherwise both be booked before either is marked (removing a booking frees the key, same as the batch index). See "Evaluation-gated makeup batches" below. `server/scripts/migrateBookingEvaluationConstraint.js` backfills `evaluationId` onto bookings written before it existed and reports any pre-existing conflicts that must be resolved by hand before the index can build, mirroring how `migrateSlotAdminOwnership.js` handled the earlier index change.
+Second unique index: `(studentUsername, evaluationId)`, partial — only applied when `evaluationId` is a string, so bookings for ungated (`evaluationId: null`) slots never collide with each other. This spans *every* batch, unlike the index above: a student may hold at most one pending booking per evaluation at a time, closing the gap where two different makeup batches for the same evaluation could otherwise both be booked before either is marked. Removing a booking frees the key, same as the batch index; `bookingService.freeEvaluationBooking` frees the same key without removing the booking, by clearing just its `evaluationId` back to `null` (see `booking_evaluation_freed` below). See "Evaluation-gated makeup batches" below. `server/scripts/migrateBookingEvaluationConstraint.js` backfills `evaluationId` onto bookings written before it existed and reports any pre-existing conflicts that must be resolved by hand before the index can build, mirroring how `migrateSlotAdminOwnership.js` handled the earlier index change.
 
 ### `admin_config`
 An append-only record of admin actions. Two document types share the collection, distinguished by `type`:
@@ -47,7 +47,7 @@ An append-only record of admin actions. Two document types share the collection,
 | field | type | notes |
 |---|---|---|
 | `_id` | ObjectId | for a `slot_release`, doubles as the batch's `batchId`, referenced by every `Slot`/`Booking` it produced |
-| `type` | `'slot_release'` \| `'slot_deletion'` | |
+| `type` | `'slot_release'` \| `'slot_deletion'` \| `'booking_removal'` \| `'booking_evaluation_freed'` | |
 | `data` | mixed | shape depends on `type` — see below |
 | `changedBy` | string | admin identifier |
 | `changedAt` | Date | |
@@ -68,6 +68,12 @@ An append-only record of admin actions. Two document types share the collection,
 { bookingId, slotId, date, startHour, startMinute, studentUsername, bookedAt }
 ```
 Written inside the delete transaction, before the bookings are removed. It exists because deletion is the one path that destroys booking records: once they are gone, nothing else records who held them. A rolled-back deletion rolls this doc back with it.
+
+`booking_evaluation_freed` — one booking's `evaluationId` cleared back to `null`, the booking itself untouched:
+```
+{ bookingId, slotId, studentUsername, evaluationId }
+```
+`evaluationId` here is the value the booking held *before* being cleared. Unlike `booking_removal`, nothing is deleted: the booking, its roster entry and its recorded marks all survive exactly as they were — only the `(studentUsername, evaluationId)` uniqueness key is released, so the student can hold a new booking for that evaluation again. This is a deliberate, separate admin action (`PATCH /admin/bookings/:id/free-evaluation`), never an automatic side effect of marking a student's attendance — see "Evaluation-gated makeup batches" below for why marking attendance alone is not enough to free it.
 
 `changedBy` already records the acting admin's username on every document here, which every admin-scoped read (Sessions, the Slot Grid, rosters, marks) filters on directly — no separate ownership field was needed for multi-admin support. Coverage reporting is the one deliberate exception: `getGlobalCoverage`/`getGlobalDailyCoverage` aggregate `Slot`/`Booking` across every admin rather than filtering by `changedBy`, since Coverage answers an institution-wide question (see `backend.md` rule 8).
 
@@ -160,7 +166,9 @@ Every slot release must tag `evaluationId` (`midPoint` or `final`), making every
 - **Any recorded value** (`Present` *or* `Absent`) blocks the booking with `409 ALREADY_EVALUATED`.
 - **Blank/unrecorded (`null`)** is the only eligible state.
 
-There is deliberately no in-app "make this student eligible again" action — re-admitting a student is an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way.
+There is deliberately no in-app action that clears the Sheet's attendance cell itself — re-admitting a student for the Sheet gate is still an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way.
+
+Clearing the Sheet cell alone is not sufficient to let the student book again, though: their original `Booking` document for that evaluation still holds the `(studentUsername, evaluationId)` key below, and nothing about marking or unmarking attendance touches it (`writeMarks` only ever writes to the Sheet). `PATCH /admin/bookings/:id/free-evaluation` (`bookingService.freeEvaluationBooking`) is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null` without deleting the booking, so the roster and recorded marks for that session stay intact. Both steps — clearing the Sheet cell *and* freeing the booking — are required before a re-eligible student can actually book again; neither one triggers the other automatically.
 
 This requirement applies only going forward: slots created before it existed keep `evaluationId: null` and stay bookable exactly as before, with no gate and no extra Sheets read — `listOpenSlots` only checks Sheets attendance at all when at least one visible slot actually carries an `evaluationId`.
 

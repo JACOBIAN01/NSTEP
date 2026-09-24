@@ -13,7 +13,12 @@ import {
   deleteSlot,
   getSlotRoster,
 } from '../services/slotService.js'
-import { listSessions, removeBooking, hasBookingUnderAdmin } from '../services/bookingService.js'
+import {
+  listSessions,
+  removeBooking,
+  freeEvaluationBooking,
+  hasBookingUnderAdmin,
+} from '../services/bookingService.js'
 import { getGlobalCoverage, getGlobalDailyCoverage } from '../services/coverageService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
@@ -94,6 +99,19 @@ router.delete(
   asyncHandler(async (req, res) => {
     const removed = await removeBooking(req.params.id, req.user.username)
     res.json({ success: true, ...removed })
+  }),
+)
+
+// Frees a booking for rebooking without deleting it — the roster/history stays
+// intact, only the per-evaluation uniqueness key is released. A deliberate,
+// separate action from marking attendance (see backend.md rule 15).
+router.patch(
+  '/bookings/:id/free-evaluation',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const result = await freeEvaluationBooking(req.params.id, req.user.username)
+    res.json({ success: true, ...result })
   }),
 )
 

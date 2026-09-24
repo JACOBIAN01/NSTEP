@@ -13,8 +13,17 @@ import mongoose from 'mongoose'
 //                             studentUsername, bookedAt }
 //                  One student dropped from a surviving slot, for the same
 //                  reason: after the delete nothing records that they held it.
+//   booking_evaluation_freed: data = { bookingId, slotId, studentUsername, evaluationId }
+//                  The booking itself survives (roster/history intact) — only
+//                  its evaluationId is cleared, freeing the student to book a
+//                  new slot for that evaluation. A deliberate, separate action
+//                  from marking attendance, never an implicit side effect of it.
 const adminConfigSchema = new mongoose.Schema({
-  type: { type: String, required: true, enum: ['slot_release', 'slot_deletion', 'booking_removal'] },
+  type: {
+    type: String,
+    required: true,
+    enum: ['slot_release', 'slot_deletion', 'booking_removal', 'booking_evaluation_freed'],
+  },
   data: { type: mongoose.Schema.Types.Mixed, required: true },
   changedBy: { type: String, required: true },
   changedAt: { type: Date, default: Date.now },

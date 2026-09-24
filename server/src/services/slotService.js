@@ -445,7 +445,7 @@ export async function getSlotRoster(slotId, adminUsername) {
 
   assertOwnsSlot(slot, adminUsername)
 
-  const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt')
+  const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt evaluationId')
   const ordered = assignVivaWindows(slotStartMinutes(slot), bookings)
   const usernames = ordered.map(({ booking }) => booking.studentUsername)
   const [profiles, releaseMap] = await Promise.all([
@@ -461,6 +461,10 @@ export async function getSlotRoster(slotId, adminUsername) {
       return {
         bookingId: booking._id,
         userId: booking.studentUsername,
+        // Non-null only for a booking still holding a per-evaluation
+        // uniqueness key — what the roster's "Free for Rebooking" action
+        // needs to decide whether it applies to this student.
+        evaluationId: booking.evaluationId,
         // A booking whose student is missing from the directory still has to
         // render — the booking is the authoritative record, not the sheet row.
         name: profile?.name ?? '',

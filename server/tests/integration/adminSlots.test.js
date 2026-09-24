@@ -713,6 +713,128 @@ test('a student cannot remove a booking, not even their own', async () => {
   assert.equal(await Booking.countDocuments({ _id: mine.data.booking.id }), 1, 'the booking must survive')
 })
 
+test('admin can free a booking\'s evaluationId without touching anything else', async () => {
+  const slot = await createSlot({ startHour: 9, endHour: 10, evaluationId: 'midPoint', bookedCount: 1 })
+  // Created directly, like the sibling removeBooking tests above — this
+  // action doesn't need a real Sheets attendance check to exercise it.
+  const booking = await Booking.create({
+    slotId: slot._id,
+    studentUsername: 'freed-student',
+    batchId: slot.batchId,
+    evaluationId: 'midPoint',
+    bookedAt: new Date(),
+  })
+  await ScheduleLock.create({ studentUsername: 'freed-student', date: slot.date, tick: 540, bookingId: booking._id })
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${booking._id}/free-evaluation`,
+    { method: 'PATCH' },
+    adminCookie,
+  )
+
+  assert.equal(res.status, 200, JSON.stringify(res.data))
+  assert.equal(res.data.studentUsername, 'freed-student')
+  assert.equal(res.data.evaluationId, 'midPoint', 'reports the evaluation that was just cleared')
+
+  const updated = await Booking.findById(booking._id)
+  assert.equal(updated.evaluationId, null, 'the booking survives — only evaluationId is cleared')
+
+  assert.equal((await Slot.findById(slot._id)).bookedCount, 1, 'bookedCount is untouched by this action')
+  assert.equal(
+    await ScheduleLock.countDocuments({ bookingId: booking._id }),
+    1,
+    'ScheduleLock rows survive — only removeBooking frees those',
+  )
+
+  const audit = await AdminConfig.findOne({ type: 'booking_evaluation_freed' })
+  assert.equal(audit.data.studentUsername, 'freed-student')
+  assert.equal(audit.data.evaluationId, 'midPoint')
+  assert.equal(audit.changedBy, TEST_ADMIN.username)
+})
+
+test('freeing an evaluation rejects a malformed id, an unknown one, and a non-gated booking', async () => {
+  const malformed = await apiRequest(
+    server.baseUrl,
+    '/admin/bookings/not-an-id/free-evaluation',
+    { method: 'PATCH' },
+    adminCookie,
+  )
+  assert.equal(malformed.status, 400)
+  assert.equal(malformed.data.error.code, 'VALIDATION_ERROR')
+
+  const unknown = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${new mongoose.Types.ObjectId()}/free-evaluation`,
+    { method: 'PATCH' },
+    adminCookie,
+  )
+  assert.equal(unknown.status, 404)
+
+  const slot = await createSlot({ startHour: 16, endHour: 17 })
+  const ungated = await Booking.create({
+    slotId: slot._id,
+    studentUsername: 'ungated-student',
+    batchId: slot.batchId,
+    bookedAt: new Date(),
+  })
+  const notGated = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${ungated._id}/free-evaluation`,
+    { method: 'PATCH' },
+    adminCookie,
+  )
+  assert.equal(notGated.status, 400)
+  assert.equal(notGated.data.error.code, 'NOT_EVALUATION_GATED')
+})
+
+test('a different admin cannot free another admin\'s booking', async () => {
+  const slot = await createSlot({ startHour: 17, endHour: 18, evaluationId: 'final' })
+  const booking = await Booking.create({
+    slotId: slot._id,
+    studentUsername: 'someone',
+    batchId: slot.batchId,
+    evaluationId: 'final',
+    bookedAt: new Date(),
+  })
+  const otherAdminCookie = await signAdminCookie('otheradmin', 'Other Admin')
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${booking._id}/free-evaluation`,
+    { method: 'PATCH' },
+    otherAdminCookie,
+  )
+  assert.equal(res.status, 403)
+  assert.equal(res.data.error.code, 'FORBIDDEN')
+  assert.equal(
+    (await Booking.findById(booking._id)).evaluationId,
+    'final',
+    'the rejected call must not have taken effect',
+  )
+})
+
+test('a student cannot free an evaluation booking, not even their own', async () => {
+  const slot = await createSlot({ startHour: 18, endHour: 19, evaluationId: 'midPoint' })
+  const booking = await Booking.create({
+    slotId: slot._id,
+    studentUsername: 'teststudent',
+    batchId: slot.batchId,
+    evaluationId: 'midPoint',
+    bookedAt: new Date(),
+  })
+
+  const res = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${booking._id}/free-evaluation`,
+    { method: 'PATCH' },
+    studentCookie,
+  )
+
+  assert.equal(res.status, 403)
+  assert.equal((await Booking.findById(booking._id)).evaluationId, 'midPoint', 'the booking must be untouched')
+})
+
 test('a second admin is blocked from every one of admin A\'s resources, end to end', async () => {
   const release = await apiRequest(
     server.baseUrl,
@@ -771,6 +893,14 @@ test('a second admin is blocked from every one of admin A\'s resources, end to e
     otherAdminCookie,
   )
   assert.equal(marks.status, 403)
+
+  const freeEvaluationRes = await apiRequest(
+    server.baseUrl,
+    `/admin/bookings/${booked.data.booking.id}/free-evaluation`,
+    { method: 'PATCH' },
+    otherAdminCookie,
+  )
+  assert.equal(freeEvaluationRes.status, 403)
 
   const removeBookingRes = await apiRequest(
     server.baseUrl,
