@@ -185,3 +185,29 @@ test('a fifteen-minute overlap shares exactly one tick', () => {
     [645],
   )
 })
+
+test('hasSlotStarted is false before the start, true from the start instant onward', async () => {
+  const { hasSlotStarted } = await import('../../src/services/vivaSchedule.js')
+  const slot = { date: '2027-03-10', startHour: 10, startMinute: 15 }
+  // 10:15 IST is 04:45 UTC.
+  const start = Date.parse('2027-03-10T04:45:00Z')
+
+  assert.equal(hasSlotStarted(slot, new Date(start - 1)), false)
+  assert.equal(hasSlotStarted(slot, new Date(start)), true)
+  assert.equal(hasSlotStarted(slot, new Date(start + 60_000)), true)
+})
+
+test('hasSlotStarted reads the date as an IST calendar day, not a UTC one', async () => {
+  const { hasSlotStarted } = await import('../../src/services/vivaSchedule.js')
+  // 00:30 IST on the 10th is still 19:00 UTC on the 9th.
+  const slot = { date: '2027-03-10', startHour: 0, startMinute: 30 }
+
+  assert.equal(hasSlotStarted(slot, new Date('2027-03-09T18:59:00Z')), false)
+  assert.equal(hasSlotStarted(slot, new Date('2027-03-09T19:00:00Z')), true)
+})
+
+test('hasSlotStarted treats an unparseable date as not started rather than throwing', async () => {
+  const { hasSlotStarted } = await import('../../src/services/vivaSchedule.js')
+
+  assert.equal(hasSlotStarted({ date: 'nonsense', startHour: 10 }), false)
+})

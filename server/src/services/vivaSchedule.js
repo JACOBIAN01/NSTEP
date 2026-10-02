@@ -83,6 +83,18 @@ export function instantFor(date, minutesPastMidnight) {
   return new Date(utcMidnight + (minutesPastMidnight - IST_OFFSET_MINUTES) * 60_000)
 }
 
+/**
+ * Whether a slot's start instant has passed — the point at which it stops
+ * being bookable, regardless of `isOpenByAdmin`. Derived on every call rather
+ * than stored, so the admin's own open/closed setting is never overwritten.
+ * The start itself counts as started.
+ */
+export function hasSlotStarted(slot, now = new Date()) {
+  const startsAt = instantFor(slot.date, slotStartMinutes(slot))
+
+  return startsAt !== null && now >= startsAt
+}
+
 function formatMinutes(totalMinutes) {
   const hour = Math.floor(totalMinutes / 60) % 24
   const minute = totalMinutes % 60
