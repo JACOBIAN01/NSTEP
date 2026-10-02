@@ -40,6 +40,9 @@ export function pickSlotFields(slot) {
 function toSlotDTO(slot) {
   return {
     ...pickSlotFields(slot),
+    // Lets the admin grid show a started slot as Closed without re-deriving
+    // an IST instant from the wall-clock fields in the browser.
+    startsAt: instantFor(slot.date, slotStartMinutes(slot)),
     isOpenByAdmin: slot.isOpenByAdmin,
     bookedCount: slot.bookedCount,
     // Surfaced so the gate is visible on the admin's own slot table, not just

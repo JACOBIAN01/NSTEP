@@ -46,3 +46,14 @@ test("a student's own booking on a past slot still lists as bookedByMe", async (
 
   assert.equal(statuses.get(past._id.toString()), 'bookedByMe')
 })
+
+test('the admin slot list carries each slot start as an absolute instant', async () => {
+  const { listSlots } = await import('../../src/services/slotService.js')
+  const { TEST_ADMIN } = await import('../helpers.js')
+  await createSlotWith(Slot, { date: '2999-01-01', startHour: 10, startMinute: 30, endHour: 11, endMinute: 30 })
+
+  const [slot] = await listSlots(TEST_ADMIN.username)
+
+  // 10:30 IST is 05:00 UTC.
+  assert.equal(new Date(slot.startsAt).toISOString(), '2999-01-01T05:00:00.000Z')
+})
