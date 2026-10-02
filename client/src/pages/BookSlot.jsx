@@ -20,6 +20,8 @@ function statusFor(slot) {
       return { label: 'Unavailable', tone: 'closed' }
     case 'alreadyEvaluated':
       return { label: 'Already Evaluated', tone: 'closed' }
+    case 'closed':
+      return { label: 'Closed', tone: 'closed' }
     case 'full':
       return { label: 'Full', tone: 'full' }
     default:
