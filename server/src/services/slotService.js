@@ -8,7 +8,7 @@ import { assertValidObjectId } from '../utils/validation.js'
 import { assertOwnsSlot } from '../utils/ownership.js'
 import { runTransaction } from '../utils/txn.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
+import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor, hasSlotStarted } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
 import { getAttendanceMap } from './evaluationGateService.js'
@@ -307,6 +307,8 @@ export async function listOpenSlots(studentUsername) {
     let status
     if (bookedSlotIds.has(slot._id.toString())) {
       status = 'bookedByMe'
+    } else if (hasSlotStarted(slot)) {
+      status = 'closed'
     } else if (
       bookedBatchIds.has(slot.batchId.toString()) ||
       overlapsExistingBooking ||
