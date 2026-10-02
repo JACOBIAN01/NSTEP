@@ -94,7 +94,7 @@ export async function disconnectTestDb() {
 
 export function createSlot(Slot, overrides = {}) {
   return Slot.create({
-    date: '2025-09-13',
+    date: '2999-09-13',
     startHour: 10,
     endHour: 11,
     batchId: new mongoose.Types.ObjectId(),

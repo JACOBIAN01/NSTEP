@@ -19,7 +19,7 @@ after(async () => {
 function lock(overrides) {
   return {
     studentUsername: 'alice',
-    date: '2025-09-13',
+    date: '2999-09-13',
     tick: 600,
     bookingId: new mongoose.Types.ObjectId(),
     ...overrides,

@@ -208,7 +208,7 @@ test('two concurrent releases targeting the same not-yet-existing slot never cra
 test('admin can toggle a slot closed and back open', async () => {
   const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
-    date: '2025-09-13',
+    date: '2999-09-13',
     startHour: 10,
     endHour: 11,
     batchId: config._id,
@@ -240,7 +240,7 @@ test('admin can toggle a slot closed and back open', async () => {
 test('a different admin cannot toggle another admin\'s slot', async () => {
   const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
-    date: '2025-09-13',
+    date: '2999-09-13',
     startHour: 10,
     endHour: 11,
     batchId: config._id,
@@ -287,7 +287,7 @@ test('a different admin cannot delete another admin\'s slot', async () => {
 test('toggling a slot rejects a non-boolean isOpenByAdmin', async () => {
   const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
-    date: '2025-09-13',
+    date: '2999-09-13',
     startHour: 10,
     endHour: 11,
     batchId: config._id,
@@ -321,7 +321,7 @@ test('toggling a slot rejects a malformed id instead of throwing an uncaught Cas
 test('slot list and toggle responses return a clean shape, not raw Mongoose fields', async () => {
   const config = await AdminConfig.create({ type: 'slot_release', data: {}, changedBy: 'admin' })
   const slot = await Slot.create({
-    date: '2025-09-13',
+    date: '2999-09-13',
     startHour: 10,
     endHour: 11,
     batchId: config._id,

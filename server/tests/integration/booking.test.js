@@ -101,8 +101,8 @@ test('a student sees an open slot and can book it end-to-end', async () => {
   const { viva } = mine.data.bookings[0]
   assert.equal(viva.position, 0)
   assert.equal(viva.startLabel, '10:00 AM')
-  assert.equal(viva.startsAt, '2025-09-13T04:30:00.000Z', '10:00 IST is 04:30 UTC')
-  assert.equal(viva.endsAt, '2025-09-13T04:42:00.000Z')
+  assert.equal(viva.startsAt, '2999-09-13T04:30:00.000Z', '10:00 IST is 04:30 UTC')
+  assert.equal(viva.endsAt, '2999-09-13T04:42:00.000Z')
   assert.ok(
     Math.abs(Date.now() - Date.parse(mine.data.now)) < 60_000,
     'the response must carry the server clock so the client can correct its own',

@@ -20,7 +20,7 @@ after(async () => {
 
 function slot(overrides) {
   return {
-    date: '2025-09-13',
+    date: '2999-09-13',
     startHour: 10,
     endHour: 11,
     batchId: new mongoose.Types.ObjectId(),
@@ -43,7 +43,7 @@ test('two slots on one date may differ only by start minute', async () => {
   await Slot.create(slot({ startMinute: 15, endMinute: 15 }))
   await Slot.create(slot({ startMinute: 45, endMinute: 45 }))
 
-  assert.equal(await Slot.countDocuments({ date: '2025-09-13', startHour: 10 }), 3)
+  assert.equal(await Slot.countDocuments({ date: '2999-09-13', startHour: 10 }), 3)
 })
 
 test('the same start time twice on one date is still rejected', async () => {
