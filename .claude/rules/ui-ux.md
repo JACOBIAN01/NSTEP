@@ -293,13 +293,13 @@ Use the `Badge` component. Its tones map to the states the app actually has:
 |---|---|---|
 | `open` | Open | Slot is open and under capacity |
 | `full` | Full | Slot is at the 5-student cap |
-| `closed` | Closed / Unavailable | Admin has closed it, or the student already booked elsewhere in the release |
+| `closed` | Closed / Unavailable | Admin has closed it, its start time has passed, or the student already booked elsewhere in the release |
 | `booked` | Booked / Confirmed | The student's own booking |
 | `danger` | — | Available for error states |
 
 **The label always carries the meaning; colour only reinforces it.** This is non-negotiable — never ship a status conveyed by colour alone, and never reduce a badge to a bare coloured dot.
 
-The student's four slot states (`open`, `full`, `bookedByMe`, `blockedByOtherBooking`) come from the API and map to tones in `statusFor`. Keep that mapping in one function per page rather than inline in JSX.
+The student's slot states (`open`, `full`, `closed`, `bookedByMe`, `blockedByOtherBooking`, `alreadyEvaluated`) come from the API and map to tones in `statusFor`. Keep that mapping in one function per page rather than inline in JSX.
 
 The admin views add a second, time-derived status, mapped onto the same five tones rather than new ones:
 
@@ -312,6 +312,8 @@ The admin views add a second, time-derived status, mapped onto the same five ton
 | `unmarked` | `danger` | Marks pending | Finished, but marks are still missing |
 
 Red is reserved for the one state that is *actionable*. Colouring every past session red would leave the list mostly red within a week, at which point red distinguishes nothing. `scheduled` and `done` deliberately share a tone in the list: the word and the row tint separate them, and it is the word that carries the meaning.
+
+On the sessions list, once a session has started (`ongoing`, `done`, `unmarked`) the occupancy badge gives way to a `closed` "Closed" badge — the slot no longer takes bookings — with the count kept as plain text.
 
 `unmarked` exists only on the sessions list, never on the roster — the roster *is* the marking screen, so flagging a student there would restate what the admin is already looking at.
 

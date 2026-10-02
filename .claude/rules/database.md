@@ -191,9 +191,12 @@ A slot's effective status is derived, not stored as a separate free-text field:
 ```text
 Not yet generated   → no slot document exists for that date+hour
 Closed              → isOpenByAdmin: false
+Closed (by time)    → the slot's start instant has passed, whatever isOpenByAdmin says
 Open                → isOpenByAdmin: true, bookedCount < 5
 Full                → isOpenByAdmin: true, bookedCount === 5
 ```
+
+Closed-by-time is computed on every read (`hasSlotStarted` in `vivaSchedule.js`) and enforced in `bookSlot`; nothing is stored and `isOpenByAdmin` is never overwritten, so there is no cron to lag behind.
 
 Do not introduce an additional `status` string field that duplicates what `isOpenByAdmin` + `bookedCount` already express — that would let the two go out of sync.
 
