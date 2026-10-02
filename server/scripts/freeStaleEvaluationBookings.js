@@ -43,29 +43,17 @@ const APPLY = process.argv.includes('--apply')
 
 // Display names as given for this batch, not login usernames.
 const NAMES = [
-  'aaditya raj soni',
-  'Aaryan Sahu',
-  'Aayush Chaturvedi',
-  'Abhishek varma',
-  'Ansh Baheti',
-  'ANURAG SINGH TOMAR',
-  'ARUN KUMAR',
-  'DEEPTANU BHUNIA',
-  'Harsh Raj',
-  'Jay Patil',
-  'Jeevan B R',
-  'Krrish Taneja',
-  'Mehebub Alom',
-  'Nitin Sahu',
+  'Aditi',
+  'Anmol',
+  'Bhavish Dhar',
+  'Hemant',
   'Priyanshu verma',
-  'R SAI PRANEETH SHARMA',
-  'Raghav yadav',
+  'Rahul Dhakar',
+  'Rajat Tiwari',
+  'Roni Maity',
   'Rohit Dahiya',
-  'sahil manjhi',
-  'Sahil Singh',
-  'Sudip Kumar Prasad',
-  'Vidhan Pandey',
-  'Yash Kishor Mali',
+  'Tanush Kumar',
+  'Tushar verma',
 ]
 
 function normalize(name) {
