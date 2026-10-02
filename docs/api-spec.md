@@ -281,6 +281,7 @@ Success — `200`:
       "endHour": 11,
       "startMinute": 30,
       "endMinute": 30,
+      "startsAt": "2025-09-13T05:00:00.000Z",
       "isOpenByAdmin": true,
       "bookedCount": 3,
       "evaluationId": null
@@ -288,6 +289,8 @@ Success — `200`:
   ]
 }
 ```
+
+`startsAt` is the slot's start as an absolute instant. Once it has passed the slot is closed to booking whatever `isOpenByAdmin` says, which the admin grid shows as Closed.
 
 ### `POST /api/admin/slots/release`
 Release slots for an explicit set of calendar dates and hours in one call (one call = one "batch" — see [data-model.md](data-model.md)). Creates one `Slot` document per (date × start time), owned by the calling admin, if that admin doesn't already have one there; sets `isOpenByAdmin: true` on it either way. Re-releasing an already-existing date+start-time never changes which batch it belongs to. A **different** admin releasing the identical date and time creates their own independent slot — ownership, not just date+time, is part of what makes a slot unique (see [data-model.md](data-model.md#slots)).

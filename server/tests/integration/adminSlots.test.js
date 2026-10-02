@@ -345,6 +345,7 @@ test('slot list and toggle responses return a clean shape, not raw Mongoose fiel
     'isOpenByAdmin',
     'startHour',
     'startMinute',
+    'startsAt',
   ])
 
   const toggle = await apiRequest(
@@ -357,7 +358,7 @@ test('slot list and toggle responses return a clean shape, not raw Mongoose fiel
   assert.equal(toggle.data.slot.id, slot._id.toString())
   assert.deepEqual(
     Object.keys(toggle.data.slot).sort(),
-    ['bookedCount', 'date', 'endHour', 'endMinute', 'evaluationId', 'id', 'isOpenByAdmin', 'startHour', 'startMinute'],
+    ['bookedCount', 'date', 'endHour', 'endMinute', 'evaluationId', 'id', 'isOpenByAdmin', 'startHour', 'startMinute', 'startsAt'],
   )
 })
 
