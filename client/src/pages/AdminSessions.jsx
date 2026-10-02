@@ -41,6 +41,10 @@ const BADGE_TONE = {
   scheduled: 'closed',
 }
 
+// Once a session has started, its slot no longer accepts bookings, so the
+// occupancy badge gives way to Closed (the count stays as plain text).
+const HAS_STARTED = { ongoing: true, done: true, unmarked: true }
+
 function matchesQuery(session, query) {
   if (query === '') {
     return true
@@ -272,9 +276,18 @@ export function AdminSessions() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge tone={session.studentCount >= SLOT_CAPACITY ? 'full' : 'booked'}>
-                                {session.studentCount}/{SLOT_CAPACITY}
-                              </Badge>
+                              {HAS_STARTED[status] ? (
+                                <>
+                                  <Badge tone="closed">Closed</Badge>
+                                  <span className="text-xs text-ink-muted">
+                                    {session.studentCount}/{SLOT_CAPACITY}
+                                  </span>
+                                </>
+                              ) : (
+                                <Badge tone={session.studentCount >= SLOT_CAPACITY ? 'full' : 'booked'}>
+                                  {session.studentCount}/{SLOT_CAPACITY}
+                                </Badge>
+                              )}
                               <span className="text-ink">
                                 {session.students
                                   .map((s) => s.name || s.userId)
