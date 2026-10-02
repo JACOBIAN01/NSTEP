@@ -143,3 +143,16 @@ test('rejects an invalid slot id', async () => {
     (err) => assertAppError(err, 'VALIDATION_ERROR', 400),
   )
 })
+
+test('rejects a slot whose start has passed, even though the admin left it open', async () => {
+  const slot = await createSlot({ date: '2020-01-01' })
+
+  await assert.rejects(
+    () => bookSlot(slot._id.toString(), 'alice'),
+    (err) => assertAppError(err, 'NOT_OPEN', 400),
+  )
+
+  assert.equal((await Slot.findById(slot._id)).bookedCount, 0)
+  assert.equal(await Booking.countDocuments({ slotId: slot._id }), 0)
+  assert.equal(await ScheduleLock.countDocuments({ studentUsername: 'alice' }), 0)
+})

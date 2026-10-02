@@ -8,7 +8,14 @@ import { assertValidObjectId } from '../utils/validation.js'
 import { assertOwnsSlot } from '../utils/ownership.js'
 import { runTransaction } from '../utils/txn.js'
 import { appendBookingLog, deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes, slotEndMinutes, ticksForSlot, instantFor } from './vivaSchedule.js'
+import {
+  assignVivaWindows,
+  slotStartMinutes,
+  slotEndMinutes,
+  ticksForSlot,
+  instantFor,
+  hasSlotStarted,
+} from './vivaSchedule.js'
 import { EVALUATIONS } from '../config/rubrics.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { assertEligibleForEvaluation } from './evaluationGateService.js'
@@ -24,7 +31,16 @@ export async function bookSlot(slotId, studentUsername) {
   // gated slot's eligibility is checked first, outside it. A Sheets failure
   // here propagates as a generic error rather than silently allowing or
   // blocking the booking.
-  const slotPreview = await Slot.findById(slotId, 'evaluationId')
+  const slotPreview = await Slot.findById(slotId, 'evaluationId date startHour startMinute')
+
+  // Time-derived closure: a started slot is closed whatever isOpenByAdmin says.
+  // Checked here, ahead of the transaction, because "now" is not a field the
+  // atomic capacity gate can condition on; a request landing in the same
+  // instant as the start is not worth a stricter guarantee than that.
+  if (slotPreview && hasSlotStarted(slotPreview)) {
+    throw new AppError('This slot has already started and is closed for booking.', 400, 'NOT_OPEN')
+  }
+
   if (slotPreview?.evaluationId) {
     await assertEligibleForEvaluation(studentUsername, slotPreview.evaluationId)
   }
