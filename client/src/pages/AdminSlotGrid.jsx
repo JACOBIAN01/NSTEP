@@ -8,6 +8,7 @@ import { Field } from '../components/Field'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
+import { useTicker } from '../lib/useTicker'
 import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS, SLOT_CAPACITY } from '../lib/format'
 
 // Mirrors the server's cap in slotService.js — kept in sync manually since the
@@ -15,8 +16,16 @@ import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS, SLOT_CAPAC
 // of truth (the server always re-validates).
 const MAX_DAYS_PER_RELEASE = 90
 
-function statusFor(slot) {
-  if (!slot.isOpenByAdmin) return { label: 'Closed', tone: 'closed' }
+const STATUS_TICK_MS = 60 * 1000
+
+// A slot whose start has passed is closed to booking whatever the admin's own
+// setting says; the server enforces it, this only reflects it.
+function hasStarted(slot, now) {
+  return now >= Date.parse(slot.startsAt)
+}
+
+function statusFor(slot, now) {
+  if (hasStarted(slot, now) || !slot.isOpenByAdmin) return { label: 'Closed', tone: 'closed' }
   if (slot.bookedCount >= SLOT_CAPACITY) return { label: 'Full', tone: 'full' }
   return { label: 'Open', tone: 'open' }
 }
@@ -184,6 +193,9 @@ function ConfirmDeleteDialog({ slot, deleting, error, onCancel, onConfirm }) {
 }
 
 export function AdminSlotGrid() {
+  // Slots close on their own as their start passes, so the clock is re-read
+  // each minute rather than only when the list is refetched.
+  const { now } = useTicker((reading) => ({ now: reading, intervalMs: STATUS_TICK_MS }))
   const [slots, setSlots] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -505,7 +517,7 @@ export function AdminSlotGrid() {
               </thead>
               <tbody className="divide-y divide-border">
                 {slots.map((slot) => {
-                  const status = statusFor(slot)
+                  const status = statusFor(slot, now)
                   const evaluationLabel = evaluations.find((e) => e.id === slot.evaluationId)?.label
                   return (
                     <tr
@@ -531,6 +543,7 @@ export function AdminSlotGrid() {
                             onClick={() => handleToggle(slot)}
                             loading={togglingId === slot.id}
                             loadingLabel="..."
+                            disabled={hasStarted(slot, now)}
                           >
                             {slot.isOpenByAdmin ? 'Close' : 'Open'}
                           </Button>
