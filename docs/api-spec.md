@@ -485,9 +485,11 @@ For a present student every criterion must be a whole number between 0 and its m
 
 Validation is complete before anything is written: a bad score, an unknown student, a duplicate entry, or a student who is not booked into this slot rejects the entire submission rather than leaving half a slot marked. Re-submitting overwrites the previous marks for that evaluation and re-stamps `Marked At`.
 
+After the write, the server reads back the user ID of every row it just wrote. Row numbers come from a directory read moments earlier, and Sheets has no conditional write, so if someone sorts, inserts or deletes rows in the `Students` tab in between, marks can land on the wrong row. That race is reported as `DIRECTORY_CHANGED` and never passes silently. The error names the affected students so their rows can be checked, and re-submitting is safe because it overwrites.
+
 Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint", "markedAt": "2026-01-01T00:00:00.000Z" }`.
 
-Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row).
+Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row) · `DIRECTORY_CHANGED` (409, a written row no longer holds the intended student when read back).
 
 ### `PATCH /api/admin/slots/:id/marks-release`
 The bulk form of `PATCH /api/admin/students/:userId/marks-release`: release or hold one evaluation for **every** student on this slot's roster who has a directory row, in one call — the "Release all"/"Hold all" action on the roster page.

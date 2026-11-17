@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseProfileRow, validateScores, marksUpdateFor } from '../../src/services/studentDirectoryService.js'
+import { parseProfileRow, validateScores, marksUpdateFor, misplacedWrites } from '../../src/services/studentDirectoryService.js'
 import { getEvaluation, ATTENDANCE } from '../../src/config/rubrics.js'
 import { AppError } from '../../src/utils/AppError.js'
 
@@ -320,4 +320,28 @@ test('an inverted column span is refused before it becomes a write range', () =>
   }
 
   assert.throws(() => marksUpdateFor(inverted, 2, { k: 1 }), /inverted column span/)
+})
+
+test('every write still under its own student reads back as placed', () => {
+  const written = [
+    { userId: 'S1', rowNumber: 2 },
+    { userId: 'S2', rowNumber: 3 },
+  ]
+
+  assert.deepEqual(misplacedWrites(written, ['S1', ' S2 ']), [])
+})
+
+test('a row that now holds someone else is reported by the intended student', () => {
+  // An admin inserted a row above S2 between the directory read and the write,
+  // so row 3 now belongs to S9 and S2's marks landed on S9's row.
+  const written = [
+    { userId: 'S1', rowNumber: 2 },
+    { userId: 'S2', rowNumber: 3 },
+  ]
+
+  assert.deepEqual(misplacedWrites(written, ['S1', 'S9']), ['S2'])
+})
+
+test('a row that has become blank is reported too', () => {
+  assert.deepEqual(misplacedWrites([{ userId: 'S1', rowNumber: 2 }], [undefined]), ['S1'])
 })

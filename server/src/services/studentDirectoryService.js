@@ -340,13 +340,64 @@ export async function writeMarks(evaluationId, entries) {
   })
 
   const sheets = getSheetsClient()
+  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID
+
   await withTimeout(
     sheets.spreadsheets.values.batchUpdate({
-      spreadsheetId: process.env.GOOGLE_SHEETS_SPREADSHEET_ID,
+      spreadsheetId,
       requestBody: { valueInputOption: 'RAW', data },
     }),
     'Sheets marks write',
   )
 
+  await assertWritesLanded(
+    sheets,
+    spreadsheetId,
+    entries.map((entry) => {
+      const userId = String(entry.userId)
+      return { userId, rowNumber: rowNumberByUserId.get(userId) }
+    }),
+  )
+
   return { updated: data.length, evaluationId, markedAt }
+}
+
+/**
+ * Which intended students' rows no longer hold that student, given the user ID
+ * read back from each written row (same order as `written`).
+ *
+ * Kept free of I/O so the comparison can be asserted without a network trip.
+ */
+export function misplacedWrites(written, readBackIds) {
+  return written
+    .filter(({ userId }, i) => String(readBackIds[i] ?? '').trim() !== userId)
+    .map(({ userId }) => userId)
+}
+
+// Sheets has no conditional write, and the identity columns are never written,
+// so a row number found by the directory read is only trusted until someone
+// sorts, inserts or deletes rows in the tab. Reading each written row's user ID
+// back afterwards turns that rare race into a loud error instead of marks
+// silently sitting on another student's row.
+async function assertWritesLanded(sheets, spreadsheetId, written) {
+  const { data } = await withTimeout(
+    sheets.spreadsheets.values.batchGet({
+      spreadsheetId,
+      ranges: written.map(({ rowNumber }) => `Students!A${rowNumber}`),
+    }),
+    'Sheets marks write verification',
+  )
+
+  const readBackIds = (data.valueRanges ?? []).map((range) => range.values?.[0]?.[0])
+  const misplaced = misplacedWrites(written, readBackIds)
+
+  if (misplaced.length > 0) {
+    console.error('Marks write landed on shifted rows for:', misplaced.join(', '))
+    throw new AppError(
+      `The Students sheet changed while these marks were being saved, so marks for ${misplaced.join(', ')} ` +
+        'may have been written to another student’s row. Check those rows in the sheet, then save again.',
+      409,
+      'DIRECTORY_CHANGED',
+    )
+  }
 }
