@@ -51,27 +51,35 @@ export async function assertNotLocked(role, username) {
  * accumulate into a lock.
  */
 export async function recordFailure(role, username) {
-  const identity = key(role, username)
   const now = Date.now()
-  const existing = await LoginAttempt.findOne(identity)
 
-  const windowExpired = existing && now - existing.firstFailedAt.getTime() > WINDOW_MS
-  const failures = !existing || windowExpired ? 1 : existing.failures + 1
-  const locked = failures >= MAX_FAILURES
+  // One pipeline update rather than a read followed by a write: with a
+  // read-then-write, parallel failures all read the same count and each write
+  // back the same +1, so a concurrent burst of guesses never reaches the lock.
+  // The window check, the increment and the lock decision all happen inside
+  // the single atomic document update instead.
+  const windowRestarts = {
+    $or: [{ $eq: [{ $type: '$firstFailedAt' }, 'missing'] }, { $lt: ['$firstFailedAt', new Date(now - WINDOW_MS)] }],
+  }
 
   await LoginAttempt.updateOne(
-    identity,
-    {
-      $set: {
-        ...identity,
-        failures,
-        firstFailedAt: !existing || windowExpired ? new Date(now) : existing.firstFailedAt,
-        lockedUntil: locked ? new Date(now + LOCK_MS) : null,
-        // Always ahead of both the window and any lock, so a record is never
-        // swept while it still has something to say.
-        expiresAt: new Date(now + WINDOW_MS + LOCK_MS),
+    key(role, username),
+    [
+      {
+        $set: {
+          failures: { $cond: [windowRestarts, 1, { $add: ['$failures', 1] }] },
+          firstFailedAt: { $cond: [windowRestarts, new Date(now), '$firstFailedAt'] },
+        },
       },
-    },
+      {
+        $set: {
+          lockedUntil: { $cond: [{ $gte: ['$failures', MAX_FAILURES] }, new Date(now + LOCK_MS), null] },
+          // Always ahead of both the window and any lock, so a record is never
+          // swept while it still has something to say.
+          expiresAt: new Date(now + WINDOW_MS + LOCK_MS),
+        },
+      },
+    ],
     { upsert: true },
   )
 }

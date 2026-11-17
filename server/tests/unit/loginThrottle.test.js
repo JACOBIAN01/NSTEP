@@ -49,6 +49,16 @@ test('an account is usable until the allowance is spent', async () => {
   assert.equal(err?.code, 'TOO_MANY_ATTEMPTS')
 })
 
+test('parallel failures are all counted, so a concurrent burst still trips the lock', async () => {
+  // A read-then-write counter lets every parallel request read the same count
+  // and write back the same +1 — the burst then never reaches the limit.
+  await Promise.all(Array.from({ length: MAX_FAILURES }, () => recordFailure('student', 'burst')))
+
+  const record = await LoginAttempt.findOne({ username: 'burst' })
+  assert.equal(record.failures, MAX_FAILURES)
+  assert.ok(await locks('student', 'burst'))
+})
+
 test('the lock message says how long to wait and nothing about the account', async () => {
   await failMany('student', 'a', MAX_FAILURES)
   const err = await locks('student', 'a')
