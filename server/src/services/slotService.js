@@ -11,7 +11,7 @@ import { deleteBookingLogRows } from './sheetsSyncService.js'
 import { assignVivaWindows, SLOT_CAPACITY, slotStartMinutes, ticksForSlot, instantFor, hasSlotStarted } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
-import { getAttendanceMap } from './evaluationGateService.js'
+import { getMirroredAttendance, refreshAttendanceMirror } from './evaluationGateService.js'
 import { getEvaluation } from '../config/rubrics.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
@@ -279,22 +279,15 @@ export async function listOpenSlots(studentUsername) {
   const myLocks = await ScheduleLock.find({ studentUsername }, 'date tick')
   const occupiedTicks = new Set(myLocks.map((l) => `${l.date}|${l.tick}`))
 
-  // No point paying a Sheets read for a student with nothing gated in view —
-  // an ungated release stays exactly as cheap as before this feature existed.
-  const hasGatedSlot = slots.some((slot) => slot.evaluationId)
-  let attendanceMap = null
-  let gateUnavailable = false
-
-  if (hasGatedSlot) {
-    try {
-      attendanceMap = await getAttendanceMap(studentUsername)
-    } catch (err) {
-      // Fail closed per-slot only: every gated slot below reports as blocked,
-      // but ungated slots must still list normally.
-      console.error('Evaluation attendance check failed:', err.message)
-      gateUnavailable = true
-    }
+  // Read from the Mongo mirror, never the sheet per student: every signed-in
+  // student polls this list, and the status here is only a preview — bookSlot
+  // still checks the sheet itself. Nothing bookable and gated in view means no
+  // reason to refresh at all.
+  if (slots.some((slot) => slot.evaluationId && !hasSlotStarted(slot))) {
+    await refreshAttendanceMirror()
   }
+
+  const attendance = await getMirroredAttendance(studentUsername)
 
   const byDate = new Map()
 
@@ -304,8 +297,7 @@ export async function listOpenSlots(studentUsername) {
     }
 
     const overlapsExistingBooking = ticksForSlot(slot).some((tick) => occupiedTicks.has(`${slot.date}|${tick}`))
-    const alreadyEvaluated =
-      Boolean(slot.evaluationId) && (gateUnavailable || attendanceMap?.[slot.evaluationId] !== null)
+    const alreadyEvaluated = Boolean(slot.evaluationId) && (attendance[slot.evaluationId] ?? null) !== null
 
     let status
     if (bookedSlotIds.has(slot._id.toString())) {

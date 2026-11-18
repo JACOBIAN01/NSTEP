@@ -3,31 +3,31 @@ import assert from 'node:assert/strict'
 import { connectTestDb, disconnectTestDb, disableSheetsWrites, createSlot as createSlotWith, TEST_ADMIN } from '../helpers.js'
 
 // No real Sheets calls are exercised here: createSlots/upsertSlot never touch
-// Sheets, and the fail-closed test below relies on this nonexistent
-// spreadsheet id to force the attendance check to error.
+// Sheets, and this nonexistent spreadsheet id makes every mirror refresh fail,
+// which the slot list has to survive.
 disableSheetsWrites()
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
 const { AdminConfig } = await import('../../src/models/AdminConfig.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
+const { EvaluationAttendance } = await import('../../src/models/EvaluationAttendance.js')
+const { MirrorRefresh } = await import('../../src/models/MirrorRefresh.js')
 const { createSlots, listOpenSlots } = await import('../../src/services/slotService.js')
 const { AppError } = await import('../../src/utils/AppError.js')
 
 before(connectTestDb)
 
-beforeEach(async () => {
-  await Slot.deleteMany({})
-  await Booking.deleteMany({})
-  await AdminConfig.deleteMany({})
-  await ScheduleLock.deleteMany({})
-})
+async function clean() {
+  await Promise.all(
+    [Slot, Booking, AdminConfig, ScheduleLock, EvaluationAttendance, MirrorRefresh].map((m) => m.deleteMany({})),
+  )
+}
+
+beforeEach(clean)
 
 after(async () => {
-  await Slot.deleteMany({})
-  await Booking.deleteMany({})
-  await AdminConfig.deleteMany({})
-  await ScheduleLock.deleteMany({})
+  await clean()
   await disconnectTestDb()
 })
 
@@ -94,26 +94,25 @@ test('re-releasing an existing slot time keeps its original evaluationId', async
   assert.equal(slot.evaluationId, 'midPoint', 're-release must not overwrite the tag set at creation')
 })
 
-test(
-  'listOpenSlots fails closed per-slot when the attendance check errors, without breaking ungated slots',
-  async () => {
-    const gated = await createSlot({ evaluationId: 'midPoint' })
-    const ungated = await createSlot({ startHour: 12, endHour: 13 })
+test('a Sheets failure does not tell an unevaluated student they were evaluated', async () => {
+  const gated = await createSlot({ evaluationId: 'midPoint' })
 
-    const groups = await listOpenSlots('nobody-has-booked-anything')
-    const allSlots = groups.flatMap((g) => g.slots)
+  const [{ slots }] = await listOpenSlots('nobody-has-booked-anything')
 
-    const gatedDTO = allSlots.find((s) => s.id.toString() === gated._id.toString())
-    const ungatedDTO = allSlots.find((s) => s.id.toString() === ungated._id.toString())
+  assert.equal(slots.find((s) => s.id.toString() === gated._id.toString()).status, 'open')
+})
 
-    assert.equal(
-      gatedDTO.status,
-      'alreadyEvaluated',
-      'a gated slot fails closed when the attendance check cannot be verified',
-    )
-    assert.equal(ungatedDTO.status, 'open', 'an ungated slot is unaffected by the Sheets failure')
-  },
-)
+test('listOpenSlots reports alreadyEvaluated from mirrored attendance', async () => {
+  const midPoint = await createSlot({ evaluationId: 'midPoint' })
+  const final = await createSlot({ startHour: 12, endHour: 13, evaluationId: 'final' })
+  await EvaluationAttendance.create({ studentUsername: 'alice', evaluationId: 'midPoint', attendance: 'Present' })
+
+  const [{ slots }] = await listOpenSlots('alice')
+  const statusOf = (slot) => slots.find((s) => s.id.toString() === slot._id.toString()).status
+
+  assert.equal(statusOf(midPoint), 'alreadyEvaluated')
+  assert.equal(statusOf(final), 'open', 'attendance for one evaluation says nothing about the other')
+})
 
 test('listOpenSlots blocks a second slot for an evaluation the student already has a pending booking for', async () => {
   const held = await createSlot({ evaluationId: 'midPoint' })
@@ -136,9 +135,8 @@ test('listOpenSlots blocks a second slot for an evaluation the student already h
 test('listOpenSlots never touches Sheets when nothing in view is gated', async () => {
   await createSlot()
 
-  // No throw and a plain "open" status is the signal: if this reached Sheets
-  // with the fake spreadsheet id from disableSheetsWrites(), it would fail
-  // closed to alreadyEvaluated instead.
   const groups = await listOpenSlots('nobody-has-booked-anything')
+
   assert.equal(groups[0].slots[0].status, 'open')
+  assert.equal(await MirrorRefresh.countDocuments(), 0, 'no refresh is even claimed')
 })

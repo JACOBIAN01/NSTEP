@@ -155,8 +155,8 @@ export async function listStudentProfiles(userIds) {
  * Rows with a blank User ID are skipped: a trailing blank row in the sheet is
  * not a student with no slot.
  */
-export async function listAllStudentProfiles() {
-  const rows = await readDirectory()
+export async function listAllStudentProfiles({ timeoutMs } = {}) {
+  const rows = await readDirectory(timeoutMs)
   const byUserId = new Map()
 
   for (const row of rows) {

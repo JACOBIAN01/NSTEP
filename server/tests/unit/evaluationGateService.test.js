@@ -12,10 +12,12 @@ const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { EvaluationAttendance } = await import('../../src/models/EvaluationAttendance.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
-const { getMirroredAttendance } = await import('../../src/services/evaluationGateService.js')
+const { MirrorRefresh } = await import('../../src/models/MirrorRefresh.js')
+const { getMirroredAttendance, claimMirrorRefresh, attendanceMirrorWrites, refreshAttendanceMirror, MIRROR_REFRESH_INTERVAL_MS } =
+  await import('../../src/services/evaluationGateService.js')
 
 async function clean() {
-  await Promise.all([Slot, Booking, ScheduleLock, SyncFailure, EvaluationAttendance].map((m) => m.deleteMany({})))
+  await Promise.all([Slot, Booking, ScheduleLock, SyncFailure, EvaluationAttendance, MirrorRefresh].map((m) => m.deleteMany({})))
 }
 
 before(connectTestDb)
@@ -58,4 +60,52 @@ test('mirrored attendance is read per student', async () => {
 
   assert.deepEqual(await getMirroredAttendance('alice'), { midPoint: 'Present' })
   assert.deepEqual(await getMirroredAttendance('bob'), {})
+})
+
+test('only one of many concurrent callers claims a mirror refresh', async () => {
+  const now = new Date()
+
+  const claims = await Promise.all(Array.from({ length: 20 }, () => claimMirrorRefresh(now)))
+
+  assert.equal(claims.filter(Boolean).length, 1)
+})
+
+test('a mirror refresh can be claimed again only after the interval', async () => {
+  const start = new Date()
+  assert.equal(await claimMirrorRefresh(start), true)
+
+  assert.equal(await claimMirrorRefresh(new Date(start.getTime() + MIRROR_REFRESH_INTERVAL_MS - 1)), false)
+  assert.equal(await claimMirrorRefresh(new Date(start.getTime() + MIRROR_REFRESH_INTERVAL_MS)), true)
+})
+
+test('a failed refresh does not throw and is not retried until the next interval', async () => {
+  await refreshAttendanceMirror()
+
+  assert.equal(await claimMirrorRefresh(), false)
+})
+
+test('only attendance that differs from the mirror is written', () => {
+  const profile = (midPoint, final) => ({
+    evaluations: { midPoint: midPoint && { attendance: midPoint }, final: final && { attendance: final } },
+  })
+  const profiles = new Map([
+    ['same', profile('Present', null)],
+    ['newlyMarked', profile('Absent', null)],
+    ['cleared', profile(null, null)],
+  ])
+  const mirror = [
+    { studentUsername: 'same', evaluationId: 'midPoint', attendance: 'Present' },
+    { studentUsername: 'cleared', evaluationId: 'midPoint', attendance: 'Present' },
+  ]
+
+  const writes = attendanceMirrorWrites(profiles, mirror).map(({ updateOne }) => [
+    updateOne.filter.studentUsername,
+    updateOne.filter.evaluationId,
+    updateOne.update.attendance,
+  ])
+
+  assert.deepEqual(writes, [
+    ['newlyMarked', 'midPoint', 'Absent'],
+    ['cleared', 'midPoint', null],
+  ])
 })
