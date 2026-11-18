@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Button } from './Button'
 
@@ -11,6 +12,17 @@ const linkClass = ({ isActive }) =>
 // Renders the application chrome only — pages keep control of their own content
 // container, since the admin grid needs far more width than the student views.
 export function AppShell({ title, links, identity, banner, onLogout, children }) {
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  async function handleLogout() {
+    setLoggingOut(true)
+    try {
+      await onLogout()
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
   return (
     <div className="min-h-screen">
       {/* Translucent and blurred so content scrolling underneath stays hinted
@@ -36,7 +48,13 @@ export function AppShell({ title, links, identity, banner, onLogout, children })
                 Signed in as <span className="font-medium text-ink">{identity}</span>
               </span>
             )}
-            <Button variant="ghost" size="sm" onClick={onLogout}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLogout}
+              loading={loggingOut}
+              loadingLabel="Logging out..."
+            >
               Log Out
             </Button>
           </div>
