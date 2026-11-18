@@ -1,6 +1,6 @@
 # NSTEP
 
-A slot-booking system built for real concurrency, run by more than one administrator at once. Each admin pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of five students per slot. Capacity is enforced atomically, even when dozens of students attempt to book the same slot at the exact same instant — and a student can never end up double-booked across two admins' overlapping time windows, either.
+A slot-booking system built for real concurrency, run by more than one administrator at once. Each admin pre-provisions student credentials and controls which one-hour slots are bookable. Students log in and book into a slot, joining an existing one if it is under capacity, up to a hard cap of four students per slot. Capacity is enforced atomically, even when dozens of students attempt to book the same slot at the exact same instant — and a student can never end up double-booked across two admins' overlapping time windows, either.
 
 No self-signup. No client-trusted state. No bookings lost if a third-party API becomes unavailable.
 
