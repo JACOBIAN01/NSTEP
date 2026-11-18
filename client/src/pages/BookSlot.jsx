@@ -9,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes, formatOccupancy } from '../lib/format'
+import { bookingHintFor } from '../lib/bookingHint'
 
 const ALL_DATES = 'all'
 
@@ -68,11 +69,6 @@ export function BookSlot() {
     return <LoadingState label="Loading slots..." />
   }
 
-  // Answers "have I already booked in this release?" without the student having
-  // to scan every row for it (ui-ux rule 13). Derived from every slot, not just
-  // the filtered view, since booking status doesn't depend on the date filter.
-  const hasBooking = dateGroups.some((group) => group.slots.some((s) => s.status === 'bookedByMe'))
-
   const visibleSlotCount = visibleGroups.reduce((sum, group) => sum + group.slots.length, 0)
   const totalSlotCount = dateGroups.reduce((sum, group) => sum + group.slots.length, 0)
 
@@ -80,11 +76,9 @@ export function BookSlot() {
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <PageHeader
         title="Book a Slot"
-        description={
-          hasBooking
-            ? 'You already hold a booking in this release. Other slots stay unavailable until the next one.'
-            : 'Choose any open one-hour slot. You can hold one booking per release.'
-        }
+        // From every slot, not just the filtered view, so the guidance does not
+        // change with the date filter.
+        description={bookingHintFor(dateGroups)}
       />
 
       {slotsError && <Alert className="mb-4">{slotsError}</Alert>}
