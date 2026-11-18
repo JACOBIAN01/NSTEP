@@ -358,7 +358,7 @@ The established pattern is a table inside `<Card padded={false} className="overf
 
 **Wrap every table in its own `overflow-x-auto` container.** A narrow viewport must scroll the table, never the page.
 
-Tables always need an empty state and a loading state — use `EmptyState` and `LoadingState`, never a bare blank region.
+Tables always need an empty state and a loading state — use `EmptyState` and a skeleton, never a bare blank region.
 
 Where a list is a set of related rows rather than a comparison grid, prefer a grouped inset list (a `divide-y` `<ul>` inside a `Card`) over a table. The student booking view uses this deliberately: it reads as a set of choices, not a spreadsheet.
 
@@ -408,7 +408,7 @@ Not applicable to this project — there is no code-display feature in the Stude
 
 Every asynchronous section should communicate that data is loading.
 
-Use `LoadingState` for a whole view, with a label naming what is loading:
+Use a skeleton from `PageSkeletons` for a whole view. It matches the page's width and layout, so content arrives without the page jumping. Build new ones from `PageSkeleton` and `Skeleton`, with a label naming what is loading:
 
 ```text
 Loading slots...
@@ -416,7 +416,7 @@ Loading your bookings...
 Checking session...
 ```
 
-It carries `role="status"` and marks its spinner `aria-hidden`, so the label is what gets announced rather than a decorative ring.
+`PageSkeleton` carries `role="status"` and hides its placeholder shapes from assistive technology, so the label is what gets announced. The pulse stops under `prefers-reduced-motion`.
 
 For an action rather than a view, use the button's own `loading` state with a `loadingLabel` — "Booking...", "Releasing...", "Removing..." — which keeps the feedback where the click happened.
 
@@ -681,7 +681,8 @@ Everything lives in `client/src/components/`. Check here first.
 | `Field` | Text input | Label, description, error, generated id |
 | `PageHeader` | Page title | Title, optional description and actions; owns its `mb-6` |
 | `EmptyState` | Nothing to show | Title, description, optional action |
-| `LoadingState` | View is loading | `role="status"`, labelled |
+| `Skeleton` / `PageSkeleton` | Loading placeholders | `PageSkeleton` holds the page width, `role="status"`, labelled |
+| `PageSkeletons` | One skeleton per page layout | Check here before composing a new one |
 | `AppShell` | Application chrome | Sticky translucent bar; renders no content container. Takes an optional `banner` node, rendered before the identity and never hidden |
 | `StudentShell` / `AdminShell` | Role configuration of `AppShell` | Links, identity, logout |
 | `RequireStudent` / `RequireAdmin` | Route guard | Checks `/auth/me`, renders the matching shell, redirects otherwise |
