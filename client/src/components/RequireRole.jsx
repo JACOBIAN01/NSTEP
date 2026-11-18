@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { api } from '../lib/api'
-import { LoadingState } from './LoadingState'
+import { SessionSkeleton } from './PageSkeletons'
 
 // Shared by RequireAdmin and RequireStudent, which differ in which endpoint
 // establishes identity, where an unauthorized visitor is sent, and how the
@@ -33,7 +33,7 @@ export function RequireRole({ path, loginPath, isAuthorized = () => true, render
   }, [path])
 
   if (status === 'checking') {
-    return <LoadingState label="Checking session..." />
+    return <SessionSkeleton />
   }
 
   if (status === 'unauthorized') {
