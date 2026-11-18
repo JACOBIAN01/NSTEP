@@ -265,7 +265,14 @@ export async function listSlots(adminUsername) {
 }
 
 export async function listOpenSlots(studentUsername) {
-  const slots = await Slot.find({ isOpenByAdmin: true }).sort({ date: 1, startHour: 1, startMinute: 1 })
+  // Earlier days can never be booked and My Bookings already shows the student's
+  // own history, so they would only grow every poll. Today stays in full, with
+  // anything already started reporting as closed below.
+  const slots = await Slot.find({ isOpenByAdmin: true, date: { $gte: todayIST() } }).sort({
+    date: 1,
+    startHour: 1,
+    startMinute: 1,
+  })
 
   const myBookings = await Booking.find({ studentUsername }, 'slotId batchId evaluationId')
   const bookedSlotIds = new Set(myBookings.map((b) => b.slotId.toString()))
