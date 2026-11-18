@@ -10,6 +10,7 @@ import { runTransaction } from '../utils/txn.js'
 import { appendBookingLog, deleteBookingLogRows } from './sheetsSyncService.js'
 import {
   assignVivaWindows,
+  SLOT_CAPACITY,
   slotStartMinutes,
   slotEndMinutes,
   ticksForSlot,
@@ -48,7 +49,7 @@ export async function bookSlot(slotId, studentUsername) {
   const { booking, bookedSlot } = await runTransaction(
     async (session) => {
       const slot = await Slot.findOneAndUpdate(
-        { _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: 5 } },
+        { _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: SLOT_CAPACITY } },
         { $inc: { bookedCount: 1 } },
         { session, new: true },
       )

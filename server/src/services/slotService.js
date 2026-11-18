@@ -8,7 +8,7 @@ import { assertValidObjectId } from '../utils/validation.js'
 import { assertOwnsSlot } from '../utils/ownership.js'
 import { runTransaction } from '../utils/txn.js'
 import { deleteBookingLogRows } from './sheetsSyncService.js'
-import { assignVivaWindows, slotStartMinutes, ticksForSlot, instantFor, hasSlotStarted } from './vivaSchedule.js'
+import { assignVivaWindows, SLOT_CAPACITY, slotStartMinutes, ticksForSlot, instantFor, hasSlotStarted } from './vivaSchedule.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
 import { getAttendanceMap } from './evaluationGateService.js'
@@ -320,7 +320,7 @@ export async function listOpenSlots(studentUsername) {
       status = 'blockedByOtherBooking'
     } else if (alreadyEvaluated) {
       status = 'alreadyEvaluated'
-    } else if (slot.bookedCount >= 5) {
+    } else if (slot.bookedCount >= SLOT_CAPACITY) {
       status = 'full'
     } else {
       status = 'open'

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { SLOT_CAPACITY } from '../services/vivaSchedule.js'
 
 const slotSchema = new mongoose.Schema(
   {
@@ -20,7 +21,7 @@ const slotSchema = new mongoose.Schema(
     adminUsername: { type: String, required: true },
     adminName: { type: String, required: true },
     isOpenByAdmin: { type: Boolean, default: false },
-    bookedCount: { type: Number, default: 0, min: 0, max: 5 },
+    bookedCount: { type: Number, default: 0, min: 0, max: SLOT_CAPACITY },
     // Optional evaluation this slot is a makeup for. Stamped once at release,
     // the same $setOnInsert treatment as batchId — a later re-release of the
     // same time never changes it. Null means an ordinary, ungated slot.
