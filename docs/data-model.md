@@ -75,7 +75,7 @@ Written inside the delete transaction, before the bookings are removed. It exist
 ```
 `evaluationId` here is the value the booking held *before* being cleared. Unlike `booking_removal`, nothing is deleted: the booking, its roster entry and its recorded marks all survive exactly as they were — only the `(studentUsername, evaluationId)` uniqueness key is released, so the student can hold a new booking for that evaluation again. This is a deliberate, separate admin action (`PATCH /admin/bookings/:id/free-evaluation`), never an automatic side effect of marking a student's attendance — see "Evaluation-gated makeup batches" below for why marking attendance alone is not enough to free it.
 
-`changedBy` already records the acting admin's username on every document here, which every admin-scoped read (Sessions, the Slot Grid, rosters, marks) filters on directly — no separate ownership field was needed for multi-admin support. Coverage reporting is the one deliberate exception: `getGlobalCoverage`/`getGlobalDailyCoverage` aggregate `Slot`/`Booking` across every admin rather than filtering by `changedBy`, since Coverage answers an institution-wide question (see `backend.md` rule 8).
+`changedBy` already records the acting admin's username on every document here, which every admin-scoped read (Sessions, the Slot Grid, rosters, marks) filters on directly — no separate ownership field was needed for multi-admin support. Coverage reporting is the one deliberate exception: `getCoverage` reads one evaluation's `Slot`/`Booking` documents across every admin rather than filtering by `changedBy`, since Coverage answers an institution-wide question (see `backend.md` rule 8).
 
 ### `login_attempts`
 
