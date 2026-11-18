@@ -132,7 +132,7 @@ The client dev-server proxy mirrors exactly how `vercel.json` routes client and 
 
 ## API surface
 
-27 application endpoints spanning student authentication and booking, admin slot/session/coverage management, and per-admin settings — plus a bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
+26 application endpoints spanning student authentication and booking, admin slot/session/coverage management, and per-admin settings — plus a bearer-token-guarded cron route and a health check. Full request and response bodies and every error code are documented in **[docs/api-spec.md](docs/api-spec.md)**.
 
 ```
 Student                              Admin
@@ -151,7 +151,6 @@ PATCH  /api/students/me/submission   DELETE /api/admin/bookings/:id
                                       POST   /api/admin/slots/:id/marks
                                       PATCH  /api/admin/slots/:id/marks-release
                                       GET    /api/admin/coverage
-                                      GET    /api/admin/coverage/daily
                                       GET    /api/admin/sessions
                                       GET    /api/admin/settings/meet-link
                                       PUT    /api/admin/settings/meet-link

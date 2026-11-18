@@ -502,60 +502,61 @@ Success — `200`: `{ "success": true, "slotId": "...", "evaluationId": "midPoin
 
 Errors: `VALIDATION_ERROR` (400, an unrecognised `evaluationId`, or `released` not a boolean) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot doesn't exist).
 
-### `GET /api/admin/coverage/daily`
-Total slots and seats per calendar date, summed across **every admin's** releases — not just the caller's. This is a deliberate exception to the usual per-admin scoping (see `backend.md` rule 8): it answers an institution-wide question ("how much capacity exists on this day, from anyone"), so any admin sees the identical numbers.
-
-Auth: admin role required. No parameters — there is nothing to scope by.
-
-Success — `200`:
-```json
-{
-  "days": [
-    { "date": "2026-09-12", "slotCount": 12, "seatCount": 60, "bookedCount": 0, "seatsFree": 60 },
-    { "date": "2026-09-13", "slotCount": 12, "seatCount": 60, "bookedCount": 0, "seatsFree": 60 }
-  ]
-}
-```
-
-Two different admins releasing slots on the same date are summed into one row.
-
-Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
-
----
-
 ### `GET /api/admin/coverage`
-Who holds no booking anywhere, across every admin — not scoped to one release or one admin. The same deliberate exception as `GET /api/admin/coverage/daily` above: a student counts as covered the moment they hold a single booking with *any* admin, ever, since this answers "has every student got a slot with someone," not a per-admin question.
+One evaluation's coverage across **every admin**: who still needs a slot, whether enough seats remain, and how the evaluation went. Summing across admins is a deliberate exception to the usual per-admin scoping (see `backend.md` rule 8).
 
-Auth: admin role required. No parameters.
+Auth: admin role required.
+
+Query: `evaluationId` (optional) is `midPoint` or `final`. Without it, the response uses the evaluation of the most recently created slot.
 
 Success — `200`:
 ```json
 {
-  "slotCount": 63,
-  "seatCount": 315,
-  "seatsTaken": 288,
-  "studentCount": 315,
-  "bookedCount": 272,
-  "unbookedCount": 43,
-  "unbooked": [{ "userId": "1777481", "name": "string", "email": "string" }],
-  "bookedStudents": [{ "userId": "1901202", "name": "string", "email": "string" }],
+  "evaluationId": "final",
+  "evaluations": [
+    { "id": "midPoint", "label": "Mid-Point Review Presentation" },
+    { "id": "final", "label": "Final Review Presentation" }
+  ],
+  "finished": false,
+  "slotCount": 2,
+  "closedUpcomingSlotCount": 1,
+  "seatCount": 8,
+  "seatsTaken": 1,
+  "seatsBookable": 3,
+  "shortfall": 10,
+  "slotsToRelease": 3,
+  "studentCount": 14,
+  "needsSlotCount": 13,
+  "bookedCount": 1,
+  "marksPendingCount": 0,
+  "presentCount": 0,
+  "absentCount": 0,
+  "students": [
+    {
+      "userId": "1777481",
+      "name": "string",
+      "email": "string",
+      "status": "booked",
+      "slot": { "date": "2026-12-15", "startHour": 10, "startMinute": 0, "endHour": 11, "endMinute": 0, "adminName": "Mentor 1" }
+    }
+  ],
   "unknownBooked": [],
+  "days": [{ "date": "2026-12-15", "slotCount": 2, "seatCount": 8, "bookedCount": 1, "seatsFree": 3 }],
   "byAdmin": [
-    { "adminUsername": "admin1", "adminName": "Mentor 1", "slotCount": 30, "seatCount": 150, "bookedCount": 140, "seatsFree": 10 },
-    { "adminUsername": "admin2", "adminName": "Mentor 2", "slotCount": 33, "seatCount": 165, "bookedCount": 148, "seatsFree": 17 }
+    { "adminUsername": "admin1", "adminName": "Mentor 1", "slotCount": 2, "seatCount": 8, "bookedCount": 1, "seatsFree": 3 }
   ]
 }
 ```
 
-The question the sessions list cannot answer: it shows bookings that exist, never the students missing from them. Computed as a single pass over every student in the directory, splitting them into `unbooked` and `bookedStudents` by whether they hold a booking with *any* admin — one Sheets read and two Mongo queries, so the cost is flat regardless of cohort size. `bookedStudents` is a name-and-email list, not a number — kept distinct from the existing `bookedCount` field.
+A booking belongs to the evaluation of its **slot**, because older bookings have no `evaluationId` of their own and a freed booking has had its cleared.
 
-The directory here is the `Credentials` tab, not `Students` — `Credentials` is the narrower, more current answer to "who can actually log in and book right now" (a student can be added to `Students` before `generateCredentials.js` has been (re-)run over them).
+`status` is the first that applies: `present` or `absent` (attendance from the `evaluation_attendance` mirror, up to a minute behind the sheet), `needsSlot` (no booking for this evaluation, or only freed ones), `booked` (a held slot has not ended), `marksPending` (every held slot has ended with no attendance). `slot` is the student's most recent held slot, or `null`. An absent student is not counted as needing a slot, because they cannot rebook until an admin clears their attendance and frees their booking.
 
-`byAdmin` is the per-admin breakdown underneath the totals, sourced from `Slot.adminName` (stamped on every slot at release) rather than a separate admin listing, since none exists. Its rows sum to the top-level `slotCount`/`seatCount`/`bookedCount`.
+`finished` is true once the evaluation has slots and all of them have started. A finished evaluation is a complete record: `days` and `byAdmin` cover every date, `seatsFree` means seats that went unused, and `shortfall` is `0`. Otherwise `days` and `byAdmin` cover today onward, `seatsFree` counts only open, unstarted seats, `shortfall` is the students needing a slot minus `seatsBookable`, and `slotsToRelease` is that shortfall divided by the slot capacity, rounded up. `seatCount` counts every seat released for the evaluation.
 
-`unknownBooked` lists booked usernames with no matching `Credentials` row. Since a booking's `studentUsername` always originates from a `Credentials` login, this should normally be empty — a non-empty list means a row was removed from `Credentials` after that student booked, and the counts above should be treated as unreliable until that's investigated.
+The student directory is the `Credentials` tab, the current answer to who can log in and book. `bookedCount` is the number of different students with any booking for this evaluation. `unknownBooked` lists booked usernames with no `Credentials` row, which should normally be empty.
 
-Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
+Errors: `VALIDATION_ERROR` (400, an unknown `evaluationId`) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
 
 ---
 
