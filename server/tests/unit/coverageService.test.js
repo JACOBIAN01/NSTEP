@@ -1,48 +1,200 @@
-import { test, before, beforeEach, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectTestDb, disconnectTestDb, createSlot as createSlotWith } from '../helpers.js'
+import { buildCoverage } from '../../src/services/coverageService.js'
+import { SLOT_CAPACITY } from '../../src/services/vivaSchedule.js'
 
-const { Slot } = await import('../../src/models/Slot.js')
-const { getGlobalCoverage, getGlobalDailyCoverage } = await import('../../src/services/coverageService.js')
-const { SLOT_CAPACITY } = await import('../../src/services/vivaSchedule.js')
+// 12:00 IST on 10 June 2027.
+const NOW = new Date('2027-06-10T06:30:00.000Z')
+const PAST = '2027-06-01'
+const FUTURE = '2027-06-20'
 
-const DATE = '2999-10-01'
-
-before(connectTestDb)
-
-beforeEach(async () => {
-  await Slot.deleteMany({})
+let nextId = 1
+const slot = (overrides = {}) => ({
+  _id: `slot${nextId++}`,
+  date: FUTURE,
+  startHour: 10,
+  startMinute: 0,
+  endHour: 11,
+  endMinute: 0,
+  adminUsername: 'a',
+  adminName: 'Admin A',
+  isOpenByAdmin: true,
+  bookedCount: 0,
+  ...overrides,
 })
-
-after(async () => {
-  await Slot.deleteMany({})
-  await disconnectTestDb()
+const booking = (held, studentUsername, _id = `${held._id}-${studentUsername}`) => ({
+  _id,
+  slotId: held._id,
+  studentUsername,
 })
+const profilesOf = (...ids) =>
+  new Map(ids.map((id) => [id, { name: `Name ${id}`, email: `${id}@example.test` }]))
 
-// Written with an update because the schema refuses to create such a slot now;
-// only a slot filled under an earlier, higher cap can be in this state.
-async function createOverCapacitySlot() {
-  const slot = await createSlotWith(Slot, { date: DATE, startHour: 10, endHour: 11 })
-  await Slot.updateOne({ _id: slot._id }, { $set: { bookedCount: SLOT_CAPACITY + 1 } })
+function build({ slots = [], bookings = [], students = [], attendance = {}, freed = [] }) {
+  return buildCoverage({
+    evaluationId: 'final',
+    slots,
+    bookings,
+    profiles: profilesOf(...students),
+    attendance: new Map(Object.entries(attendance)),
+    freedBookingIds: new Set(freed),
+    now: NOW,
+  })
 }
 
-test('daily coverage never reports negative free seats for an over-capacity slot', async () => {
-  await createOverCapacitySlot()
-  await createSlotWith(Slot, { date: DATE, startHour: 12, endHour: 13 })
+const statusOf = (coverage, id) => coverage.students.find((student) => student.userId === id).status
 
-  const [day] = await getGlobalDailyCoverage()
+test('an evaluation with no slots yet reports the full shortage', () => {
+  const coverage = build({ students: Array.from({ length: 9 }, (_, i) => `s${i}`) })
 
-  assert.equal(day.seatCount, SLOT_CAPACITY + 1 + SLOT_CAPACITY)
-  assert.equal(day.bookedCount, SLOT_CAPACITY + 1)
-  assert.equal(day.seatsFree, SLOT_CAPACITY, 'only the ordinary slot has free seats')
+  assert.equal(coverage.finished, false)
+  assert.equal(coverage.needsSlotCount, 9)
+  assert.equal(coverage.seatsBookable, 0)
+  assert.equal(coverage.shortfall, 9)
+  assert.equal(coverage.slotsToRelease, Math.ceil(9 / SLOT_CAPACITY))
 })
 
-test('overall and per-admin coverage count an over-capacity slot\'s real seats', async () => {
-  await createOverCapacitySlot()
+test('only open, unstarted seats count as bookable', () => {
+  const coverage = build({
+    slots: [
+      slot({ bookedCount: 1 }),
+      slot({ startHour: 12, endHour: 13, isOpenByAdmin: false }),
+      slot({ date: PAST }),
+    ],
+    students: ['a'],
+  })
 
-  const coverage = await getGlobalCoverage()
+  assert.equal(coverage.seatsBookable, SLOT_CAPACITY - 1)
+  assert.equal(coverage.closedUpcomingSlotCount, 1)
+  assert.equal(coverage.shortfall, 0)
+})
+
+test('an unfinished evaluation lists only today onward', () => {
+  const coverage = build({ slots: [slot({ date: PAST }), slot()] })
+
+  assert.deepEqual(
+    coverage.days.map((day) => day.date),
+    [FUTURE],
+  )
+  assert.equal(coverage.byAdmin[0].slotCount, 1)
+  assert.equal(coverage.slotCount, 2, 'the headline still counts every released slot')
+})
+
+test('a finished evaluation stays as a complete record with no shortage warning', () => {
+  const first = slot({ date: PAST, bookedCount: 2 })
+  const second = slot({
+    date: '2027-06-02',
+    bookedCount: 1,
+    adminUsername: 'b',
+    adminName: 'Admin B',
+  })
+  const coverage = build({
+    slots: [first, second],
+    bookings: [booking(first, 'one'), booking(first, 'two'), booking(second, 'three')],
+    students: ['one', 'two', 'three', 'never-booked'],
+  })
+
+  assert.equal(coverage.finished, true)
+  assert.equal(coverage.shortfall, 0)
+  assert.equal(coverage.needsSlotCount, 1)
+  assert.equal(coverage.seatCount, SLOT_CAPACITY * 2)
+  assert.equal(coverage.seatsTaken, 3)
+  assert.deepEqual(
+    coverage.days.map((day) => day.date),
+    [PAST, '2027-06-02'],
+  )
+  assert.equal(coverage.days[0].seatsFree, SLOT_CAPACITY - 2, 'free means unused here')
+  assert.deepEqual(
+    coverage.byAdmin.map((admin) => admin.adminUsername),
+    ['a', 'b'],
+  )
+})
+
+test('a slot filled under the old cap counts all its seats', () => {
+  const coverage = build({ slots: [slot({ date: PAST, bookedCount: SLOT_CAPACITY + 1 })] })
 
   assert.equal(coverage.seatCount, SLOT_CAPACITY + 1)
-  assert.equal(coverage.byAdmin[0].seatCount, SLOT_CAPACITY + 1)
-  assert.equal(coverage.byAdmin[0].seatsFree, 0)
+  assert.equal(coverage.days[0].seatsFree, 0)
+})
+
+test('each student gets one status, with attendance taking priority', () => {
+  const upcoming = slot()
+  const ended = slot({ date: PAST })
+  const coverage = build({
+    slots: [upcoming, ended],
+    bookings: [
+      booking(upcoming, 'booked'),
+      booking(ended, 'pending'),
+      booking(ended, 'present'),
+      booking(ended, 'absent'),
+    ],
+    students: ['none', 'booked', 'pending', 'present', 'absent'],
+    attendance: { present: 'Present', absent: 'Absent' },
+  })
+
+  assert.equal(statusOf(coverage, 'none'), 'needsSlot')
+  assert.equal(statusOf(coverage, 'booked'), 'booked')
+  assert.equal(statusOf(coverage, 'pending'), 'marksPending')
+  assert.equal(statusOf(coverage, 'present'), 'present')
+  assert.equal(statusOf(coverage, 'absent'), 'absent')
+  assert.deepEqual(
+    [
+      coverage.needsSlotCount,
+      coverage.marksPendingCount,
+      coverage.presentCount,
+      coverage.absentCount,
+    ],
+    [1, 1, 1, 1],
+  )
+})
+
+test('absent students are not counted as needing a slot', () => {
+  const coverage = build({ students: ['gone'], attendance: { gone: 'Absent' } })
+
+  assert.equal(coverage.needsSlotCount, 0)
+  assert.equal(coverage.shortfall, 0)
+})
+
+test('a freed booking leaves its student needing a slot, but stays in the record', () => {
+  const ended = slot({ date: PAST, bookedCount: 1 })
+  const coverage = build({
+    slots: [ended, slot()],
+    bookings: [booking(ended, 'freed', 'b1')],
+    students: ['freed'],
+    freed: ['b1'],
+  })
+
+  assert.equal(statusOf(coverage, 'freed'), 'needsSlot')
+  assert.equal(coverage.seatsTaken, 1)
+  assert.equal(coverage.bookedCount, 1)
+})
+
+test("bookings on another evaluation's slots are ignored", () => {
+  const coverage = build({
+    slots: [slot()],
+    bookings: [{ _id: 'x', slotId: 'other-evaluation-slot', studentUsername: 'a' }],
+    students: ['a'],
+  })
+
+  assert.equal(statusOf(coverage, 'a'), 'needsSlot')
+  assert.equal(coverage.seatsTaken, 0)
+})
+
+test('a student shows their most recent slot', () => {
+  const earlier = slot({ date: PAST })
+  const later = slot({ date: FUTURE, adminName: 'Later Admin' })
+  const coverage = build({
+    slots: [later, earlier],
+    bookings: [booking(earlier, 'a'), booking(later, 'a')],
+    students: ['a'],
+  })
+
+  assert.equal(coverage.students[0].slot.adminName, 'Later Admin')
+})
+
+test('a booked account missing from the directory is reported', () => {
+  const held = slot()
+  const coverage = build({ slots: [held], bookings: [booking(held, 'ghost')], students: [] })
+
+  assert.deepEqual(coverage.unknownBooked, ['ghost'])
 })

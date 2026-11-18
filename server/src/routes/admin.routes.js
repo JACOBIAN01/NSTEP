@@ -19,7 +19,7 @@ import {
   freeEvaluationBooking,
   hasBookingUnderAdmin,
 } from '../services/bookingService.js'
-import { getGlobalCoverage, getGlobalDailyCoverage } from '../services/coverageService.js'
+import { getCoverage } from '../services/coverageService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
@@ -126,27 +126,15 @@ router.get(
   }),
 )
 
-// Total slots/seats per day, summed across every admin — a quick global
-// capacity check. Deliberately not scoped to the caller (see backend.md rule
-// 8's Coverage exception).
-router.get(
-  '/coverage/daily',
-  authGuard,
-  adminGuard,
-  asyncHandler(async (req, res) => {
-    res.json({ days: await getGlobalDailyCoverage() })
-  }),
-)
-
-// Who holds no booking anywhere, across every admin — the question with a
-// deadline attached, which the sessions list cannot answer because it only
-// shows bookings that exist. Deliberately global, same exception as above.
+// One evaluation's coverage across every admin: who still needs a slot, and
+// whether enough seats remain for them. Deliberately not scoped to the caller
+// (see backend.md rule 8's Coverage exception).
 router.get(
   '/coverage',
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json(await getGlobalCoverage())
+    res.json(await getCoverage(req.query.evaluationId))
   }),
 )
 

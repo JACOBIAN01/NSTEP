@@ -7,10 +7,21 @@ import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatDate } from '../lib/format'
+import { formatDate, formatSlotRange } from '../lib/format'
 
 const ALL_STATUSES = 'all'
-const STATUS_LABELS = { unbooked: 'No slot', booked: 'Booked', all: 'All students' }
+const DEFAULT_STATUS = 'needsSlot'
+
+// In the order an admin works through them; `tone` follows the Badge scale, with
+// red kept for the one state that needs action after the viva.
+const STUDENT_STATUSES = [
+  { id: 'needsSlot', label: 'Need a slot', tone: 'full' },
+  { id: 'booked', label: 'Booked', tone: 'booked' },
+  { id: 'marksPending', label: 'Marks pending', tone: 'danger' },
+  { id: 'present', label: 'Present', tone: 'open' },
+  { id: 'absent', label: 'Absent', tone: 'closed' },
+]
+const STATUS_BY_ID = Object.fromEntries(STUDENT_STATUSES.map((status) => [status.id, status]))
 
 function matchesQuery(student, query) {
   if (query === '') {
@@ -66,38 +77,38 @@ function SimpleTable({ title, headers, rows, renderRow }) {
   )
 }
 
+function shortageMessage({ needsSlotCount, seatsBookable, slotsToRelease }) {
+  const students = `${needsSlotCount} student${needsSlotCount === 1 ? '' : 's'}`
+  const need = needsSlotCount === 1 ? 'needs' : 'need'
+  const seats =
+    seatsBookable === 0
+      ? 'no seats are free'
+      : `only ${seatsBookable} seat${seatsBookable === 1 ? ' is' : 's are'} free`
+
+  return `${students} ${need} a slot, but ${seats}. Release at least ${slotsToRelease} more slot${slotsToRelease === 1 ? '' : 's'}.`
+}
+
 export function AdminCoverage() {
   const [coverage, setCoverage] = useState(null)
-  const [dailyCoverage, setDailyCoverage] = useState([])
+  // Null until an admin chooses, which lets the server open on the latest release.
+  const [selectedEvaluationId, setSelectedEvaluationId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [statusFilter, setStatusFilter] = useState('unbooked')
+  const [statusFilter, setStatusFilter] = useState(DEFAULT_STATUS)
   const [query, setQuery] = useState('')
 
   useEffect(() => {
     let active = true
+    const search = selectedEvaluationId
+      ? `?evaluationId=${encodeURIComponent(selectedEvaluationId)}`
+      : ''
 
     api
-      .get('/admin/coverage/daily')
+      .get(`/admin/coverage${search}`)
       .then((data) => {
-        if (active) setDailyCoverage(data.days)
-      })
-      .catch((err) => {
-        if (active) setError(err.message)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-
-    api
-      .get('/admin/coverage')
-      .then((data) => {
-        if (active) setCoverage(data)
+        if (!active) return
+        setCoverage(data)
+        setError('')
       })
       .catch((err) => {
         if (active) setError(err.message)
@@ -109,59 +120,139 @@ export function AdminCoverage() {
     return () => {
       active = false
     }
-  }, [])
-
-  const shortfall = coverage ? coverage.unbookedCount - (coverage.seatCount - coverage.seatsTaken) : 0
-
-  // Combined once per coverage load; filtering happens over this rather than
-  // two separate lists, so the search box and status select compose freely.
-  // Declared unconditionally (before the loading early return below) since
-  // hooks can't be called conditionally.
-  const students = useMemo(() => {
-    if (!coverage) return []
-    return [
-      ...coverage.unbooked.map((s) => ({ ...s, status: 'unbooked' })),
-      ...coverage.bookedStudents.map((s) => ({ ...s, status: 'booked' })),
-    ]
-  }, [coverage])
+  }, [selectedEvaluationId])
 
   const visible = useMemo(
     () =>
-      students.filter(
-        (s) => (statusFilter === ALL_STATUSES || s.status === statusFilter) && matchesQuery(s, query.trim()),
+      (coverage?.students ?? []).filter(
+        (s) =>
+          (statusFilter === ALL_STATUSES || s.status === statusFilter) &&
+          matchesQuery(s, query.trim()),
       ),
-    [students, statusFilter, query],
+    [coverage, statusFilter, query],
   )
 
-  const filtering = statusFilter !== 'unbooked' || query.trim() !== ''
+  const filtering = statusFilter !== DEFAULT_STATUS || query.trim() !== ''
 
-  if (loading) {
+  function handleEvaluationChange(event) {
+    setLoading(true)
+    setSelectedEvaluationId(event.target.value)
+    setStatusFilter(DEFAULT_STATUS)
+  }
+
+  if (loading && !coverage) {
     return <LoadingState label="Loading coverage..." />
   }
+
+  const dayScope = coverage?.finished ? 'All days' : 'Upcoming days'
+  const adminScope = coverage?.finished ? 'By admin' : 'By admin, upcoming'
+  const freeHeading = coverage?.finished ? 'Unused' : 'Free'
+  const selectClass =
+    'rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none'
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <PageHeader
         title="Coverage"
-        description="Who still has no slot, across every admin, before the deadline closes it."
+        description="Who still needs a slot for each evaluation, across every admin."
       />
 
       {error && <Alert className="mb-4">{error}</Alert>}
 
-      {!coverage || coverage.slotCount === 0 ? (
-        <EmptyState
-          title="No slots have been released yet"
-          description="Once any admin releases a set of slots, this page will show who has not booked into one."
-        />
-      ) : (
+      {coverage && (
         <div className="space-y-6">
+          <Card>
+            <label
+              htmlFor="coverage-evaluation"
+              className="mb-1.5 block text-sm font-medium text-ink"
+            >
+              Evaluation
+            </label>
+            <select
+              id="coverage-evaluation"
+              value={selectedEvaluationId ?? coverage.evaluationId}
+              onChange={handleEvaluationChange}
+              disabled={loading}
+              className={selectClass}
+            >
+              {coverage.evaluations.map((evaluation) => (
+                <option key={evaluation.id} value={evaluation.id}>
+                  {evaluation.label}
+                </option>
+              ))}
+            </select>
+            {loading && (
+              <p role="status" className="mt-2 text-xs text-ink-muted">
+                Loading coverage...
+              </p>
+            )}
+          </Card>
+
+          <Card>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+              <Figure
+                label="Need a slot"
+                value={coverage.needsSlotCount}
+                tone={coverage.needsSlotCount > 0 ? 'text-warning' : 'text-success'}
+                note={`of ${coverage.studentCount} students`}
+              />
+              <Figure label="Students booked" value={coverage.bookedCount} />
+              <Figure
+                label="Evaluated"
+                value={coverage.presentCount + coverage.absentCount}
+                note={`${coverage.presentCount} present, ${coverage.absentCount} absent`}
+              />
+              <Figure label="Marks pending" value={coverage.marksPendingCount} />
+              <Figure
+                label={coverage.finished ? 'Seats unused' : 'Seats free'}
+                value={
+                  coverage.finished
+                    ? coverage.seatCount - coverage.seatsTaken
+                    : coverage.seatsBookable
+                }
+                note={`of ${coverage.seatCount} released`}
+              />
+              <Figure
+                label="Slots"
+                value={coverage.slotCount}
+                note={
+                  coverage.closedUpcomingSlotCount > 0
+                    ? `${coverage.closedUpcomingSlotCount} upcoming closed`
+                    : undefined
+                }
+              />
+            </div>
+
+            {coverage.shortfall > 0 && (
+              // The operational failure this page exists to prevent: more
+              // students still need a slot than there are seats left.
+              <Alert role="status" className="mt-5">
+                {shortageMessage(coverage)}
+              </Alert>
+            )}
+
+            {coverage.unknownBooked.length > 0 && (
+              <Alert tone="warning" role="alert" className="mt-3">
+                {coverage.unknownBooked.length} booked{' '}
+                {coverage.unknownBooked.length === 1 ? 'account has' : 'accounts have'} no row in
+                the Credentials directory, so the counts above may be off. Check whether those rows
+                were removed from the Credentials tab after booking.
+              </Alert>
+            )}
+          </Card>
+
           <SimpleTable
-            title="All releases, by day"
-            headers={['Date', 'Slots', 'Total seats', 'Booked', 'Free']}
-            rows={dailyCoverage}
+            title={dayScope}
+            headers={['Date', 'Slots', 'Total seats', 'Booked', freeHeading]}
+            rows={coverage.days}
             renderRow={(day) => (
-              <tr key={day.date} className="transition duration-200 ease-smooth hover:bg-surface-subtle/40">
-                <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">{formatDate(day.date)}</td>
+              <tr
+                key={day.date}
+                className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
+              >
+                <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">
+                  {formatDate(day.date)}
+                </td>
                 <td className="px-4 py-3 text-ink">{day.slotCount}</td>
                 <td className="px-4 py-3 text-ink">{day.seatCount}</td>
                 <td className="px-4 py-3 text-ink">{day.bookedCount}</td>
@@ -171,15 +262,17 @@ export function AdminCoverage() {
           />
 
           <SimpleTable
-            title="By admin"
-            headers={['Admin', 'Slots', 'Total seats', 'Booked', 'Free']}
+            title={adminScope}
+            headers={['Admin', 'Slots', 'Total seats', 'Booked', freeHeading]}
             rows={coverage.byAdmin}
             renderRow={(admin) => (
               <tr
                 key={admin.adminUsername}
                 className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
               >
-                <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">{admin.adminName}</td>
+                <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">
+                  {admin.adminName}
+                </td>
                 <td className="px-4 py-3 text-ink">{admin.slotCount}</td>
                 <td className="px-4 py-3 text-ink">{admin.seatCount}</td>
                 <td className="px-4 py-3 text-ink">{admin.bookedCount}</td>
@@ -189,145 +282,120 @@ export function AdminCoverage() {
           />
 
           <Card>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-              <Figure
-                label="Students with no slot"
-                value={coverage.unbookedCount}
-                tone={coverage.unbookedCount > 0 ? 'text-warning' : 'text-success'}
-                note={`of ${coverage.studentCount} in the directory`}
-              />
-              <Figure label="Students booked" value={coverage.bookedCount} />
-              <Figure
-                label="Seats free"
-                value={coverage.seatCount - coverage.seatsTaken}
-                note={`of ${coverage.seatCount} released`}
-              />
-              <Figure label="Slots" value={coverage.slotCount} />
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="min-w-56 flex-1">
+                <label
+                  htmlFor="coverage-search"
+                  className="mb-1.5 block text-sm font-medium text-ink"
+                >
+                  Search student
+                </label>
+                <input
+                  id="coverage-search"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Name, User ID, or email"
+                  className="w-full rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="coverage-status"
+                  className="mb-1.5 block text-sm font-medium text-ink"
+                >
+                  Status
+                </label>
+                <select
+                  id="coverage-status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className={selectClass}
+                >
+                  {STUDENT_STATUSES.map((status) => (
+                    <option key={status.id} value={status.id}>
+                      {status.label}
+                    </option>
+                  ))}
+                  <option value={ALL_STATUSES}>All students</option>
+                </select>
+              </div>
+
+              {filtering && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setQuery('')
+                    setStatusFilter(DEFAULT_STATUS)
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
             </div>
 
-            {shortfall > 0 && (
-              // The operational failure this page exists to prevent: more
-              // students still need a slot than there are seats left, across
-              // every admin combined.
-              <Alert role="status" className="mt-5">
-                There are {shortfall} more student{shortfall === 1 ? '' : 's'} without a slot than free
-                seats across every admin. Someone needs to release more slots, or {shortfall} student
-                {shortfall === 1 ? '' : 's'} cannot book.
-              </Alert>
-            )}
-
-            {coverage.unknownBooked.length > 0 && (
-              <Alert tone="warning" role="alert" className="mt-3">
-                {coverage.unknownBooked.length} booked{' '}
-                {coverage.unknownBooked.length === 1 ? 'account has' : 'accounts have'} no row in
-                the Credentials directory, so the counts above may be off. Check whether those
-                rows were removed from the Credentials tab after booking.
-              </Alert>
+            {filtering && (
+              <p role="status" className="mt-3 text-sm text-ink-muted">
+                Showing {visible.length} of {coverage.students.length} students.
+              </p>
             )}
           </Card>
 
-          {coverage.unbookedCount === 0 && !filtering ? (
-            <EmptyState
-              title="Every student has a slot"
-              description="Nothing to chase. Sessions shows what they booked."
-            />
+          {visible.length === 0 ? (
+            filtering ? (
+              <EmptyState
+                title="No students match those filters"
+                description="Try a different status, or clear the search."
+              />
+            ) : (
+              <EmptyState
+                title="No student needs a slot"
+                description="Choose another status to see who has booked or been evaluated."
+              />
+            )
           ) : (
-            <>
-              <Card>
-                <div className="flex flex-wrap items-end gap-4">
-                  <div className="min-w-56 flex-1">
-                    <label htmlFor="coverage-search" className="mb-1.5 block text-sm font-medium text-ink">
-                      Search student
-                    </label>
-                    <input
-                      id="coverage-search"
-                      type="search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Name, User ID, or email"
-                      className="w-full rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth placeholder:text-ink-muted/70 focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="coverage-status" className="mb-1.5 block text-sm font-medium text-ink">
-                      Status
-                    </label>
-                    <select
-                      id="coverage-status"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
-                    >
-                      <option value="unbooked">{STATUS_LABELS.unbooked}</option>
-                      <option value="booked">{STATUS_LABELS.booked}</option>
-                      <option value={ALL_STATUSES}>{STATUS_LABELS.all}</option>
-                    </select>
-                  </div>
-
-                  {filtering && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setQuery('')
-                        setStatusFilter('unbooked')
-                      }}
-                    >
-                      Clear
-                    </Button>
-                  )}
+            <Card padded={false} className="overflow-hidden">
+              <div className="overflow-x-auto">
+                <div className="max-h-[28rem] overflow-y-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="sticky top-0 z-10 border-b border-border bg-surface-subtle">
+                      <tr>
+                        <th className="px-4 py-3 font-medium text-ink-muted">User ID</th>
+                        <th className="px-4 py-3 font-medium text-ink-muted">Name</th>
+                        <th className="px-4 py-3 font-medium text-ink-muted">Email</th>
+                        <th className="px-4 py-3 font-medium text-ink-muted">Status</th>
+                        <th className="px-4 py-3 font-medium text-ink-muted">Slot</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {visible.map((student) => (
+                        <tr
+                          key={student.userId}
+                          className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
+                        >
+                          <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">
+                            {student.userId}
+                          </td>
+                          <td className="px-4 py-3 text-ink">{student.name}</td>
+                          <td className="px-4 py-3 text-ink-muted">{student.email}</td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <Badge tone={STATUS_BY_ID[student.status].tone}>
+                              {STATUS_BY_ID[student.status].label}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-ink-muted">
+                            {student.slot
+                              ? `${formatSlotRange(student.slot)} · ${student.slot.adminName}`
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-
-                {filtering && (
-                  <p role="status" className="mt-3 text-sm text-ink-muted">
-                    Showing {visible.length} of {students.length} students.
-                  </p>
-                )}
-              </Card>
-
-              {visible.length === 0 ? (
-                <EmptyState
-                  title="No students match those filters"
-                  description="Try a different status, or clear the search."
-                />
-              ) : (
-                <Card padded={false} className="overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <div className="max-h-[28rem] overflow-y-auto">
-                      <table className="w-full text-left text-sm">
-                        <thead className="sticky top-0 z-10 border-b border-border bg-surface-subtle">
-                          <tr>
-                            <th className="px-4 py-3 font-medium text-ink-muted">User ID</th>
-                            <th className="px-4 py-3 font-medium text-ink-muted">Name</th>
-                            <th className="px-4 py-3 font-medium text-ink-muted">Email</th>
-                            <th className="px-4 py-3 font-medium text-ink-muted">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                          {visible.map((student) => (
-                            <tr
-                              key={student.userId}
-                              className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
-                            >
-                              <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">
-                                {student.userId}
-                              </td>
-                              <td className="px-4 py-3 text-ink">{student.name}</td>
-                              <td className="px-4 py-3 text-ink-muted">{student.email}</td>
-                              <td className="px-4 py-3 whitespace-nowrap">
-                                <Badge tone={student.status === 'booked' ? 'booked' : 'full'}>
-                                  {student.status === 'booked' ? 'Booked' : 'No slot'}
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </Card>
-              )}
-            </>
+              </div>
+            </Card>
           )}
         </div>
       )}

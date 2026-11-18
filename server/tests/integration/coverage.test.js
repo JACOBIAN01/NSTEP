@@ -47,9 +47,7 @@ after(async () => {
 })
 
 // One release covering `hours` on a single date, through the real endpoint so
-// the batch is created exactly as an admin would create it. Coverage doesn't
-// care which evaluation a release is for, so it always defaults to one —
-// evaluationId is now mandatory on every release.
+// the batch is created exactly as an admin would create it.
 async function release(date, hours, cookie = adminCookie, evaluationId = 'midPoint') {
   const res = await apiRequest(
     server.baseUrl,
@@ -98,10 +96,10 @@ test('coverage sums seats and bookings across every admin, not just the caller',
     assert.equal(res.data.seatsTaken, 2, 'bookings from both admins are counted')
     assert.equal(res.data.bookedCount, 2)
     assert.ok(
-      !res.data.unbooked.some((s) => s.userId === 'teststudent'),
+      res.data.students.find((s) => s.userId === 'teststudent').status !== 'needsSlot',
       'a student booked under one admin is covered when the other admin checks',
     )
-    assert.ok(res.data.bookedStudents.some((s) => s.userId === 'teststudent'))
+    assert.equal(res.data.students.find((s) => s.userId === 'teststudent').status, 'booked')
   }
 })
 
@@ -138,12 +136,12 @@ test('coverage reports a per-admin breakdown alongside the combined totals', asy
   assert.equal(combinedSlots, res.data.slotCount, 'byAdmin rows sum to the top-level total')
 })
 
-test('daily coverage sums slots and seats per date across every admin', async () => {
+test('coverage sums slots and seats per upcoming date across every admin', async () => {
   await release('2027-11-07', [11, 12], adminCookie)
   await release('2027-11-07', [14], otherAdminCookie)
   await release('2027-11-08', [11], adminCookie)
 
-  const res = await apiRequest(server.baseUrl, '/admin/coverage/daily', {}, otherAdminCookie)
+  const res = await apiRequest(server.baseUrl, '/admin/coverage', {}, otherAdminCookie)
   assert.equal(res.status, 200)
 
   const day7 = res.data.days.find((d) => d.date === '2027-11-07')
@@ -170,10 +168,27 @@ test('a booked id with no directory row is reported, never silently dropped', as
   assert.ok(res.data.unknownBooked.includes('ghost-id'))
 })
 
-test('a student cannot read coverage or daily coverage', async () => {
+test('a student cannot read coverage', async () => {
   const coverage = await apiRequest(server.baseUrl, '/admin/coverage', {}, studentCookie)
   assert.equal(coverage.status, 403)
+})
 
-  const daily = await apiRequest(server.baseUrl, '/admin/coverage/daily', {}, studentCookie)
-  assert.equal(daily.status, 403)
+test('coverage is separate for each evaluation and opens on the latest release', async () => {
+  await release('2027-11-09', [11], adminCookie, 'midPoint')
+  await release('2027-11-10', [11, 12], adminCookie, 'final')
+
+  const opened = await apiRequest(server.baseUrl, '/admin/coverage', {}, adminCookie)
+  assert.equal(opened.data.evaluationId, 'final')
+  assert.equal(opened.data.slotCount, 2)
+
+  const midPoint = await apiRequest(server.baseUrl, '/admin/coverage?evaluationId=midPoint', {}, adminCookie)
+  assert.equal(midPoint.data.evaluationId, 'midPoint')
+  assert.equal(midPoint.data.slotCount, 1)
+})
+
+test('an unknown evaluation is rejected', async () => {
+  const res = await apiRequest(server.baseUrl, '/admin/coverage?evaluationId=nope', {}, adminCookie)
+
+  assert.equal(res.status, 400)
+  assert.equal(res.data.error.code, 'VALIDATION_ERROR')
 })

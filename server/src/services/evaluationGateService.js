@@ -50,6 +50,13 @@ export async function getMirroredAttendance(studentUsername) {
   return Object.fromEntries(rows.map((row) => [row.evaluationId, row.attendance]))
 }
 
+// Every student's mirrored attendance for one evaluation, for whole-cohort views.
+export async function getMirroredAttendanceForEvaluation(evaluationId) {
+  const rows = await EvaluationAttendance.find({ evaluationId }, 'studentUsername attendance').lean()
+
+  return new Map(rows.map((row) => [row.studentUsername, row.attendance]))
+}
+
 /**
  * Claims this interval's mirror refresh, true for exactly one caller across all
  * instances. A failed refresh keeps its claim, so an outage or an exhausted
