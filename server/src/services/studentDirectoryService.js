@@ -101,7 +101,7 @@ export function parseProfileRow(row) {
   }
 }
 
-async function readDirectory() {
+async function readDirectory(timeoutMs) {
   const sheets = getSheetsClient()
 
   const { data } = await withTimeout(
@@ -110,13 +110,14 @@ async function readDirectory() {
       range: DIRECTORY_RANGE,
     }),
     'Sheets student directory read',
+    timeoutMs,
   )
 
   return data.values ?? []
 }
 
-export async function getStudentProfile(userId) {
-  const rows = await readDirectory()
+export async function getStudentProfile(userId, { timeoutMs } = {}) {
+  const rows = await readDirectory(timeoutMs)
   const row = rows.find((r) => cell(r, 0) === String(userId))
 
   return row ? parseProfileRow(row) : null

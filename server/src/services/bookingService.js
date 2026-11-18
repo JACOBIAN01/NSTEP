@@ -29,9 +29,9 @@ export async function bookSlot(slotId, studentUsername) {
   assertValidObjectId(slotId, 'slot')
 
   // A Sheets read can't participate in the Mongo transaction below, so a
-  // gated slot's eligibility is checked first, outside it. A Sheets failure
-  // here propagates as a generic error rather than silently allowing or
-  // blocking the booking.
+  // gated slot's eligibility is checked first, outside it. If Sheets is
+  // unavailable the check falls back to the Mongo mirror rather than failing
+  // the booking.
   const slotPreview = await Slot.findById(slotId, 'evaluationId date startHour startMinute')
 
   // Time-derived closure: a started slot is closed whatever isOpenByAdmin says.

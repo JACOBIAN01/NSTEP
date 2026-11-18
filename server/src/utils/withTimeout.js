@@ -5,13 +5,10 @@
 // so no sync_failures row would ever be recorded for the retry job to find.
 export const SHEETS_REQUEST_TIMEOUT_MS = 10000
 
-export function withTimeout(promise, label) {
+export function withTimeout(promise, label, timeoutMs = SHEETS_REQUEST_TIMEOUT_MS) {
   let timer
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${label} timed out after ${SHEETS_REQUEST_TIMEOUT_MS}ms`)),
-      SHEETS_REQUEST_TIMEOUT_MS,
-    )
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs)
   })
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
