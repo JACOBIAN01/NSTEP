@@ -14,15 +14,15 @@ import {
   seatsFor,
 } from '../../src/services/vivaSchedule.js'
 
-test('an hour divided by the slot capacity gives each student twelve minutes', () => {
-  assert.equal(SLOT_CAPACITY, 5)
-  assert.equal(MINUTES_PER_STUDENT, 12)
+test('an hour divided by the slot capacity gives each student fifteen minutes', () => {
+  assert.equal(SLOT_CAPACITY, 4)
+  assert.equal(MINUTES_PER_STUDENT, 15)
 })
 
-test('positions map to sequential twelve-minute windows', () => {
-  const labels = Array.from({ length: 5 }, (_, i) => vivaWindowFor(10 * 60, i).startLabel)
+test('positions map to sequential fifteen-minute windows', () => {
+  const labels = Array.from({ length: SLOT_CAPACITY }, (_, i) => vivaWindowFor(10 * 60, i).startLabel)
 
-  assert.deepEqual(labels, ['10:00 AM', '10:12 AM', '10:24 AM', '10:36 AM', '10:48 AM'])
+  assert.deepEqual(labels, ['10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM'])
 })
 
 test('the last student in a slot finishes exactly when the slot ends', () => {
@@ -51,7 +51,7 @@ test('orders students by when they booked, not by the order given', () => {
     ['first', 'second', 'third'],
   )
   assert.equal(assigned[0].viva.startLabel, '2:00 PM')
-  assert.equal(assigned[2].viva.startLabel, '2:24 PM')
+  assert.equal(assigned[2].viva.startLabel, '2:30 PM')
 })
 
 test('breaks a bookedAt tie deterministically so ordering is stable across calls', () => {
@@ -99,7 +99,7 @@ test('an early-morning window lands on the previous UTC day', () => {
   assert.equal(instantFor('2026-09-06', 0).toISOString(), '2026-09-05T18:30:00.000Z')
 })
 
-test('a window derived for a position converts to an instant twelve minutes after its predecessor', () => {
+test('a window derived for a position converts to an instant fifteen minutes after its predecessor', () => {
   const first = instantFor('2026-09-06', vivaWindowFor(14 * 60, 0).startMinutes)
   const second = instantFor('2026-09-06', vivaWindowFor(14 * 60, 1).startMinutes)
 
@@ -107,7 +107,7 @@ test('a window derived for a position converts to an instant twelve minutes afte
   assert.equal(first.toISOString(), '2026-09-06T08:30:00.000Z')
 })
 
-test("a window's end is its start plus twelve minutes", () => {
+test("a window's end is its start plus fifteen minutes", () => {
   const window = vivaWindowFor(9 * 60, 3)
 
   assert.equal(
@@ -133,9 +133,9 @@ test('a slot written before start minutes existed starts on the hour', () => {
 
 test('windows are offset from the slot\'s real start, not its hour', () => {
   const slot = { startHour: 10, startMinute: 15 }
-  const labels = Array.from({ length: 5 }, (_, i) => vivaWindowFor(slotStartMinutes(slot), i).startLabel)
+  const labels = Array.from({ length: SLOT_CAPACITY }, (_, i) => vivaWindowFor(slotStartMinutes(slot), i).startLabel)
 
-  assert.deepEqual(labels, ['10:15 AM', '10:27 AM', '10:39 AM', '10:51 AM', '11:03 AM'])
+  assert.deepEqual(labels, ['10:15 AM', '10:30 AM', '10:45 AM', '11:00 AM'])
 })
 
 test('a quarter-past slot still ends exactly an hour after it starts', () => {
@@ -231,4 +231,11 @@ test('a slot holding more than today\'s capacity still fits everyone inside its 
 
   assert.equal(windows.at(-1).viva.endMinutes, start + SLOT_MINUTES)
   assert.equal(windows[0].viva.endMinutes - windows[0].viva.startMinutes, SLOT_MINUTES / bookings.length)
+})
+
+test('a past slot of five keeps the twelve-minute windows it was run with', () => {
+  const bookings = Array.from({ length: 5 }, (_, i) => ({ _id: String(i), bookedAt: new Date(2026, 0, 1, 9, i) }))
+  const labels = assignVivaWindows(10 * 60, bookings).map(({ viva }) => viva.startLabel)
+
+  assert.deepEqual(labels, ['10:00 AM', '10:12 AM', '10:24 AM', '10:36 AM', '10:48 AM'])
 })

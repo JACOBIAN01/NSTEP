@@ -94,7 +94,7 @@ test('coverage sums seats and bookings across every admin, not just the caller',
     const res = await apiRequest(server.baseUrl, '/admin/coverage', {}, cookie)
     assert.equal(res.status, 200)
     assert.equal(res.data.slotCount, 3, 'slots from both admins are counted')
-    assert.equal(res.data.seatCount, 15)
+    assert.equal(res.data.seatCount, 12)
     assert.equal(res.data.seatsTaken, 2, 'bookings from both admins are counted')
     assert.equal(res.data.bookedCount, 2)
     assert.ok(
@@ -125,13 +125,13 @@ test('coverage reports a per-admin breakdown alongside the combined totals', asy
 
   assert.ok(mine, 'the caller\'s own contribution appears in byAdmin')
   assert.equal(mine.slotCount, 2)
-  assert.equal(mine.seatCount, 10)
+  assert.equal(mine.seatCount, 8)
   assert.equal(mine.bookedCount, 1)
-  assert.equal(mine.seatsFree, 9)
+  assert.equal(mine.seatsFree, 7)
 
   assert.ok(theirs, 'another admin\'s contribution appears in byAdmin too')
   assert.equal(theirs.slotCount, 1)
-  assert.equal(theirs.seatCount, 5)
+  assert.equal(theirs.seatCount, 4)
   assert.equal(theirs.bookedCount, 0)
 
   const combinedSlots = res.data.byAdmin.reduce((sum, a) => sum + a.slotCount, 0)
@@ -150,12 +150,12 @@ test('daily coverage sums slots and seats per date across every admin', async ()
   const day8 = res.data.days.find((d) => d.date === '2027-11-08')
 
   assert.equal(day7.slotCount, 3, 'both admins\' releases on the same date are combined')
-  assert.equal(day7.seatCount, 15)
+  assert.equal(day7.seatCount, 12)
   assert.equal(day7.bookedCount, 0)
-  assert.equal(day7.seatsFree, 15)
+  assert.equal(day7.seatsFree, 12)
 
   assert.equal(day8.slotCount, 1)
-  assert.equal(day8.seatCount, 5)
+  assert.equal(day8.seatCount, 4)
 })
 
 test('a booked id with no directory row is reported, never silently dropped', async () => {

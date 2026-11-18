@@ -46,7 +46,7 @@ export function formatSlotRange(slot) {
 // Mirrors the server's SLOT_CAPACITY (vivaSchedule.js) — kept in sync manually
 // since the two run in different runtimes and this is purely a UI guardrail,
 // not a source of truth.
-export const SLOT_CAPACITY = 5
+export const SLOT_CAPACITY = 4
 
 // A slot is one hour shared equally between its seats.
 export const MINUTES_PER_STUDENT = 60 / SLOT_CAPACITY

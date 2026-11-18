@@ -1,14 +1,14 @@
-// A slot is one hour shared by up to five students, so each student gets a
-// twelve-minute window inside it. The window is derived from booking order
+// A slot is one hour shared by up to four students, so each student gets a
+// fifteen-minute window inside it. The window is derived from booking order
 // rather than stored.
 //
 // That means removing one student compacts the session: everyone behind them
-// moves twelve minutes earlier. This is deliberate — the windows stay derived,
+// moves fifteen minutes earlier. This is deliberate — the windows stay derived,
 // and the student portal and its countdown always show the live time — but it
 // is why the admin is warned before a removal, so the affected students can be
 // told.
 
-export const SLOT_CAPACITY = 5
+export const SLOT_CAPACITY = 4
 export const SLOT_MINUTES = 60
 export const MINUTES_PER_STUDENT = SLOT_MINUTES / SLOT_CAPACITY
 
@@ -54,7 +54,7 @@ export function slotStartMinutes(slot) {
  *
  * Derived from the start plus the slot length rather than read from
  * `endHour`/`endMinute`, so it can never disagree with `assignVivaWindows`,
- * which lays its five windows forward from the same start.
+ * which lays its windows forward from the same start.
  */
 export function slotEndMinutes(slot) {
   return slotStartMinutes(slot) + SLOT_MINUTES

@@ -168,7 +168,7 @@ const REMOVAL_TRANSACTION_TIMEOUT_MS = 5000
  *
  * Removing frees that student's (batchId, studentUsername) key, so they can
  * book another slot in the same release — that is the point, not a side effect.
- * It also compacts the session: the viva windows behind them move twelve
+ * It also compacts the session: the viva windows behind them move fifteen
  * minutes earlier, because those windows are derived from booking order.
  */
 export async function removeBooking(bookingId, changedBy) {
@@ -324,7 +324,7 @@ async function listMyBookings(studentUsername) {
 }
 
 /**
- * A student's bookings, each carrying the twelve-minute viva window their
+ * A student's bookings, each carrying the fifteen-minute viva window their
  * position in the slot earns them.
  *
  * The position depends on every booking on the slot, not just this student's,
@@ -367,8 +367,8 @@ export async function listMyBookingsWithViva(studentUsername) {
  * Every slot that has at least one booking, with the students in it.
  *
  * Grouped by slot rather than listed per booking because a slot is what an
- * examiner actually runs: up to five students share one hour, one roster and
- * one marks form, so five bookings are one unit of work.
+ * examiner actually runs: up to four students share one hour, one roster and
+ * one marks form, so those bookings are one unit of work.
  *
  * The directory is read once for the whole list, so the cost is flat regardless
  * of how many sessions or students there are.

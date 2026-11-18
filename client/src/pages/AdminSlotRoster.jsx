@@ -32,7 +32,7 @@ function scoresFromEvaluation(evaluation, criteria) {
 }
 
 // A coloured left edge rather than a tinted surface, so the number inputs keep
-// full contrast and five stacked cards do not read as a wash of colour. Every
+// full contrast and four stacked cards do not read as a wash of colour. Every
 // status carries border-l-4, so a card does not shift sideways when its status
 // changes mid-session.
 const EDGE_CLASS = {
