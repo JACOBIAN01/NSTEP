@@ -14,11 +14,12 @@ Full endpoint-by-endpoint request/response detail lives in [api-spec.md](api-spe
 
 ## Request flow: booking
 1. Student hits `POST /api/bookings` with `{ slotId }` (auth via JWT cookie → studentUsername).
-2. `bookingService.bookSlot` runs inside a MongoDB transaction, bounded by `timeoutMS: 5000` (see below):
+2. For a slot tied to an evaluation, `evaluationGateService` checks the student's attendance in the `Students` tab with a 3-second limit. If Sheets cannot answer, the last value in the `evaluation_attendance` mirror is used, so a Sheets failure never blocks the booking.
+3. `bookingService.bookSlot` runs inside a MongoDB transaction, bounded by `timeoutMS: 5000` (see below):
    a. `Slot.findOneAndUpdate({ _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: 4 } }, { $inc: { bookedCount: 1 } })` — atomic gate. Returns null → reject as FULL or NOT_OPEN.
    b. `Booking.create({ slotId, studentUsername, bookedAt })` — unique index on `(slotId, studentUsername)` blocks double-booking. If this throws a duplicate-key error, the transaction aborts and step (a)'s increment is rolled back automatically.
-3. Transaction commits → response returned to student immediately.
-4. **After** commit (not inside it, not blocking the response): fire-and-forget call to `sheetsSyncService.appendBookingLog(...)`. On failure, write a row to the `sync_failures` Mongo collection instead of throwing; a scheduled retry job (Vercel Cron) drains that collection later (see below). A Sheets outage can never fail, slow, or lose a booking.
+4. Transaction commits → response returned to student immediately.
+5. **After** commit (not inside it, not blocking the response): fire-and-forget call to `sheetsSyncService.appendBookingLog(...)`. On failure, write a row to the `sync_failures` Mongo collection instead of throwing; a scheduled retry job (Vercel Cron) drains that collection later (see below). A Sheets outage can never fail, slow, or lose a booking.
 
 ### Bounding the transaction against contention
 `session.withTransaction()` retries the whole transaction internally on a write conflict (`TransientTransactionError`) — expected when many students hit the same popular slot at once — and by default keeps retrying silently for up to 2 minutes before giving up (confirmed in the MongoDB Node driver source). Left unbounded, a "losing" request under heavy contention would hang for up to 2 minutes instead of failing fast. `bookSlot` passes `{ timeoutMS: 5000 }`, so a request that can't resolve contention within 5s now throws a `MongoOperationTimeoutError`, mapped to a `503 BOOKING_CONTENTION_TIMEOUT` (see [api-spec.md](api-spec.md)) — safe to retry, and a normal (uncontended) booking is nowhere near this bound. See [ADR 0003](architecture-decision-record/0003-atomic-transactional-booking.md).

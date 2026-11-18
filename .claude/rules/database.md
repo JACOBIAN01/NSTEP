@@ -18,6 +18,7 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 - Sync failure records (`sync_failures`)
 - Schedule locks (`schedule_locks`) — the per-student, per-quarter-hour claims that make cross-admin time overlap a real database conflict
 - Per-admin settings (`admin_settings`) — currently just each admin's own Meet link
+- Attendance mirror (`evaluation_attendance`) and its refresh claim (`mirror_refreshes`) — a copy of the Sheet's attendance cells that serves the polled slot list and answers for a booking when Sheets cannot; the Sheet stays authoritative whenever it can be read
 - Marks release/hold flags (`marks_release`) — one per (student, evaluation), layered on top of the Sheets-authoritative marks below rather than a copy of them; being written to the sheet and being visible to the student are two separate, independently-controlled facts
 
 **Google Sheets** stores admin-managed, low-write-volume data across four tabs:
