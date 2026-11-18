@@ -10,6 +10,8 @@ import {
   IST_OFFSET_MINUTES,
   MINUTES_PER_STUDENT,
   SLOT_CAPACITY,
+  SLOT_MINUTES,
+  seatsFor,
 } from '../../src/services/vivaSchedule.js'
 
 test('an hour divided by the slot capacity gives each student twelve minutes', () => {
@@ -210,4 +212,23 @@ test('hasSlotStarted treats an unparseable date as not started rather than throw
   const { hasSlotStarted } = await import('../../src/services/vivaSchedule.js')
 
   assert.equal(hasSlotStarted({ date: 'nonsense', startHour: 10 }), false)
+})
+
+test('a slot has its capacity in seats, or more if it already holds more', () => {
+  assert.equal(seatsFor(0), SLOT_CAPACITY)
+  assert.equal(seatsFor(SLOT_CAPACITY), SLOT_CAPACITY)
+  assert.equal(seatsFor(SLOT_CAPACITY + 1), SLOT_CAPACITY + 1)
+})
+
+test('a slot holding more than today\'s capacity still fits everyone inside its hour', () => {
+  const start = 10 * 60
+  const bookings = Array.from({ length: SLOT_CAPACITY + 1 }, (_, i) => ({
+    _id: String(i),
+    bookedAt: new Date(2026, 0, 1, 9, i),
+  }))
+
+  const windows = assignVivaWindows(start, bookings)
+
+  assert.equal(windows.at(-1).viva.endMinutes, start + SLOT_MINUTES)
+  assert.equal(windows[0].viva.endMinutes - windows[0].viva.startMinutes, SLOT_MINUTES / bookings.length)
 })

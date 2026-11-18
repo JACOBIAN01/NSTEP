@@ -13,19 +13,28 @@ export const SLOT_MINUTES = 60
 export const MINUTES_PER_STUDENT = SLOT_MINUTES / SLOT_CAPACITY
 
 /**
+ * How many seats a slot holding `bookedCount` students really has. Normally the
+ * capacity, but a slot filled under an earlier, higher cap keeps every student
+ * it already holds, so its seats are never reported as fewer than its bookings.
+ */
+export function seatsFor(bookedCount) {
+  return Math.max(SLOT_CAPACITY, bookedCount)
+}
+
+/**
  * Returns the viva window for the student at `position` (zero-based) in a slot
  * beginning `slotStart` minutes past midnight IST — use `slotStartMinutes()` to
  * get that from a slot, since a slot can start at 10:15 as easily as at 10:00.
  */
-export function vivaWindowFor(slotStart, position) {
-  const startMinutes = slotStart + position * MINUTES_PER_STUDENT
+export function vivaWindowFor(slotStart, position, minutesPerStudent = MINUTES_PER_STUDENT) {
+  const startMinutes = slotStart + position * minutesPerStudent
 
   return {
     position,
     startMinutes,
-    endMinutes: startMinutes + MINUTES_PER_STUDENT,
+    endMinutes: startMinutes + minutesPerStudent,
     startLabel: formatMinutes(startMinutes),
-    endLabel: formatMinutes(startMinutes + MINUTES_PER_STUDENT),
+    endLabel: formatMinutes(startMinutes + minutesPerStudent),
   }
 }
 
@@ -109,12 +118,17 @@ function formatMinutes(totalMinutes) {
  * `bookedAt` ascending — first to book is seen first. `_id` breaks a tie so the
  * ordering is total and stable across calls even if two bookings share a
  * millisecond.
+ *
+ * The hour is shared across the slot's real seats, so a slot filled under an
+ * earlier, higher cap still fits all its students inside its hour.
  */
 export function assignVivaWindows(slotStart, bookings) {
+  const minutesPerStudent = SLOT_MINUTES / seatsFor(bookings.length)
+
   return [...bookings]
     .sort((a, b) => {
       const byTime = new Date(a.bookedAt).getTime() - new Date(b.bookedAt).getTime()
       return byTime !== 0 ? byTime : String(a._id).localeCompare(String(b._id))
     })
-    .map((booking, position) => ({ booking, viva: vivaWindowFor(slotStart, position) }))
+    .map((booking, position) => ({ booking, viva: vivaWindowFor(slotStart, position, minutesPerStudent) }))
 }
