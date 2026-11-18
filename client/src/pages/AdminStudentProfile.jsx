@@ -1,7 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { Button } from '../components/Button'
-import { LoadingState } from '../components/LoadingState'
+import { ProfileSkeleton } from '../components/PageSkeletons'
 import { EmptyState } from '../components/EmptyState'
 import { StudentProfileView } from '../components/StudentProfileView'
 import { Alert } from '../components/Alert'
@@ -13,7 +13,7 @@ export function AdminStudentProfile() {
   const { loading, profile, error } = useProfileFetch(`/admin/students/${userId}`)
 
   if (loading) {
-    return <LoadingState label="Loading student profile..." />
+    return <ProfileSkeleton label="Loading student profile..." withAction />
   }
 
   return (

@@ -1,7 +1,12 @@
 // A placeholder for content still loading. Decorative, so it is hidden from
 // assistive technology; PageSkeleton announces what is loading instead.
 export function Skeleton({ className = '' }) {
-  return <span aria-hidden="true" className={`block animate-pulse rounded-control bg-surface-subtle ${className}`} />
+  return (
+    <span
+      aria-hidden="true"
+      className={`block animate-pulse rounded-control bg-surface-subtle ${className}`}
+    />
+  )
 }
 
 export function SkeletonHeader({ withAction = false }) {

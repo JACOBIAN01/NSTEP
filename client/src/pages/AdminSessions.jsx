@@ -6,7 +6,7 @@ import { Badge } from '../components/Badge'
 import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
-import { LoadingState } from '../components/LoadingState'
+import { SessionsSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes, formatOccupancy, SLOT_CAPACITY } from '../lib/format'
 import { useTicker } from '../lib/useTicker'
@@ -131,7 +131,7 @@ export function AdminSessions() {
   )
 
   if (loading) {
-    return <LoadingState label="Loading sessions..." />
+    return <SessionsSkeleton />
   }
 
   const filtering = date !== ALL_DATES || query.trim() !== ''

@@ -6,7 +6,7 @@ import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
-import { LoadingState } from '../components/LoadingState'
+import { RosterSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { formatSlotRange, formatBookedAt, MINUTES_PER_STUDENT } from '../lib/format'
 import { useTicker } from '../lib/useTicker'
@@ -561,7 +561,7 @@ export function AdminSlotRoster() {
   }
 
   if (state.loading) {
-    return <LoadingState label="Loading slot details..." />
+    return <RosterSkeleton />
   }
 
   return (
