@@ -6,7 +6,7 @@ import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
-import { LoadingState } from '../components/LoadingState'
+import { BookSlotSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { formatDate, formatSlotTimes, formatOccupancy } from '../lib/format'
 import { bookingHintFor } from '../lib/bookingHint'
@@ -66,7 +66,7 @@ export function BookSlot() {
     : dateGroups
 
   if (loading) {
-    return <LoadingState label="Loading slots..." />
+    return <BookSlotSkeleton />
   }
 
   const visibleSlotCount = visibleGroups.reduce((sum, group) => sum + group.slots.length, 0)

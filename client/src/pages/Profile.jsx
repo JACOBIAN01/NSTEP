@@ -1,5 +1,5 @@
 import { PageHeader } from '../components/PageHeader'
-import { LoadingState } from '../components/LoadingState'
+import { ProfileSkeleton } from '../components/PageSkeletons'
 import { EmptyState } from '../components/EmptyState'
 import { StudentProfileView } from '../components/StudentProfileView'
 import { Alert } from '../components/Alert'
@@ -9,7 +9,7 @@ export function Profile() {
   const { loading, profile, error } = useProfileFetch('/students/me')
 
   if (loading) {
-    return <LoadingState label="Loading your profile..." />
+    return <ProfileSkeleton label="Loading your profile..." />
   }
 
   return (
