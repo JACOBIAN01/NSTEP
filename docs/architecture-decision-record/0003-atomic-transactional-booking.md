@@ -3,13 +3,13 @@
 Status: Accepted
 
 ## Context
-The hard cap of 5 students per slot must hold under real concurrency — a release can draw 100+ near-simultaneous booking attempts against the same popular slot. A read-then-write approach (read `bookedCount`, check `< 5` in application code, then insert) is a classic race: two requests can both read "4 booked", both decide to proceed, and both insert, producing 6.
+The hard cap of 4 students (originally 5) per slot must hold under real concurrency — a release can draw 100+ near-simultaneous booking attempts against the same popular slot. A read-then-write approach (read `bookedCount`, check `< 4` in application code, then insert) is a classic race: two requests can both read "3 booked", both decide to proceed, and both insert, producing 5.
 
 ## Decision
 Enforce the cap as a single atomic conditional database operation, not application logic:
 ```js
 Slot.findOneAndUpdate(
-  { _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: 5 } },
+  { _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: 4 } },
   { $inc: { bookedCount: 1 } },
 )
 ```

@@ -15,7 +15,7 @@ Full endpoint-by-endpoint request/response detail lives in [api-spec.md](api-spe
 ## Request flow: booking
 1. Student hits `POST /api/bookings` with `{ slotId }` (auth via JWT cookie → studentUsername).
 2. `bookingService.bookSlot` runs inside a MongoDB transaction, bounded by `timeoutMS: 5000` (see below):
-   a. `Slot.findOneAndUpdate({ _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: 5 } }, { $inc: { bookedCount: 1 } })` — atomic gate. Returns null → reject as FULL or NOT_OPEN.
+   a. `Slot.findOneAndUpdate({ _id: slotId, isOpenByAdmin: true, bookedCount: { $lt: 4 } }, { $inc: { bookedCount: 1 } })` — atomic gate. Returns null → reject as FULL or NOT_OPEN.
    b. `Booking.create({ slotId, studentUsername, bookedAt })` — unique index on `(slotId, studentUsername)` blocks double-booking. If this throws a duplicate-key error, the transaction aborts and step (a)'s increment is rolled back automatically.
 3. Transaction commits → response returned to student immediately.
 4. **After** commit (not inside it, not blocking the response): fire-and-forget call to `sheetsSyncService.appendBookingLog(...)`. On failure, write a row to the `sync_failures` Mongo collection instead of throwing; a scheduled retry job (Vercel Cron) drains that collection later (see below). A Sheets outage can never fail, slow, or lose a booking.

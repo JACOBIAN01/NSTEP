@@ -278,7 +278,7 @@ Business rules belong on the backend, enforced regardless of what the frontend s
 ```text
 1. Students log in with admin-provided credentials only — no self-signup.
 2. Nothing is bookable unless admin has explicitly set isOpenByAdmin: true.
-3. A slot can never exceed 5 booked students, including under concurrent requests.
+3. A booking can never take a slot above 4 students, including under concurrent requests.
 4. A student cannot book the same slot twice.
 5. Booking on an empty slot creates the active booking; booking an under-capacity slot joins it — never creates a duplicate slot.
 6. Capacity checks must be a single atomic conditional DB operation, never a separate read-then-write.
@@ -498,7 +498,7 @@ Do not add dependencies for trivial functionality.
 Prioritize testing for:
 
 * Booking business rules (empty slot, join under-capacity, reject full, reject unopened, reject double-booking)
-* Concurrency safety (parallel requests against one slot never exceed 5)
+* Concurrency safety (parallel requests against one slot never exceed 4)
 * Authorization (student vs admin route access)
 * Validation
 * Booking ownership (a student cannot act on another student's booking)

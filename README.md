@@ -21,7 +21,7 @@ No self-signup. No client-trusted state. No bookings lost if a third-party API b
 
 ## Why this exists
 
-Slot release produces a surge in demand rather than a gradual trickle. When an administrator opens a new batch of slots, every student competes for one of five seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
+Slot release produces a surge in demand rather than a gradual trickle. When an administrator opens a new batch of slots, every student competes for one of four seats in the most popular hour. The system is designed around that single moment of contention; every other component, including authentication, admin configuration, and the Sheets integration, is deliberately kept simple by comparison.
 
 ## Impact
 
@@ -29,12 +29,12 @@ This system has not yet run its first live cohort in production, so the figures 
 
 **Scale it's designed for:**
 
-- **300+ students per release batch**, into slots capped at 5 students each on quarter-hour granularity — at least 60 concurrent slot-hours generated and tracked with zero manual bookkeeping per batch released.
-- **20 simultaneous booking attempts fired at a single slot, with exactly 5 ever committed** — the literal assertion in [`bookingService.concurrency.test.js`](server/tests/unit/bookingService.concurrency.test.js), not a rounder number chosen to sound better: it's what the capacity gate is actually run against on every test invocation.
+- **300+ students per release batch**, into slots capped at 4 students each on quarter-hour granularity — at least 75 concurrent slot-hours generated and tracked with zero manual bookkeeping per batch released.
+- **20 simultaneous booking attempts fired at a single slot, with exactly 4 ever committed** — the literal assertion in [`bookingService.concurrency.test.js`](server/tests/unit/bookingService.concurrency.test.js), not a rounder number chosen to sound better: it's what the capacity gate is actually run against on every test invocation.
 
 **Projected admin time reclaimed per release batch** — this is a first-of-its-kind tool here, with no predecessor to benchmark against, so the estimate is built from first principles rather than a before/after measurement:
 
-- Manually placing 300+ students into capacity-5 slots by hand — updating a shared sheet, catching double-claims, confirming each student individually — runs to roughly 4 minutes of admin attention per student, or **~20 hours of manual coordination per batch**.
+- Manually placing 300+ students into capacity-4 slots by hand — updating a shared sheet, catching double-claims, confirming each student individually — runs to roughly 4 minutes of admin attention per student, or **~20 hours of manual coordination per batch**.
 - Self-service booking replaces that entire step with one `POST /admin/slots/release` call, done in under a minute — an estimated **~20 admin-hours reclaimed per batch**, every batch.
 - At a conservative 3 release batches a semester, that's **~60 admin-hours a semester** for a single admin — and because the system supports multiple admins operating independently and concurrently (see "Multi-admin isolation" under [Engineering highlights](#engineering-highlights) below), the reclaimed time scales with headcount rather than being capped at one admin's calendar.
 
@@ -59,7 +59,7 @@ The engineering standard each phase is held to is written down once and applied 
 
 The parts of this codebase most worth reading first:
 
-- **[`bookingService.bookSlot`](server/src/services/bookingService.js)**: a single MongoDB transaction that atomically gates capacity (`bookedCount < 5`) and rejects double-booking through a unique index on `(batchId, studentUsername)`. The capacity increment is automatically rolled back if the booking insert fails, eliminating the read-then-write race window entirely. See [ADR 0003](docs/architecture-decision-record/0003-atomic-transactional-booking.md).
+- **[`bookingService.bookSlot`](server/src/services/bookingService.js)**: a single MongoDB transaction that atomically gates capacity (`bookedCount < 4`) and rejects double-booking through a unique index on `(batchId, studentUsername)`. The capacity increment is automatically rolled back if the booking insert fails, eliminating the read-then-write race window entirely. See [ADR 0003](docs/architecture-decision-record/0003-atomic-transactional-booking.md).
 - **Cross-admin overlap closed with a second unique constraint, not a read-then-compare.** Once slots are owned by independent admins, a student holding two bookings whose one-hour windows overlap is a race that spans *multiple* slot documents — snapshot isolation alone doesn't serialize it. [`ScheduleLock`](server/src/models/ScheduleLock.js) claims one row per quarter-hour tick a booking occupies, unique on `(studentUsername, date, tick)`, inserted inside the same transaction as the booking — a duplicate key aborts the whole write, capacity increment included.
 - **A reproduced concurrency defect, identified and resolved.** By default, `session.withTransaction()` silently retries a write-conflicted transaction for up to two minutes, a behavior confirmed by inspecting the MongoDB driver source after investigating intermittent test hangs. The fix applies a bounded `timeoutMS`, so a losing request now fails quickly with a typed, retryable error instead of hanging. Documented in [`architecture.md`](docs/architecture.md#bounding-the-transaction-against-contention).
 - **A fire-and-forget synchronization mechanism that cannot lose data.** Every booking is mirrored to a Google Sheet for administrative visibility, but Google Sheets is never on the critical path. A failed append is persisted to a `sync_failures` collection and drained by an hourly Vercel Cron job, so a third-party outage degrades reporting latency without ever affecting booking correctness. See [ADR 0005](docs/architecture-decision-record/0005-async-best-effort-sheets-sync.md).
@@ -169,7 +169,7 @@ cd client && npm test    # pure-logic unit suites (viva countdown, session statu
 | Suite | What it proves |
 |---|---|
 | `tests/unit/bookingService.test.js` | Every booking rule in isolation: empty slot, join under-capacity, reject full, reject not-open, reject already-booked, reject a second slot in the same release batch, allow a booking in a different batch |
-| `tests/unit/bookingService.concurrency.test.js` | Truly parallel bookings never produce more than five committed, never duplicate a student, never let two overlapping-time bookings across different admins both succeed, and `bookedCount` never drifts from actual `Booking` documents |
+| `tests/unit/bookingService.concurrency.test.js` | Truly parallel bookings never produce more than four committed, never duplicate a student, never let two overlapping-time bookings across different admins both succeed, and `bookedCount` never drifts from actual `Booking` documents |
 | `tests/unit/loginThrottle.test.js`, `scheduleLock.test.js`, `settingsService.test.js`, `studentDirectoryService.test.js`, `marksReleaseService.test.js`, `rubrics.test.js`, `vivaSchedule.test.js`, `slotService.delete.test.js`, `slotStartMinute.test.js`, `secureCompare.test.js` | Business rules for throttling, cross-admin locking, per-admin settings, marks release/hold defaults and the bulk roster action, marks writing, evaluation rubrics, viva timing, cascade deletion, and the constant-time comparison used by the cron route's bearer check |
 | `tests/integration/*.test.js` | The real Express application, booted on an ephemeral port and driven over HTTP: authentication, role guarding, the full booking flow's status codes, coverage, meet-link self-service, and an end-to-end sweep proving one admin can never read or act on another admin's slot, session, roster, or booking by id |
 

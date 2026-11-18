@@ -6,7 +6,7 @@ All work must be committed using small, meaningful commits. Never bundle a large
 Claude must never run `git push`, under any circumstances. Committing locally is fine; all pushes to any remote are done manually by the user.
 
 ## Project Overview
-A slot-booking system for students, where an admin pre-provisions login credentials and controls which one-hour slots are bookable. Students log in and book into a slot (joining an existing one if under capacity) up to a hard cap of 5 per slot. A student may hold at most one booking per admin release ("batch"), and can book again once a different batch is released.
+A slot-booking system for students, where an admin pre-provisions login credentials and controls which one-hour slots are bookable. Students log in and book into a slot (joining an existing one if under capacity) up to a hard cap of 4 per slot, so each student gets a 15-minute viva window. A student may hold at most one booking per admin release ("batch"), and can book again once a different batch is released.
 
 ## Tech Stack
 - Language/Runtime: Node.js
@@ -33,7 +33,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 4. Slots are released in admin-picked date-range batches (one `POST /admin/slots/release` call = one batch); admin controls exactly which dates and hours each batch covers.
 5. Each slot is exactly 1 hour long. It may start on any quarter hour (`:00`, `:15`, `:30`, `:45`), so two released slots can overlap — that is the admin's call, not an error.
 6. Admin controls which slots (date + hour) are open/visible to students — nothing is bookable unless admin has explicitly enabled it.
-7. Booking: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 5 students/slot; full slot shows FULL/blocked.
+7. Booking: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 4 students/slot; full slot shows FULL/blocked.
 8. A student may hold at most one booking per batch — booking a different slot in the same batch is rejected, but a student can book again once a different batch is released.
 9. All data (students, slots, bookings, admin config) is stored in a structured, normalized way — split across MongoDB collections and Google Sheets tabs (see Data Model Summary), never as one messy flat store.
 10. VIVA marks are held from a student by default once entered — an admin must explicitly release each evaluation (Mid-Point and Final separately) before that student sees it. The admin always sees the true marks regardless of hold state.
@@ -57,7 +57,7 @@ Full schema: [docs/data-model.md](docs/data-model.md). Decision rationale: [docs
 ## Do NOT
 - Do NOT bundle multiple unrelated changes, or a large chunk of work, into a single commit — commit small, logical, meaningful units as you go.
 - Do NOT run `git push` (or any command that pushes to a remote) for any reason — the user pushes manually, always.
-- Do NOT let a slot's `bookedCount` exceed 5 under any circumstance, including concurrent requests — capacity checks must be atomic (a single conditional DB operation), never a separate read-then-write.
+- Do NOT let a booking take a slot's `bookedCount` above 4 under any circumstance, including concurrent requests — capacity checks must be atomic (a single conditional DB operation), never a separate read-then-write.
 - Do NOT allow booking on a slot the admin has not explicitly opened (`isOpenByAdmin: true`), checked server-side on every write — never trust a client-side filtered list.
 - Do NOT allow a student to hold more than one booking per batch (this also blocks booking the same slot twice, since a slot's batch never changes) — enforced via a unique index on `(batchId, studentUsername)`, not just an application-level check.
 - Do NOT lose or block a booking because of a Google Sheets failure, timeout, or rate limit — the Sheets sync is async and best-effort; MongoDB is the sole source of truth for bookings.

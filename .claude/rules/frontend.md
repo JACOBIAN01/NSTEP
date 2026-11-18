@@ -253,7 +253,7 @@ Tables should have clear headers, readable spacing, appropriate alignment, and u
 Slot information should prioritize what a student or admin needs to decide/act:
 
 * Date and hour
-* Current capacity (`bookedCount`/5)
+* Current capacity (`bookedCount`/4)
 * Status: OPEN / FULL / CLOSED (text + color, never color alone)
 * Book action (student) or open/close toggle (admin)
 
