@@ -5,7 +5,7 @@ Status: Accepted
 ## Context
 The original brief specified a single Excel (.xlsx) file as the datastore. Two constraints made that unworkable:
 - Deployment target is Vercel (serverless) — there is no persistent local filesystem, so a local .xlsx file cannot survive across function invocations or redeploys.
-- Expected concurrency is 100+ students booking at once — enforcing the 5-student-per-slot cap correctly requires atomic writes, which a flat file (or the Google Sheets API) cannot safely provide at that scale.
+- Expected concurrency is 100+ students booking at once — enforcing the per-slot student cap correctly requires atomic writes, which a flat file (or the Google Sheets API) cannot safely provide at that scale.
 
 ## Decision
 Split storage by entity rather than mirroring everything into both stores:

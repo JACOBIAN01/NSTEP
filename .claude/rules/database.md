@@ -299,7 +299,7 @@ There are exactly two deletion paths, both explicit admin actions. `slotService.
 * Each deleted booking's `schedule_locks` rows are removed **in the same transaction** too (`deleteMany({ bookingId: { $in: ... } })`), or the freed ticks would stay claimed and block a legitimate future booking at that time.
 * The `BookingLog` sheet rows are removed too, but **outside** the transaction, best-effort, after it commits. The mirror is not authoritative, so a Sheets failure there is logged and ignored — it must never fail a committed deletion (see [backend.md](backend.md) rule 17).
 
-`bookingService.removeBooking` (`DELETE /api/admin/bookings/:id`) is the narrower one: it drops **one** student while the slot survives, so correcting a mistaken booking no longer destroys four others. Same shape, with one addition:
+`bookingService.removeBooking` (`DELETE /api/admin/bookings/:id`) is the narrower one: it drops **one** student while the slot survives, so correcting a mistaken booking no longer destroys the others. Same shape, with one addition:
 
 * `bookedCount` **must** be decremented atomically, in the same transaction as the booking delete — never two separate writes — because here the slot document survives. Guard the update with `bookedCount: { $gt: 0 }`: the schema's `min: 0` is a document validator and does not apply to an `updateOne`, so nothing else stops a double removal driving the count negative.
 * The removed booking's `schedule_locks` rows are freed in the same transaction, same reason as the deletion path above.

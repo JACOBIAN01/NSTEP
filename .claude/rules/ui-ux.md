@@ -292,7 +292,7 @@ Use the `Badge` component. Its tones map to the states the app actually has:
 | Tone | Label used | Where |
 |---|---|---|
 | `open` | Open | Slot is open and under capacity |
-| `full` | Full | Slot is at the 5-student cap |
+| `full` | Full | Slot is at the 4-student cap |
 | `closed` | Closed / Unavailable | Admin has closed it, its start time has passed, or the student already booked elsewhere in the release |
 | `booked` | Booked / Confirmed | The student's own booking |
 | `danger` | — | Available for error states |
