@@ -22,7 +22,7 @@ Base path: `/api`. All request/response bodies are JSON. All endpoints are serve
 | `FORBIDDEN` | 403 | Authenticated, but the wrong role for this route |
 | `NOT_FOUND` | 404 | Referenced slot does not exist |
 | `NOT_OPEN` | 400 | Booking attempted on a slot the admin hasn't opened |
-| `FULL` | 409 | Booking attempted on a slot already at 5/5 |
+| `FULL` | 409 | Booking attempted on a slot already at 4/4 |
 | `ALREADY_BOOKED` | 409 | Student already has a booking in this slot's release batch (the same slot, or a different one in the same batch) |
 | `BOOKING_CONTENTION_TIMEOUT` | 503 | The booking transaction couldn't resolve write contention on this slot within its timeout — safe to retry (see [ADR 0003](architecture-decision-record/0003-atomic-transactional-booking.md)) |
 | `INTERNAL_ERROR` | 500 | Unexpected server error (never exposes internal detail) |
@@ -97,9 +97,9 @@ Success — `200`:
 ```
 Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin`, `batchId` and `adminUsername` are intentionally not exposed to this endpoint — `adminName` is, so a student can tell one admin's sessions apart from another's when several are open at once. `evaluationId` (`"midPoint"` | `"final"` | `null`) is exposed so the client can label a makeup-batch slot.
 
-`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"closed"` (the slot's start instant has passed — derived from its date and start time on every call, never stored, and independent of `isOpenByAdmin`; `POST /bookings` rejects it with `400 NOT_OPEN`), which beats `"blockedByOtherBooking"` (they hold a different booking in this slot's release batch, this slot's time overlaps a booking they hold under *any* admin — see `schedule_locks` in [data-model.md](data-model.md) — or they already hold a *pending* booking for this same evaluation in a different batch), which beats `"alreadyEvaluated"` (this slot carries an `evaluationId` and the student's Sheets attendance cell for it already holds a value — `Present` or `Absent` — checked live on every call; see "Evaluation-gated makeup batches" in [data-model.md](data-model.md)), which beats `"full"` (`bookedCount` at 5), which beats `"open"`. The client never has to infer bookability itself.
+`status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"closed"` (the slot's start instant has passed — derived from its date and start time on every call, never stored, and independent of `isOpenByAdmin`; `POST /bookings` rejects it with `400 NOT_OPEN`), which beats `"blockedByOtherBooking"` (they hold a different booking in this slot's release batch, this slot's time overlaps a booking they hold under *any* admin — see `schedule_locks` in [data-model.md](data-model.md) — or they already hold a *pending* booking for this same evaluation in a different batch), which beats `"alreadyEvaluated"` (this slot carries an `evaluationId` and the student's Sheets attendance cell for it already holds a value — `Present` or `Absent` — read from the Mongo mirror, so it can lag the sheet by up to a minute; see "Evaluation-gated makeup batches" in [data-model.md](data-model.md)), which beats `"full"` (`bookedCount` at 4 or more), which beats `"open"`. The client never has to infer bookability itself.
 
-If the live Sheets attendance check itself fails (timeout, quota, bad response), every gated slot in the response fails closed to `"alreadyEvaluated"` rather than `"open"`; every ungated slot is unaffected and lists normally.
+Only slots dated today or later are returned. The list never depends on Sheets being available: a failed mirror refresh is logged and the last mirrored attendance is used.
 
 Errors: `UNAUTHENTICATED` (401).
 
@@ -162,7 +162,7 @@ Success — `200`:
 }
 ```
 
-`viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 5-student cap gives 12 minutes each, assigned in `bookedAt` order. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
+`viva` is each student's own window inside the shared hour: the slot's 60 minutes divided by the 4-student cap gives 15 minutes each, assigned in `bookedAt` order. A past slot that holds five students from the earlier cap keeps 12-minute windows, so everyone still fits inside its hour. It is derived on every read, never stored — nothing can reorder a slot's bookings, because the only removal path deletes the slot and every booking on it together. `viva` is `null` if the booking's slot has been deleted.
 
 `startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same window as absolute instants, for the client's countdown. `now` is the server's clock at the moment of the response — the client holds the offset it implies, so a browser whose own clock is wrong still counts down to the right moment.
 
@@ -360,7 +360,7 @@ The audit doc, the booking delete, an **atomic** `bookedCount` decrement, and th
 
 Removing frees that student's `(batchId, studentUsername)` key, so they can immediately book another slot in the same release. That is the purpose of the endpoint, not a side effect.
 
-**It also compacts the session.** Viva windows are derived from booking order, so every student behind the removed one moves twelve minutes earlier. Those students may already have been shown their old time, so the admin UI warns how many are affected before confirming.
+**It also compacts the session.** Viva windows are derived from booking order, so every student behind the removed one moves fifteen minutes earlier. Those students may already have been shown their old time, so the admin UI warns how many are affected before confirming.
 
 Success — `200`: `{ "success": true, "bookingId": "...", "studentUsername": "1777481", "slotId": "..." }`.
 
@@ -447,7 +447,7 @@ Success — `200`:
 }
 ```
 
-`startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same twelve-minute window as absolute instants, and `now` is the server's clock at the moment of the response. Together they let the page tint each student's card by whether their window is `Ongoing`, `Next` or `Done`, without trusting the browser's clock.
+`startLabel`/`endLabel` are IST wall-clock strings for display; `startsAt`/`endsAt` are the same viva window as absolute instants, and `now` is the server's clock at the moment of the response. Together they let the page tint each student's card by whether their window is `Ongoing`, `Next` or `Done`, without trusting the browser's clock.
 
 `evaluationId` is the booking's own field (`null` for an ungated booking) — non-null is what the admin UI uses to decide whether "Free for Rebooking" (`PATCH /api/admin/bookings/:id/free-evaluation`, above) applies to that student.
 
@@ -564,7 +564,7 @@ Every slot with bookings that belongs to the calling admin, with the students in
 
 Auth: admin role required.
 
-Grouped by slot rather than listed per booking, because a slot is what an examiner runs: up to five students share one hour, one roster and one marks form, so five bookings are one unit of work. This replaced a flat `GET /api/admin/bookings`, which produced up to five near-identical rows per session whose links all led to the same page.
+Grouped by slot rather than listed per booking, because a slot is what an examiner runs: up to four students share one hour, one roster and one marks form, so those bookings are one unit of work. This replaced a flat `GET /api/admin/bookings`, which produced several near-identical rows per session whose links all led to the same page.
 
 Success — `200`:
 ```json

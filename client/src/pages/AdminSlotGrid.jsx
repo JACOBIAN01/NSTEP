@@ -9,7 +9,14 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
 import { useTicker } from '../lib/useTicker'
-import { formatDate, formatSlotTimes, formatTime, START_TIME_OPTIONS, SLOT_CAPACITY } from '../lib/format'
+import {
+  formatDate,
+  formatSlotTimes,
+  formatTime,
+  formatOccupancy,
+  START_TIME_OPTIONS,
+  SLOT_CAPACITY,
+} from '../lib/format'
 
 // Mirrors the server's cap in slotService.js — kept in sync manually since the
 // two run in different runtimes and this is purely UI guardrail, not a source
@@ -529,7 +536,7 @@ export function AdminSlotGrid() {
                         {formatSlotTimes(slot)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
-                        {slot.bookedCount}/{SLOT_CAPACITY}
+                        {formatOccupancy(slot.bookedCount)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">{evaluationLabel ?? '—'}</td>
                       <td className="px-4 py-3">

@@ -8,7 +8,7 @@ import { Card } from '../components/Card'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatDate, formatSlotTimes, SLOT_CAPACITY } from '../lib/format'
+import { formatDate, formatSlotTimes, formatOccupancy, SLOT_CAPACITY } from '../lib/format'
 import { useTicker } from '../lib/useTicker'
 import {
   statusesFor,
@@ -280,12 +280,12 @@ export function AdminSessions() {
                                 <>
                                   <Badge tone="closed">Closed</Badge>
                                   <span className="text-xs text-ink-muted">
-                                    {session.studentCount}/{SLOT_CAPACITY}
+                                    {formatOccupancy(session.studentCount)}
                                   </span>
                                 </>
                               ) : (
                                 <Badge tone={session.studentCount >= SLOT_CAPACITY ? 'full' : 'booked'}>
-                                  {session.studentCount}/{SLOT_CAPACITY}
+                                  {formatOccupancy(session.studentCount)}
                                 </Badge>
                               )}
                               <span className="text-ink">

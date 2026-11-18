@@ -42,6 +42,10 @@ export function StudentSlotsProvider({ children }) {
 
   useEffect(() => {
     const id = setInterval(() => {
+      // A tab nobody is looking at has no one to tell about new slots, and
+      // every student leaving one open would otherwise keep polling all day.
+      if (document.hidden) return
+
       fetchSlots()
         .then((groups) => {
           const count = countNewSlots(groups, knownIdsRef.current)

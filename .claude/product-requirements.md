@@ -7,7 +7,7 @@
 4. Slots are released in admin-picked date-range batches (one release action = one batch, covering explicit dates and hours the admin chose that call); admin controls exactly which dates and hours each batch covers.
 5. Each slot is exactly 1 hour long.
 6. Admin controls which slots (date + hour) are open/visible to students — nothing is bookable unless admin explicitly enabled it.
-7. Booking logic: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 5 students/slot; full slot shows FULL/blocked.
+7. Booking logic: empty slot → becomes active with that student; under-capacity slot → student joins it (no new slot created); hard cap of 4 students/slot; full slot shows FULL/blocked.
 8. A student may hold at most one booking per batch — booking a different slot in the same batch is rejected, but a student can book again once a different batch is released.
 9. Timezone: IST (Asia/Kolkata) for all slot times.
 10. Slot hours are configurable by admin per release, either the same hours for every day in the range or custom hours per individual day — not hardcoded.

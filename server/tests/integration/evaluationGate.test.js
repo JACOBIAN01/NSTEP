@@ -15,6 +15,7 @@ const { Booking } = await import('../../src/models/Booking.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { EvaluationAttendance } = await import('../../src/models/EvaluationAttendance.js')
+const { MirrorRefresh } = await import('../../src/models/MirrorRefresh.js')
 
 // The seeded fixtures: a Credentials row and a matching Students directory row,
 // both written by scripts/setupSheets.js.
@@ -50,6 +51,7 @@ beforeEach(async () => {
   await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
   await EvaluationAttendance.deleteMany({})
+  await MirrorRefresh.deleteMany({})
   // Every test starts from a genuinely unmarked sheet row — otherwise a
   // previous test's Present/Absent write would leak into the next test's
   // "unmarked" assumption, since nothing else in this file resets the sheet.
@@ -70,6 +72,7 @@ after(async () => {
   await ScheduleLock.deleteMany({})
   await SyncFailure.deleteMany({})
   await EvaluationAttendance.deleteMany({})
+  await MirrorRefresh.deleteMany({})
   await server.close()
   await disconnectTestDb()
 })

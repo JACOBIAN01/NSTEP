@@ -766,7 +766,7 @@ test('a student sees their viva window on their own bookings', async () => {
   assert.equal(res.status, 200)
   assert.equal(res.data.bookings[0].viva.position, 0)
   assert.equal(res.data.bookings[0].viva.startLabel, '9:00 AM')
-  assert.equal(res.data.bookings[0].viva.endLabel, '9:12 AM')
+  assert.equal(res.data.bookings[0].viva.endLabel, '9:15 AM')
 })
 
 test('the session list collapses a shared slot into one entry with every student', async () => {

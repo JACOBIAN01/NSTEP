@@ -43,10 +43,19 @@ export function formatSlotRange(slot) {
   return `${formatDate(slot.date)}, ${formatSlotTimes(slot)}`
 }
 
-// Mirrors the server's cap (Slot.bookedCount's max, and slotService's own
-// SLOT_CAPACITY) — kept in sync manually since the two run in different
-// runtimes and this is purely a UI guardrail, not a source of truth.
-export const SLOT_CAPACITY = 5
+// Mirrors the server's SLOT_CAPACITY (vivaSchedule.js) — kept in sync manually
+// since the two run in different runtimes and this is purely a UI guardrail,
+// not a source of truth.
+export const SLOT_CAPACITY = 4
+
+// A slot is one hour shared equally between its seats.
+export const MINUTES_PER_STUDENT = 60 / SLOT_CAPACITY
+
+// "3/4". A slot filled under an earlier, higher cap reads as full ("5/5")
+// rather than as impossibly over capacity ("5/4").
+export function formatOccupancy(bookedCount) {
+  return `${bookedCount}/${Math.max(SLOT_CAPACITY, bookedCount)}`
+}
 
 // Quarter-hour start times an admin can release. Vivas run 10 AM to 7 PM —
 // 19:00 is the last valid start, still ending within the day at 8 PM — the

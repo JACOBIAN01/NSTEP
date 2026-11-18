@@ -18,6 +18,7 @@ The datastore is split by entity across MongoDB and Google Sheets (see [ADR 0001
 - Sync failure records (`sync_failures`)
 - Schedule locks (`schedule_locks`) — the per-student, per-quarter-hour claims that make cross-admin time overlap a real database conflict
 - Per-admin settings (`admin_settings`) — currently just each admin's own Meet link
+- Attendance mirror (`evaluation_attendance`) and its refresh claim (`mirror_refreshes`) — a copy of the Sheet's attendance cells that serves the polled slot list and answers for a booking when Sheets cannot; the Sheet stays authoritative whenever it can be read
 - Marks release/hold flags (`marks_release`) — one per (student, evaluation), layered on top of the Sheets-authoritative marks below rather than a copy of them; being written to the sheet and being visible to the student are two separate, independently-controlled facts
 
 **Google Sheets** stores admin-managed, low-write-volume data across four tabs:
@@ -83,7 +84,7 @@ Is this slot currently open for booking?
 
 Database constraints and application logic must work together to protect the core business rules:
 
-* A slot's `bookedCount` must never exceed 5.
+* A booking must never take a slot's `bookedCount` above 4. Slots filled under the earlier cap of 5 keep their students: they count as full, keep their 12-minute windows, and Coverage counts their five seats.
 * A slot is not bookable unless `isOpenByAdmin: true`.
 * A student cannot hold more than one booking per release batch (which also covers "cannot book the same slot twice," since a slot's batch never changes).
 * `bookedCount` must always stay consistent with the actual number of `Booking` documents for that slot (see rule 6 on atomic operations).
@@ -192,8 +193,8 @@ A slot's effective status is derived, not stored as a separate free-text field:
 Not yet generated   → no slot document exists for that date+hour
 Closed              → isOpenByAdmin: false
 Closed (by time)    → the slot's start instant has passed, whatever isOpenByAdmin says
-Open                → isOpenByAdmin: true, bookedCount < 5
-Full                → isOpenByAdmin: true, bookedCount === 5
+Open                → isOpenByAdmin: true, bookedCount < 4
+Full                → isOpenByAdmin: true, bookedCount >= 4
 ```
 
 Closed-by-time is computed on every read (`hasSlotStarted` in `vivaSchedule.js`) and enforced in `bookSlot`; nothing is stored and `isOpenByAdmin` is never overwritten, so there is no cron to lag behind.
@@ -258,11 +259,11 @@ A booking should always be traceable to the correct slot and student. Do not cre
 
 ## 17. Atomic Operations
 
-The booking write is the one place a MongoDB transaction is required: the capacity-gated `Slot.findOneAndUpdate` (checking `bookedCount < 5` and `isOpenByAdmin: true`, then `$inc`) and the `Booking.create` insert must commit or abort together.
+The booking write is the one place a MongoDB transaction is required: the capacity-gated `Slot.findOneAndUpdate` (checking `bookedCount < 4` and `isOpenByAdmin: true`, then `$inc`) and the `Booking.create` insert must commit or abort together.
 
 ```text
 session.startTransaction()
-  Slot.findOneAndUpdate({ _id, isOpenByAdmin: true, bookedCount: { $lt: 5 } }, { $inc: { bookedCount: 1 } })
+  Slot.findOneAndUpdate({ _id, isOpenByAdmin: true, bookedCount: { $lt: 4 } }, { $inc: { bookedCount: 1 } })
   Booking.create({ slotId, studentUsername, batchId, bookedAt })
 session.commitTransaction()
 ```
@@ -299,11 +300,11 @@ There are exactly two deletion paths, both explicit admin actions. `slotService.
 * Each deleted booking's `schedule_locks` rows are removed **in the same transaction** too (`deleteMany({ bookingId: { $in: ... } })`), or the freed ticks would stay claimed and block a legitimate future booking at that time.
 * The `BookingLog` sheet rows are removed too, but **outside** the transaction, best-effort, after it commits. The mirror is not authoritative, so a Sheets failure there is logged and ignored — it must never fail a committed deletion (see [backend.md](backend.md) rule 17).
 
-`bookingService.removeBooking` (`DELETE /api/admin/bookings/:id`) is the narrower one: it drops **one** student while the slot survives, so correcting a mistaken booking no longer destroys four others. Same shape, with one addition:
+`bookingService.removeBooking` (`DELETE /api/admin/bookings/:id`) is the narrower one: it drops **one** student while the slot survives, so correcting a mistaken booking no longer destroys the others. Same shape, with one addition:
 
 * `bookedCount` **must** be decremented atomically, in the same transaction as the booking delete — never two separate writes — because here the slot document survives. Guard the update with `bookedCount: { $gt: 0 }`: the schema's `min: 0` is a document validator and does not apply to an `updateOne`, so nothing else stops a double removal driving the count negative.
 * The removed booking's `schedule_locks` rows are freed in the same transaction, same reason as the deletion path above.
-* Removing one student **compacts the session**: viva windows are derived from booking order, so every student behind them moves twelve minutes earlier. That is accepted rather than prevented — the windows stay derived and the student portal always shows the live time — but the admin is told how many students move before confirming, because they may already have been given their old time.
+* Removing one student **compacts the session**: viva windows are derived from booking order, so every student behind them moves fifteen minutes earlier. That is accepted rather than prevented — the windows stay derived and the student portal always shows the live time — but the admin is told how many students move before confirming, because they may already have been given their old time.
 
 Student-initiated booking cancellation remains out of scope for v1 (see [.claude/product-requirements.md](../product-requirements.md)) — only the admin can remove a booking.
 
@@ -377,7 +378,7 @@ Never hardcode connection strings, and never commit real credentials for the Mon
 Database-related tests should prioritize:
 
 * Booking creation under the capacity cap
-* Concurrency: parallel booking attempts on one slot never exceed 5, and never create a duplicate `(batchId, studentUsername)` pair
+* Concurrency: parallel booking attempts on one slot never exceed 4, and never create a duplicate `(batchId, studentUsername)` pair
 * Rejection of bookings on unopened slots
 * `bookedCount` staying consistent with actual `Booking` document counts after concurrent writes
 * Invalid input handling

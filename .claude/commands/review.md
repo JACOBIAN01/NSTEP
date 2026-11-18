@@ -1,6 +1,6 @@
 Review the current diff against this project's non-negotiable invariants for the Student Slot Booking System. For each invariant, check the changed code and report any violation with file:line.
 
-1. **No overbooking**: a slot must never end up with more than 5 students, even under concurrent requests. Any booking write must be atomic (e.g. a single conditional update keyed on current count < 5), never a read-then-write pair of separate operations.
+1. **No overbooking**: a slot must never end up with more than 4 students, even under concurrent requests. Any booking write must be atomic (e.g. a single conditional update keyed on current count < 4), never a read-then-write pair of separate operations.
 2. **No booking on unopened slots**: a slot must not be bookable unless `is_open_by_admin` (or equivalent) is true at the moment of the write, checked server-side as part of the same atomic operation — not just filtered out of the UI list.
 3. **No client-trusted capacity or eligibility checks**: any capacity, "is open", or "already booked" check done in the frontend/client must be re-verified server-side before committing a write. Treat all client input as untrusted.
 4. **No double-booking by the same student**: a student must not be able to end up in the same slot twice (e.g. via a unique index or equivalent constraint on (slot, student), not just an application-level check).

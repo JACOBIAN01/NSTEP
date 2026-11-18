@@ -9,6 +9,7 @@ const { Booking } = await import('../../src/models/Booking.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
+const { SLOT_CAPACITY } = await import('../../src/services/vivaSchedule.js')
 
 before(connectTestDb)
 
@@ -31,7 +32,7 @@ function createSlot(overrides = {}) {
   return createSlotWith(Slot, overrides)
 }
 
-test('never books more than 5 students onto one slot under concurrent requests', async () => {
+test('never books more students than the slot capacity onto one slot under concurrent requests', async () => {
   const slot = await createSlot()
   const studentCount = 20
 
@@ -42,24 +43,24 @@ test('never books more than 5 students onto one slot under concurrent requests',
   const succeeded = results.filter((r) => r.status === 'fulfilled')
   const rejected = results.filter((r) => r.status === 'rejected')
 
-  assert.equal(succeeded.length, 5, 'exactly 5 of the concurrent requests should succeed')
-  assert.equal(rejected.length, studentCount - 5)
+  assert.equal(succeeded.length, SLOT_CAPACITY, 'exactly a full slot of the concurrent requests should succeed')
+  assert.equal(rejected.length, studentCount - SLOT_CAPACITY)
   for (const r of rejected) {
     // Under heavy write conflict on the same slot document, a losing request can
     // hit the transaction's own contention timeout (bookingService.js) instead of
-    // cleanly seeing bookedCount already at 5 — both are correct rejections; what
-    // matters is that no more than 5 ever commit (asserted below).
+    // cleanly seeing the slot already full — both are correct rejections; what
+    // matters is that no more than a full slot ever commits (asserted below).
     assert.ok(['FULL', 'BOOKING_CONTENTION_TIMEOUT'].includes(r.reason.code), `unexpected rejection code: ${r.reason.code}`)
   }
 
   const updated = await Slot.findById(slot._id)
-  assert.equal(updated.bookedCount, 5)
+  assert.equal(updated.bookedCount, SLOT_CAPACITY)
 
   const bookingCount = await Booking.countDocuments({ slotId: slot._id })
-  assert.equal(bookingCount, 5, 'bookedCount must stay consistent with actual Booking documents')
+  assert.equal(bookingCount, SLOT_CAPACITY, 'bookedCount must stay consistent with actual Booking documents')
 
   const distinctStudents = await Booking.distinct('studentUsername', { slotId: slot._id })
-  assert.equal(distinctStudents.length, 5, 'no duplicate booking rows for the same student')
+  assert.equal(distinctStudents.length, SLOT_CAPACITY, 'no duplicate booking rows for the same student')
 })
 
 test('never creates two bookings for the same student booking the same slot concurrently', async () => {

@@ -1,7 +1,11 @@
 import { Slot } from '../models/Slot.js'
 import { Booking } from '../models/Booking.js'
-import { SLOT_CAPACITY } from './vivaSchedule.js'
+import { SLOT_CAPACITY, seatsFor } from './vivaSchedule.js'
 import { listAllCredentialProfiles } from './sheetsSyncService.js'
+
+// seatsFor() as an aggregation expression: a slot filled under an earlier,
+// higher cap counts all its seats, so free seats can never go negative.
+const SEATS_IN_SLOT = { $max: [SLOT_CAPACITY, '$bookedCount'] }
 
 /**
  * Total slots and seats per calendar date, summed across every admin — the
@@ -13,16 +17,23 @@ import { listAllCredentialProfiles } from './sheetsSyncService.js'
 // adminUsername; this is the one reporting view that intentionally doesn't.
 export async function getGlobalDailyCoverage() {
   const rows = await Slot.aggregate([
-    { $group: { _id: '$date', slotCount: { $sum: 1 }, bookedCount: { $sum: '$bookedCount' } } },
+    {
+      $group: {
+        _id: '$date',
+        slotCount: { $sum: 1 },
+        seatCount: { $sum: SEATS_IN_SLOT },
+        bookedCount: { $sum: '$bookedCount' },
+      },
+    },
     { $sort: { _id: 1 } },
   ])
 
   return rows.map((row) => ({
     date: row._id,
     slotCount: row.slotCount,
-    seatCount: row.slotCount * SLOT_CAPACITY,
+    seatCount: row.seatCount,
     bookedCount: row.bookedCount,
-    seatsFree: row.slotCount * SLOT_CAPACITY - row.bookedCount,
+    seatsFree: row.seatCount - row.bookedCount,
   }))
 }
 
@@ -64,6 +75,7 @@ export async function getGlobalCoverage() {
           _id: '$adminUsername',
           adminName: { $first: '$adminName' },
           slotCount: { $sum: 1 },
+          seatCount: { $sum: SEATS_IN_SLOT },
           bookedCount: { $sum: '$bookedCount' },
         },
       },
@@ -90,14 +102,14 @@ export async function getGlobalCoverage() {
     adminUsername: row._id,
     adminName: row.adminName,
     slotCount: row.slotCount,
-    seatCount: row.slotCount * SLOT_CAPACITY,
+    seatCount: row.seatCount,
     bookedCount: row.bookedCount,
-    seatsFree: row.slotCount * SLOT_CAPACITY - row.bookedCount,
+    seatsFree: row.seatCount - row.bookedCount,
   }))
 
   return {
     slotCount: slots.length,
-    seatCount: slots.length * SLOT_CAPACITY,
+    seatCount: slots.reduce((sum, slot) => sum + seatsFor(slot.bookedCount), 0),
     seatsTaken: bookings.length,
     studentCount: profiles.size,
     bookedCount: booked.size,

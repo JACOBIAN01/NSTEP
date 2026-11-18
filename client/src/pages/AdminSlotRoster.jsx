@@ -8,7 +8,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatSlotRange, formatBookedAt } from '../lib/format'
+import { formatSlotRange, formatBookedAt, MINUTES_PER_STUDENT } from '../lib/format'
 import { useTicker } from '../lib/useTicker'
 import { statusesFor, statusTickIntervalFor, STATUS_LABELS } from '../lib/sessionStatus'
 
@@ -32,7 +32,7 @@ function scoresFromEvaluation(evaluation, criteria) {
 }
 
 // A coloured left edge rather than a tinted surface, so the number inputs keep
-// full contrast and five stacked cards do not read as a wash of colour. Every
+// full contrast and four stacked cards do not read as a wash of colour. Every
 // status carries border-l-4, so a card does not shift sideways when its status
 // changes mid-session.
 const EDGE_CLASS = {
@@ -82,8 +82,8 @@ function ConfirmRemoveDialog({ student, laterCount, removing, error, onCancel, o
           // pulls everyone behind them earlier. The admin has to know, because
           // those students have already been shown their old time.
           <p className="mt-2 text-sm text-warning">
-            {laterCount} student{laterCount === 1 ? '' : 's'} after them will move 12 minutes
-            earlier. Tell them their new time.
+            {laterCount} student{laterCount === 1 ? '' : 's'} after them will move{' '}
+            {MINUTES_PER_STUDENT} minutes earlier. Tell them their new time.
           </p>
         )}
 
@@ -458,7 +458,7 @@ export function AdminSlotRoster() {
     }
   }
 
-  // Each student's own twelve-minute window, not the slot's hour — this page is
+  // Each student's own viva window, not the slot's hour — this page is
   // about who is being examined right now. `marked` is null throughout: the
   // roster IS the marking screen, so flagging a student as unmarked here would
   // only restate what the admin is already looking at.
@@ -685,7 +685,7 @@ export function AdminSlotRoster() {
         <ConfirmRemoveDialog
           student={studentToRemove}
           // How many students sit behind them in viva order, and so will be
-          // pulled twelve minutes earlier by the removal.
+          // pulled one window earlier by the removal.
           laterCount={state.students.filter(
             (s) => s.viva.position > studentToRemove.viva.position,
           ).length}

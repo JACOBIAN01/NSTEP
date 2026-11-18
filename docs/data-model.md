@@ -148,7 +148,7 @@ A visibility flag layered on top of the Students sheet's marks columns, not a co
 Unique index: `(studentUsername, evaluationId)`. `GET /students/me` filters `evaluations` through this before responding — an unreleased evaluation comes back as `null`, identical to one that was never entered. `GET /admin/students/:userId` and `GET /admin/slots/:id/roster` never filter — an admin always sees the true marks regardless of hold state, plus the release flags themselves, so they can decide whether to release. `PATCH /admin/students/:userId/marks-release` is the only write path, scoped the same way as `GET /admin/students/:userId` (booking history, 404 rather than 403 — see `backend.md` rule 8).
 
 ### `evaluation_attendance`
-A **read-through mirror**, not a second source of truth — the Sheet's attendance cell (see the `Students` tab below) stays authoritative, exactly as `marks_release` is a flag layered over Sheets-owned marks rather than a copy of them. Every eligibility check (`evaluationGateService.getAttendanceMap`) reads the `Students` tab live and overwrites this document with what it found; the document is never itself read to make a gating decision, only kept for observability.
+A **mirror**, not a second source of truth — the Sheet's attendance cell (see the `Students` tab below) stays authoritative, exactly as `marks_release` is a flag layered over Sheets-owned marks rather than a copy of them. A booking's eligibility check (`evaluationGateService.getAttendanceMap`) reads the `Students` tab live and overwrites this document with what it found. The mirror decides a booking only when that live read fails, so a Sheets outage cannot block it. `GET /api/slots` reads the mirror instead of the sheet, because every signed-in student polls that list; `refreshAttendanceMirror` keeps it current from one shared sheet read per minute.
 
 | field | type | notes |
 |---|---|---|
@@ -160,13 +160,21 @@ A **read-through mirror**, not a second source of truth — the Sheet's attendan
 
 Unique index: `(studentUsername, evaluationId)`.
 
+### `mirror_refreshes`
+One document per shared mirror, recording when a refresh was last claimed. The conditional update on `claimedAt` lets exactly one serverless instance do the Sheets read each minute, however many students are polling. A failed refresh keeps its claim, so an outage is retried once a minute rather than by every poll.
+
+| field | type | notes |
+|---|---|---|
+| `_id` | string | the mirror's name; currently only `evaluationAttendance` |
+| `claimedAt` | Date | when the latest refresh was claimed |
+
 ### Evaluation-gated makeup batches
 Every slot release must tag `evaluationId` (`midPoint` or `final`), making every slot it creates belong to that evaluation. Booking one of those slots (`POST /api/bookings` → `bookingService.bookSlot`) first checks the student's attendance cell for that evaluation, live:
 
 - **Any recorded value** (`Present` *or* `Absent`) blocks the booking with `409 ALREADY_EVALUATED`.
 - **Blank/unrecorded (`null`)** is the only eligible state.
 
-There is deliberately no in-app action that clears the Sheet's attendance cell itself — re-admitting a student for the Sheet gate is still an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) surfaces the same gate per slot as an `alreadyEvaluated` status, computed the same way.
+There is deliberately no in-app action that clears the Sheet's attendance cell itself — re-admitting a student for the Sheet gate is still an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) previews the same gate per slot as an `alreadyEvaluated` status, computed from the mirror, so it can lag the sheet by up to a minute; the booking itself still checks the sheet.
 
 Clearing the Sheet cell alone is not sufficient to let the student book again, though: their original `Booking` document for that evaluation still holds the `(studentUsername, evaluationId)` key below, and nothing about marking or unmarking attendance touches it (`writeMarks` only ever writes to the Sheet). `PATCH /admin/bookings/:id/free-evaluation` (`bookingService.freeEvaluationBooking`) is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null` without deleting the booking, so the roster and recorded marks for that session stay intact. Both steps — clearing the Sheet cell *and* freeing the booking — are required before a re-eligible student can actually book again; neither one triggers the other automatically.
 
@@ -233,4 +241,4 @@ That script is **idempotent by construction** — an existing username is the ma
 Mirror of `bookings`, appended asynchronously after each successful booking commit. Rows are also removed (matched by `bookingId`) when an admin deletes a slot, so the tab reflects bookings that still exist — that cleanup is best-effort and never blocks the deletion. MongoDB is the source of truth; this tab is for admin visibility/reporting only.
 
 ## Capacity derivation
-`bookedCount` on `slots` is the live gate for the 5-student cap (see architecture.md for why it's a maintained counter, not a read-time `COUNT(bookings)`). It should always equal `COUNT(bookings WHERE slotId = X)` — a periodic integrity check job can assert this and flag drift, but the counter itself is never recomputed from bookings on the hot path.
+`bookedCount` on `slots` is the live gate for the 4-student cap (see architecture.md for why it's a maintained counter, not a read-time `COUNT(bookings)`). It should always equal `COUNT(bookings WHERE slotId = X)` — a periodic integrity check job can assert this and flag drift, but the counter itself is never recomputed from bookings on the hot path.

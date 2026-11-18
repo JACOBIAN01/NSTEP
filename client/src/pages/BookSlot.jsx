@@ -8,7 +8,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { Alert } from '../components/Alert'
-import { formatDate, formatSlotTimes, SLOT_CAPACITY } from '../lib/format'
+import { formatDate, formatSlotTimes, formatOccupancy } from '../lib/format'
 
 const ALL_DATES = 'all'
 
@@ -182,7 +182,7 @@ export function BookSlot() {
                             <Badge tone={status.tone}>{status.label}</Badge>
 
                             <span className="ml-auto text-sm text-ink-muted">
-                              {slot.bookedCount}/{SLOT_CAPACITY} booked
+                              {formatOccupancy(slot.bookedCount)} booked
                             </span>
 
                             {canBook && (

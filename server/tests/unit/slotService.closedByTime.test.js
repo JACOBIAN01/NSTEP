@@ -24,12 +24,19 @@ after(async () => {
   await disconnectTestDb()
 })
 
+// Midnight IST today has always passed, so this slot has started on any run.
+const startedToday = () => ({
+  date: new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10),
+  startHour: 0,
+  endHour: 1,
+})
+
 function statusesFor(days) {
   return days.flatMap((day) => day.slots.map((slot) => [slot.id.toString(), slot.status]))
 }
 
-test('a slot whose start has passed lists as closed, even when open and not full', async () => {
-  const past = await createSlotWith(Slot, { date: '2020-01-01' })
+test('a slot that started today lists as closed, even when open and not full', async () => {
+  const past = await createSlotWith(Slot, startedToday())
   const future = await createSlotWith(Slot, { date: '2999-01-01' })
 
   const statuses = new Map(statusesFor(await listOpenSlots('alice')))
@@ -38,8 +45,14 @@ test('a slot whose start has passed lists as closed, even when open and not full
   assert.equal(statuses.get(future._id.toString()), 'open')
 })
 
-test("a student's own booking on a past slot still lists as bookedByMe", async () => {
-  const past = await createSlotWith(Slot, { date: '2020-01-01', bookedCount: 1 })
+test('slots from earlier days are not listed at all', async () => {
+  await createSlotWith(Slot, { date: '2020-01-01' })
+
+  assert.deepEqual(await listOpenSlots('alice'), [])
+})
+
+test("a student's own booking on a slot that started today still lists as bookedByMe", async () => {
+  const past = await createSlotWith(Slot, { ...startedToday(), bookedCount: 1 })
   await Booking.create({ slotId: past._id, studentUsername: 'alice', batchId: past.batchId, bookedAt: new Date() })
 
   const statuses = new Map(statusesFor(await listOpenSlots('alice')))

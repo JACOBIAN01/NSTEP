@@ -14,6 +14,7 @@ const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
+const { SLOT_CAPACITY } = await import('../../src/services/vivaSchedule.js')
 
 let server
 let adminCookie
@@ -116,7 +117,7 @@ test('a student sees an open slot and can book it end-to-end', async () => {
 })
 
 test('booking a full slot returns 409 FULL', async () => {
-  const slot = await createSlot({ bookedCount: 5 })
+  const slot = await createSlot({ bookedCount: SLOT_CAPACITY })
 
   const res = await apiRequest(
     server.baseUrl,

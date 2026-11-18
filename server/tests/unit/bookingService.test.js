@@ -10,6 +10,7 @@ const { Booking } = await import('../../src/models/Booking.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
+const { SLOT_CAPACITY } = await import('../../src/services/vivaSchedule.js')
 const { AppError } = await import('../../src/utils/AppError.js')
 
 before(connectTestDb)
@@ -63,7 +64,7 @@ test('joins an under-capacity slot instead of creating a new one', async () => {
 })
 
 test('rejects booking a full slot', async () => {
-  const slot = await createSlot({ bookedCount: 5 })
+  const slot = await createSlot({ bookedCount: SLOT_CAPACITY })
 
   await assert.rejects(
     () => bookSlot(slot._id.toString(), 'carol'),
