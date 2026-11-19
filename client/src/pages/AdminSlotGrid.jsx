@@ -6,7 +6,7 @@ import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { EmptyState } from '../components/EmptyState'
-import { LoadingState } from '../components/LoadingState'
+import { SlotGridSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { useTicker } from '../lib/useTicker'
 import {
@@ -223,8 +223,10 @@ export function AdminSlotGrid() {
   const [evaluations, setEvaluations] = useState([])
   const [evaluationId, setEvaluationId] = useState('')
   const [evaluationsError, setEvaluationsError] = useState('')
+  const [evaluationsLoading, setEvaluationsLoading] = useState(true)
 
   const [meetLinkInput, setMeetLinkInput] = useState('')
+  const [meetLinkLoading, setMeetLinkLoading] = useState(true)
   const [savingMeetLink, setSavingMeetLink] = useState(false)
   const [meetLinkError, setMeetLinkError] = useState('')
   const [meetLinkNotice, setMeetLinkNotice] = useState('')
@@ -246,6 +248,8 @@ export function AdminSlotGrid() {
       setMeetLinkInput(data.meetLink)
     } catch (err) {
       setMeetLinkError(err.message)
+    } finally {
+      setMeetLinkLoading(false)
     }
   }
 
@@ -258,6 +262,8 @@ export function AdminSlotGrid() {
       // A release now always needs an evaluation choice, so a failed load
       // here blocks releasing entirely — the admin needs to know why.
       setEvaluationsError(err.message)
+    } finally {
+      setEvaluationsLoading(false)
     }
   }
 
@@ -367,7 +373,7 @@ export function AdminSlotGrid() {
   }
 
   if (loading) {
-    return <LoadingState label="Loading slots..." />
+    return <SlotGridSkeleton />
   }
 
   return (
@@ -457,7 +463,7 @@ export function AdminSlotGrid() {
                 disabled={evaluations.length === 0}
                 className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-sm text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none disabled:opacity-60 sm:w-64"
               >
-                <option value="">Choose an evaluation</option>
+                <option value="">{evaluationsLoading ? 'Loading evaluations...' : 'Choose an evaluation'}</option>
                 {evaluations.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.label}
@@ -485,7 +491,9 @@ export function AdminSlotGrid() {
               label="Meet Link"
               id="meetLink"
               type="url"
-              placeholder="https://meet.google.com/..."
+              placeholder={meetLinkLoading ? 'Loading...' : 'https://meet.google.com/...'}
+              // Typing before the saved link arrives would be overwritten by it.
+              disabled={meetLinkLoading}
               description="Shown to your students once their viva window opens. Save with nothing in it to remove the link."
               value={meetLinkInput}
               onChange={(e) => setMeetLinkInput(e.target.value)}
@@ -493,7 +501,7 @@ export function AdminSlotGrid() {
             {/* Pinned to the same baseline as "Release Slots" regardless of how
                 tall the release form grows, so the two actions read as a pair. */}
             <div className="mt-auto space-y-2 pt-4">
-              <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving...">
+              <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving..." disabled={meetLinkLoading}>
                 Save
               </Button>
               {meetLinkError && <Alert>{meetLinkError}</Alert>}

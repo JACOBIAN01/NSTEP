@@ -2,7 +2,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
-import { LoadingState } from '../components/LoadingState'
+import { MyBookingsSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { MeetLinkPill } from '../components/MeetLinkPill'
 import { formatSlotRange, formatBookedAt } from '../lib/format'
@@ -53,7 +53,7 @@ export function MyBookings() {
   })
 
   if (loading) {
-    return <LoadingState label="Loading your bookings..." />
+    return <MyBookingsSkeleton />
   }
 
   return (

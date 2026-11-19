@@ -57,7 +57,7 @@ Badge          (e.g. OPEN / FULL / CLOSED status)
 Card
 Table
 EmptyState
-LoadingState
+Skeleton
 ```
 
 A component should be reusable because there is a real reuse case (e.g. the same status badge appears on both the student slot list and the admin grid), not because it theoretically could be reused.
@@ -131,7 +131,7 @@ Loading bookings...
 Saving slot template...
 ```
 
-Prefer localized loading indicators (e.g. a spinner on the Book button) over full-page loaders.
+Use a page-shaped skeleton while a view loads, and the button's own loading state for an action.
 
 ---
 
