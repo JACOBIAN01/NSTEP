@@ -92,9 +92,12 @@ Success — `200`:
         { "id": "ObjectId", "startHour": 10, "endHour": 11, "startMinute": 15, "endMinute": 15, "bookedCount": 3, "adminName": "string", "evaluationId": null, "status": "open" }
       ]
     }
-  ]
+  ],
+  "seats": { "evaluationId": "final", "label": "Final Review Presentation", "total": 295, "booked": 62, "left": 233 }
 }
 ```
+
+`seats` is the count against the total an admin promised (`PUT /api/admin/settings/seat-totals`), across every admin's slots. It is for the evaluation that has a total and was released most recently, so a makeup release for another evaluation never hides it. `booked` sums `bookedCount` over that evaluation's slots, and `left` never goes below 0. It is `null` until a total is set.
 Only `isOpenByAdmin: true` slots ever appear here. `isOpenByAdmin`, `batchId` and `adminUsername` are intentionally not exposed to this endpoint — `adminName` is, so a student can tell one admin's sessions apart from another's when several are open at once. `evaluationId` (`"midPoint"` | `"final"` | `null`) is exposed so the client can label a makeup-batch slot.
 
 `status` is computed server-side from the requesting student's own bookings, in this precedence: `"bookedByMe"` (this exact slot is the one they booked) beats `"closed"` (the slot's start instant has passed — derived from its date and start time on every call, never stored, and independent of `isOpenByAdmin`; `POST /bookings` rejects it with `400 NOT_OPEN`), which beats `"blockedByOtherBooking"` (they hold a different booking in this slot's release batch, this slot's time overlaps a booking they hold under *any* admin — see `schedule_locks` in [data-model.md](data-model.md) — or they already hold a *pending* booking for this same evaluation in a different batch), which beats `"alreadyEvaluated"` (this slot carries an `evaluationId` and the student's Sheets attendance cell for it already holds a value — `Present` or `Absent` — read from the Mongo mirror, so it can lag the sheet by up to a minute; see "Evaluation-gated makeup batches" in [data-model.md](data-model.md)), which beats `"full"` (`bookedCount` at 4 or more), which beats `"open"`. The client never has to infer bookability itself.
@@ -580,6 +583,7 @@ Success — `200`:
         "endHour": 15,
         "startMinute": 30,
         "endMinute": 30,
+        "evaluationId": "final",
         "startsAt": "2026-09-09T09:00:00.000Z",
         "endsAt": "2026-09-09T10:00:00.000Z"
       },
@@ -589,13 +593,15 @@ Success — `200`:
           "userId": "1777481",
           "name": "string",
           "inDirectory": true,
-          "marked": { "midPoint": true, "final": false }
+          "marked": { "midPoint": true, "final": false },
+          "attendance": { "midPoint": "Present", "final": null }
         },
         {
           "userId": "1901202",
           "name": "string",
           "inDirectory": true,
-          "marked": { "midPoint": false, "final": false }
+          "marked": { "midPoint": false, "final": false },
+          "attendance": { "midPoint": null, "final": null }
         }
       ]
     }
@@ -609,9 +615,35 @@ Success — `200`:
 
 Sessions are ordered by date then start time; the students inside one are in viva order, so the list reads the same as `GET /api/admin/slots/:id/roster`. Names are joined from the `Students` directory in a single read for the whole list. A student with no directory row still appears, with an empty `name`.
 
+`slot.evaluationId` lets the list show one evaluation at a time and judge each session's marks against its own evaluation. `attendance` is each student's recorded `Present` or `Absent` per evaluation, or `null`, from the same directory fetch.
+
 `bookedAt` is deliberately absent: it differs per student, so it cannot describe a session. It is returned per student by the roster endpoint.
 
 Internal fields (Mongo `_id` naming, sync-failure metadata) are never exposed here.
+
+### `GET /api/admin/settings/seat-totals`
+The total seats promised for each evaluation. Shared by every admin, like Coverage (see `backend.md` rule 8), because the promise is made to the whole cohort.
+
+Auth: admin role required.
+
+Success — `200`: `{ "seatTotals": { "final": 295 }, "currentEvaluationId": "final" }`. An evaluation with no total is absent. `currentEvaluationId` is the evaluation students currently count against, or the latest release when no total is set.
+
+Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
+
+---
+
+### `PUT /api/admin/settings/seat-totals`
+Set or replace one evaluation's promised total. Students see it at once through `seats` on `GET /api/slots`.
+
+Auth: admin role required.
+
+Request body: `{ "evaluationId": "final", "totalSeats": 295 }`. `totalSeats` must be a whole number from 1 to 10000.
+
+Success — `200`: `{ "evaluationId": "final", "totalSeats": 295 }`.
+
+Errors: `VALIDATION_ERROR` (400, an unknown evaluation or an invalid total) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
+
+---
 
 ### `GET /api/admin/settings/meet-link`
 The calling admin's own Meet link.
