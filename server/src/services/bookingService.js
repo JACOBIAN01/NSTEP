@@ -383,6 +383,13 @@ function markedFor(profile) {
   )
 }
 
+// The recorded attendance per evaluation, null where nothing is recorded yet.
+function attendanceFor(profile) {
+  return Object.fromEntries(
+    EVALUATIONS.map((evaluation) => [evaluation.id, profile?.evaluations?.[evaluation.id]?.attendance ?? null]),
+  )
+}
+
 // Whether a student has ever held a booking under this admin — the boundary
 // for GET /admin/students/:userId, since the Students directory itself is
 // shared, admin-agnostic data with no owner of its own.
@@ -400,7 +407,7 @@ export async function listSessions(adminUsername) {
   const bookings = await Booking.find(
     { slotId: { $in: ownedSlotIds.map((s) => s._id) } },
     'slotId studentUsername bookedAt',
-  ).populate('slotId', 'date startHour endHour startMinute endMinute bookedCount')
+  ).populate('slotId', 'date startHour endHour startMinute endMinute bookedCount evaluationId')
 
   const bySlot = new Map()
 
@@ -431,6 +438,9 @@ export async function listSessions(adminUsername) {
         startMinute: slot.startMinute,
         endMinute: slot.endMinute,
         endHour: slot.endHour,
+        // So the list can show each evaluation separately and judge each
+        // session's marks against its own evaluation, not whichever is selected.
+        evaluationId: slot.evaluationId ?? null,
         // The same hour as absolute instants, so the admin list can tell which
         // session is running without re-deriving it from wall-clock fields.
         startsAt: instantFor(slot.date, slotStartMinutes(slot)),
@@ -445,6 +455,7 @@ export async function listSessions(adminUsername) {
         // so they must not hold a session permanently short of its marks.
         inDirectory: profiles.get(booking.studentUsername) != null,
         marked: markedFor(profiles.get(booking.studentUsername)),
+        attendance: attendanceFor(profiles.get(booking.studentUsername)),
       })),
     }))
     .sort((a, b) =>
