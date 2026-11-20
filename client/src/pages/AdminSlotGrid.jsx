@@ -199,6 +199,129 @@ function ConfirmDeleteDialog({ slot, deleting, error, onCancel, onConfirm }) {
   )
 }
 
+// The cohort-wide seat promise students count down against. Page-local, like
+// HourBlockEditor: there is one place an admin sets it.
+function SeatTotalForm({ evaluations }) {
+  const [seatTotals, setSeatTotals] = useState({})
+  const [evaluationId, setEvaluationId] = useState('')
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    api
+      .get('/admin/settings/seat-totals')
+      .then((data) => {
+        if (!active) return
+        setSeatTotals(data.seatTotals)
+        setEvaluationId(data.currentEvaluationId)
+        setInput(String(data.seatTotals[data.currentEvaluationId] ?? ''))
+      })
+      .catch((err) => {
+        if (active) setError(err.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  function handleEvaluationChange(event) {
+    setEvaluationId(event.target.value)
+    setInput(String(seatTotals[event.target.value] ?? ''))
+    setNotice('')
+    setError('')
+  }
+
+  async function handleSave(event) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    setSaving(true)
+    try {
+      const data = await api.put('/admin/settings/seat-totals', {
+        evaluationId,
+        totalSeats: Number(input),
+      })
+      setSeatTotals((current) => ({ ...current, [data.evaluationId]: data.totalSeats }))
+      setNotice(`Students now see seats left out of ${data.totalSeats}.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card className="mb-8">
+      <form onSubmit={handleSave} className="flex flex-wrap items-end gap-4">
+        <div>
+          <label
+            htmlFor="seat-total-evaluation"
+            className="mb-1.5 block text-sm font-medium text-ink"
+          >
+            Evaluation
+          </label>
+          <select
+            id="seat-total-evaluation"
+            value={evaluationId}
+            onChange={handleEvaluationChange}
+            disabled={loading}
+            className="rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none"
+          >
+            {loading && <option value="">Loading...</option>}
+            {evaluations.map((evaluation) => (
+              <option key={evaluation.id} value={evaluation.id}>
+                {evaluation.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="w-44">
+          <Field
+            label="Total seats promised"
+            id="seat-total"
+            type="number"
+            min="1"
+            step="1"
+            inputMode="numeric"
+            placeholder={loading ? 'Loading...' : 'Not set'}
+            disabled={loading}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+        </div>
+        <Button
+          type="submit"
+          variant="secondary"
+          loading={saving}
+          loadingLabel="Saving..."
+          disabled={loading || input === ''}
+        >
+          Save
+        </Button>
+        <p className="basis-full text-xs text-ink-muted">
+          Shared by every admin. Students see how many of these seats are still unbooked, across all
+          admins' slots.
+        </p>
+      </form>
+      {error && <Alert className="mt-3">{error}</Alert>}
+      {notice && (
+        <Alert tone="success" className="mt-3">
+          {notice}
+        </Alert>
+      )}
+    </Card>
+  )
+}
+
 export function AdminSlotGrid() {
   // Slots close on their own as their start passes, so the clock is re-read
   // each minute rather than only when the list is refetched.
@@ -421,19 +544,25 @@ export function AdminSlotGrid() {
                 Same hours for every day
               </label>
               <label className="flex items-center gap-1.5">
-                <input type="radio" checked={mode === 'perDay'} onChange={() => setMode('perDay')} />
+                <input
+                  type="radio"
+                  checked={mode === 'perDay'}
+                  onChange={() => setMode('perDay')}
+                />
                 Custom hours per day
               </label>
             </fieldset>
 
             {!startDate || !endDate ? (
-              <p className="text-sm text-ink-muted">Pick a start and end date to configure hours.</p>
+              <p className="text-sm text-ink-muted">
+                Pick a start and end date to configure hours.
+              </p>
             ) : dateRange.length === 0 ? (
               <p className="text-sm text-danger">End date must be on or after the start date.</p>
             ) : dateRange.length > MAX_DAYS_PER_RELEASE ? (
               <p className="text-sm text-danger">
-                That range covers more than {MAX_DAYS_PER_RELEASE} days — a single release can't cover that
-                much at once. Pick a shorter range.
+                That range covers more than {MAX_DAYS_PER_RELEASE} days — a single release can't
+                cover that much at once. Pick a shorter range.
               </p>
             ) : mode === 'bulk' ? (
               <HourBlockEditor blocks={bulkHours} onChange={setBulkHours} />
@@ -463,7 +592,9 @@ export function AdminSlotGrid() {
                 disabled={evaluations.length === 0}
                 className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-sm text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none disabled:opacity-60 sm:w-64"
               >
-                <option value="">{evaluationsLoading ? 'Loading evaluations...' : 'Choose an evaluation'}</option>
+                <option value="">
+                  {evaluationsLoading ? 'Loading evaluations...' : 'Choose an evaluation'}
+                </option>
                 {evaluations.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.label}
@@ -471,22 +602,31 @@ export function AdminSlotGrid() {
                 ))}
               </select>
               <p className="mt-1.5 text-xs text-ink-muted">
-                A student already evaluated for this review (Present or Absent) cannot book into this
-                release.
+                A student already evaluated for this review (Present or Absent) cannot book into
+                this release.
               </p>
               {evaluationsError && (
                 <p className="mt-1.5 text-xs text-danger">
-                  Couldn't load the evaluation list ({evaluationsError}) — reload the page to release slots.
+                  Couldn't load the evaluation list ({evaluationsError}) — reload the page to
+                  release slots.
                 </p>
               )}
             </div>
 
-            <Button type="submit" loading={releasing} loadingLabel="Releasing..." disabled={evaluations.length === 0}>
+            <Button
+              type="submit"
+              loading={releasing}
+              loadingLabel="Releasing..."
+              disabled={evaluations.length === 0}
+            >
               Release Slots
             </Button>
           </form>
 
-          <form onSubmit={handleSaveMeetLink} className="flex w-full max-w-xs shrink-0 flex-col sm:w-72">
+          <form
+            onSubmit={handleSaveMeetLink}
+            className="flex w-full max-w-xs shrink-0 flex-col sm:w-72"
+          >
             <Field
               label="Meet Link"
               id="meetLink"
@@ -501,7 +641,13 @@ export function AdminSlotGrid() {
             {/* Pinned to the same baseline as "Release Slots" regardless of how
                 tall the release form grows, so the two actions read as a pair. */}
             <div className="mt-auto space-y-2 pt-4">
-              <Button type="submit" variant="secondary" loading={savingMeetLink} loadingLabel="Saving..." disabled={meetLinkLoading}>
+              <Button
+                type="submit"
+                variant="secondary"
+                loading={savingMeetLink}
+                loadingLabel="Saving..."
+                disabled={meetLinkLoading}
+              >
                 Save
               </Button>
               {meetLinkError && <Alert>{meetLinkError}</Alert>}
@@ -510,6 +656,8 @@ export function AdminSlotGrid() {
           </form>
         </div>
       </Card>
+
+      <SeatTotalForm evaluations={evaluations} />
 
       {slots.length === 0 ? (
         <EmptyState
@@ -539,14 +687,18 @@ export function AdminSlotGrid() {
                       key={slot.id}
                       className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
                     >
-                      <td className="px-4 py-3 whitespace-nowrap text-ink">{formatDate(slot.date)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink">
+                        {formatDate(slot.date)}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink">
                         {formatSlotTimes(slot)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
                         {formatOccupancy(slot.bookedCount)}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-ink-muted">{evaluationLabel ?? '—'}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
+                        {evaluationLabel ?? '—'}
+                      </td>
                       <td className="px-4 py-3">
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </td>

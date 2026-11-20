@@ -133,6 +133,17 @@ Per-admin operational config — currently just the Meet link each admin manages
 
 Unique index: `adminUsername`. `GET`/`PUT /api/admin/settings/meet-link` are scoped to the authenticated admin with no id in the route, so an admin can only ever read or write their own document.
 
+### `evaluation_settings`
+Cohort-wide settings for one evaluation, shared by every admin rather than owned by one. Currently just the seat total promised to students, which `GET /api/slots` counts down against.
+
+| field | type | notes |
+|---|---|---|
+| `_id` | ObjectId | |
+| `evaluationId` | `'midPoint'` \| `'final'` | unique |
+| `totalSeats` | number | 1 to 10000 |
+| `updatedBy` | string | the admin who last set it |
+| `updatedAt` | Date | |
+
 ### `marks_release`
 A visibility flag layered on top of the Students sheet's marks columns, not a copy of them — the scores themselves stay exactly where they are (see the `Students` tab below). Absence of a document means "on hold", the default: a student's evaluation is held from them until an admin explicitly releases it, so this document only needs to exist once something has actually been toggled.
 

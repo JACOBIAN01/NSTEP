@@ -11,9 +11,19 @@ export function StudentSlotsProvider({ children }) {
   const [newSlotCount, setNewSlotCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [seats, setSeats] = useState(null)
   const knownIdsRef = useRef(new Set())
 
-  const fetchSlots = useCallback(() => api.get('/slots').then((data) => data.slots), [])
+  // Seats left updates on every poll, unlike the slot list, which waits for the
+  // student to accept new slots so rows never move under their pointer.
+  const fetchSlots = useCallback(
+    () =>
+      api.get('/slots').then((data) => {
+        setSeats(data.seats ?? null)
+        return data.slots
+      }),
+    [],
+  )
 
   function commit(groups) {
     setDateGroups(groups)
@@ -70,7 +80,7 @@ export function StudentSlotsProvider({ children }) {
     return groups
   }
 
-  const value = { dateGroups, loading, error, newSlotCount, showNewSlots, refetch }
+  const value = { dateGroups, loading, error, newSlotCount, showNewSlots, refetch, seats }
 
   return <StudentSlotsContext.Provider value={value}>{children}</StudentSlotsContext.Provider>
 }

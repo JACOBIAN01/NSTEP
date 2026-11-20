@@ -13,6 +13,7 @@ import {
   slotEndMinutes,
 } from './vivaSchedule.js'
 import { listAllCredentialProfiles } from './sheetsSyncService.js'
+import { latestReleasedEvaluationId } from './slotService.js'
 import {
   getMirroredAttendanceForEvaluation,
   refreshAttendanceMirror,
@@ -175,16 +176,6 @@ export function buildCoverage({
       }),
     ),
   }
-}
-
-// The evaluation an admin most likely means: whichever was released last.
-async function latestReleasedEvaluationId() {
-  const slot = await Slot.findOne({ evaluationId: { $type: 'string' } }, 'evaluationId').sort({
-    createdAt: -1,
-    _id: -1,
-  })
-
-  return slot?.evaluationId ?? EVALUATIONS[0].id
 }
 
 /**

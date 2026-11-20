@@ -315,6 +315,8 @@ Red is reserved for the one state that is *actionable*. Colouring every past ses
 
 On the sessions list, once a session has started (`ongoing`, `done`, `unmarked`) the occupancy badge gives way to a `closed` "Closed" badge — the slot no longer takes bookings — with the count kept as plain text.
 
+On the sessions list, each student in a finished session also carries a text suffix — Present, Absent or Marks pending — judged against that session's own evaluation, so the state is never colour alone.
+
 `unmarked` exists only on the sessions list, never on the roster — the roster *is* the marking screen, so flagging a student there would restate what the admin is already looking at.
 
 These statuses come from `client/src/lib/sessionStatus.js`, which delegates its instant comparison to `vivaCountdown.js` rather than repeating it. The tone and class maps stay page-local, one table per page.
@@ -690,6 +692,8 @@ Everything lives in `client/src/components/`. Check here first.
 | `StudentProfileView` | A student's directory record | Shared by the student's own profile and the admin's view of it |
 | `StudentBookingsProvider` | Fetches `/bookings/me` once per shell | Its context and hook live in `lib/studentBookings.js`, so the component file exports only a component |
 | `VivaBar` | The app bar's viva countdown | Renders only while counting down or while the window is open |
+| `SeatsLeftPill` | The app bar's "N of 295 seats left" | Renders only once an admin sets a seat total; warning tone at zero |
+| `buttonStyles.buttonClassName` | Button look for a `Link` | Use instead of nesting a `Button` inside a `Link` |
 
 Two page-local components are deliberately **not** shared, because there is exactly one use of each: `HourBlockEditor` and `ConfirmDeleteDialog`, both in `AdminSlotGrid.jsx`. Promote them only if a second real use appears — not speculatively.
 
