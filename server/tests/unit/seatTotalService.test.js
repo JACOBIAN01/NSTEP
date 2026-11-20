@@ -4,7 +4,7 @@ import { connectTestDb, disconnectTestDb, createSlot as createSlotWith } from '.
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { EvaluationSetting } = await import('../../src/models/EvaluationSetting.js')
-const { getSeatTotals, setSeatTotal, seatsLeft, seatsLeftFor } =
+const { getSeatTotals, setSeatTotal, seatsLeft, seatsLeftFor, currentSeatsLeft } =
   await import('../../src/services/seatTotalService.js')
 
 async function clean() {
@@ -80,4 +80,28 @@ test('a total must be a whole number in range for a known evaluation', async () 
     })
   }
   assert.deepEqual(await getSeatTotals(), {})
+})
+
+test('students see the evaluation with a total, even after another evaluation is released', async () => {
+  await setSeatTotal('final', 295, 'admin_a')
+  await createSlotWith(Slot, { evaluationId: 'final', bookedCount: 2 })
+  // A later makeup release for an evaluation with no promised total.
+  await createSlotWith(Slot, { evaluationId: 'midPoint', bookedCount: 1, startHour: 12, endHour: 13 })
+
+  const seats = await currentSeatsLeft()
+
+  assert.equal(seats.evaluationId, 'final')
+  assert.equal(seats.left, 293)
+})
+
+test('with no total set anywhere, students see no count', async () => {
+  await createSlotWith(Slot, { evaluationId: 'final', bookedCount: 2 })
+
+  assert.equal(await currentSeatsLeft(), null)
+})
+
+test('a total set before any slot is released shows every seat as left', async () => {
+  await setSeatTotal('final', 295, 'admin_a')
+
+  assert.equal((await currentSeatsLeft()).left, 295)
 })
