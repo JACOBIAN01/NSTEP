@@ -21,6 +21,7 @@ import {
 } from '../services/bookingService.js'
 import { getCoverage } from '../services/coverageService.js'
 import { getSeatTotals, setSeatTotal } from '../services/seatTotalService.js'
+import { latestReleasedEvaluationId } from '../services/slotService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
@@ -172,7 +173,7 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ seatTotals: await getSeatTotals() })
+    res.json({ seatTotals: await getSeatTotals(), currentEvaluationId: await latestReleasedEvaluationId() })
   }),
 )
 
