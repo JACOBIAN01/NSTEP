@@ -77,3 +77,23 @@ export async function seatsLeftFor(evaluationId) {
     left: seatsLeft(setting.totalSeats, booked),
   }
 }
+
+/**
+ * The seats-left figure students see: for the evaluation with a promised total
+ * that was released most recently. Only evaluations with a total qualify, so a
+ * makeup release for another evaluation never hides the count students rely on.
+ */
+export async function currentSeatsLeft() {
+  const evaluationIds = Object.keys(await getSeatTotals())
+
+  if (evaluationIds.length === 0) {
+    return null
+  }
+
+  const latest = await Slot.findOne({ evaluationId: { $in: evaluationIds } }, 'evaluationId').sort({
+    createdAt: -1,
+    _id: -1,
+  })
+
+  return seatsLeftFor(latest?.evaluationId ?? evaluationIds[0])
+}
