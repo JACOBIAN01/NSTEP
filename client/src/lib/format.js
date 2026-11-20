@@ -57,6 +57,13 @@ export function formatOccupancy(bookedCount) {
   return `${bookedCount}/${Math.max(SLOT_CAPACITY, bookedCount)}`
 }
 
+// The student-facing count against the promised total, or null when none is set.
+export function seatsLeftLabel(seats) {
+  if (!seats) return null
+  if (seats.left === 0) return `No seats left of ${seats.total}`
+  return `${seats.left} of ${seats.total} seat${seats.total === 1 ? '' : 's'} left`
+}
+
 // Quarter-hour start times an admin can release. Vivas run 10 AM to 7 PM —
 // 19:00 is the last valid start, still ending within the day at 8 PM — the
 // same bound the server enforces.

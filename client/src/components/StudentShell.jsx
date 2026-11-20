@@ -4,6 +4,7 @@ import { AppShell } from './AppShell'
 import { StudentBookingsProvider } from './StudentBookingsProvider'
 import { StudentSlotsProvider } from './StudentSlotsProvider'
 import { NewSlotsPill } from './NewSlotsPill'
+import { SeatsLeftPill } from './SeatsLeftPill'
 import { VivaBar } from './VivaBar'
 
 const links = [
@@ -31,7 +32,8 @@ export function StudentShell({ username, children }) {
           links={links}
           identity={username}
           banner={
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
+              <SeatsLeftPill />
               <NewSlotsPill />
               <VivaBar />
             </span>
