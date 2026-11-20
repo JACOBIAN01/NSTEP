@@ -20,6 +20,7 @@ import {
   hasBookingUnderAdmin,
 } from '../services/bookingService.js'
 import { getCoverage } from '../services/coverageService.js'
+import { getSeatTotals, setSeatTotal } from '../services/seatTotalService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
 import { getStudentProfile, writeMarks } from '../services/studentDirectoryService.js'
@@ -161,6 +162,27 @@ router.put(
     const { url } = req.body ?? {}
     const meetLink = await setMeetLinkFor(req.user.username, url)
     res.json({ meetLink })
+  }),
+)
+
+// The promised seat total per evaluation. Shared across admins, like Coverage,
+// because the promise is made to the whole cohort (backend.md rule 8).
+router.get(
+  '/settings/seat-totals',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    res.json({ seatTotals: await getSeatTotals() })
+  }),
+)
+
+router.put(
+  '/settings/seat-totals',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { evaluationId, totalSeats } = req.body ?? {}
+    res.json(await setSeatTotal(evaluationId, totalSeats, req.user.username))
   }),
 )
 
