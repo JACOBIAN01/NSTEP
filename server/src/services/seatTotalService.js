@@ -79,11 +79,12 @@ export async function seatsLeftFor(evaluationId) {
 }
 
 /**
- * The seats-left figure students see: for the evaluation with a promised total
- * that was released most recently. Only evaluations with a total qualify, so a
+ * The evaluation the seat count is about: of those with a promised total, the
+ * one released most recently. Only evaluations with a total qualify, so a
  * makeup release for another evaluation never hides the count students rely on.
+ * Null when no total is set anywhere.
  */
-export async function currentSeatsLeft() {
+export async function currentSeatEvaluationId() {
   const evaluationIds = Object.keys(await getSeatTotals())
 
   if (evaluationIds.length === 0) {
@@ -95,5 +96,12 @@ export async function currentSeatsLeft() {
     _id: -1,
   })
 
-  return seatsLeftFor(latest?.evaluationId ?? evaluationIds[0])
+  return latest?.evaluationId ?? evaluationIds[0]
+}
+
+// The seats-left figure students see, or null before any total is set.
+export async function currentSeatsLeft() {
+  const evaluationId = await currentSeatEvaluationId()
+
+  return evaluationId ? seatsLeftFor(evaluationId) : null
 }

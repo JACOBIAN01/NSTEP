@@ -20,7 +20,7 @@ import {
   hasBookingUnderAdmin,
 } from '../services/bookingService.js'
 import { getCoverage } from '../services/coverageService.js'
-import { getSeatTotals, setSeatTotal } from '../services/seatTotalService.js'
+import { getSeatTotals, setSeatTotal, currentSeatEvaluationId } from '../services/seatTotalService.js'
 import { latestReleasedEvaluationId } from '../services/slotService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
@@ -173,7 +173,10 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ seatTotals: await getSeatTotals(), currentEvaluationId: await latestReleasedEvaluationId() })
+    // The form opens on the evaluation students are already counting against,
+    // or the latest release when no total is set yet.
+    const currentEvaluationId = (await currentSeatEvaluationId()) ?? (await latestReleasedEvaluationId())
+    res.json({ seatTotals: await getSeatTotals(), currentEvaluationId })
   }),
 )
 
