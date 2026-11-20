@@ -12,7 +12,7 @@ import { assignVivaWindows, SLOT_CAPACITY, slotStartMinutes, ticksForSlot, insta
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
 import { getMirroredAttendance, refreshAttendanceMirror } from './evaluationGateService.js'
-import { getEvaluation } from '../config/rubrics.js'
+import { getEvaluation, EVALUATIONS } from '../config/rubrics.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
 // doesn't exist at all — the caller is expected to have already tried (and
@@ -255,6 +255,17 @@ export async function createSlots({ days, changedBy, adminUsername, adminName, e
       contentionCode: 'RELEASE_CONTENTION_TIMEOUT',
     },
   )
+}
+
+// The evaluation people most likely mean right now: whichever was released last.
+// Shared by Coverage and the student seat counter so both agree.
+export async function latestReleasedEvaluationId() {
+  const slot = await Slot.findOne({ evaluationId: { $type: 'string' } }, 'evaluationId').sort({
+    createdAt: -1,
+    _id: -1,
+  })
+
+  return slot?.evaluationId ?? EVALUATIONS[0].id
 }
 
 // Scoped to the calling admin — each admin manages their own releases only,
