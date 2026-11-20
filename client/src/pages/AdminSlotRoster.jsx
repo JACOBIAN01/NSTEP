@@ -5,6 +5,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { buttonClassName } from '../components/buttonStyles'
 import { EmptyState } from '../components/EmptyState'
 import { RosterSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
@@ -167,10 +168,11 @@ function StudentMarksCard({
               >
                 {released ? 'Hold' : 'Release'}
               </Button>
-              <Link to={`/admin/students/${student.userId}`}>
-                <Button variant="ghost" size="sm">
-                  Profile
-                </Button>
+              <Link
+                to={`/admin/students/${student.userId}`}
+                className={buttonClassName({ variant: 'ghost', size: 'sm' })}
+              >
+                Profile
               </Link>
               {submissionLink && (
                 <a href={submissionLink} target="_blank" rel="noreferrer">
