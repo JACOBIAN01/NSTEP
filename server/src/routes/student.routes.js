@@ -4,7 +4,8 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { requireCredentials } from '../utils/validation.js'
 import { verifyCredentials } from '../services/sheetsSyncService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
-import { listOpenSlots, pickSlotFields } from '../services/slotService.js'
+import { listOpenSlots, pickSlotFields, latestReleasedEvaluationId } from '../services/slotService.js'
+import { seatsLeftFor } from '../services/seatTotalService.js'
 import { bookSlot, listMyBookingsWithViva } from '../services/bookingService.js'
 import { instantFor } from '../services/vivaSchedule.js'
 import { getStudentProfile, writeSubmissionLink } from '../services/studentDirectoryService.js'
@@ -103,7 +104,9 @@ router.get(
   authGuard,
   asyncHandler(async (req, res) => {
     const slots = await listOpenSlots(req.user.username)
-    res.json({ slots })
+    // The cohort-wide count against the promised total, polled with the list.
+    const seats = await seatsLeftFor(await latestReleasedEvaluationId())
+    res.json({ slots, seats })
   }),
 )
 
