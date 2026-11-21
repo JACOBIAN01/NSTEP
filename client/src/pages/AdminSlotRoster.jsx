@@ -317,7 +317,15 @@ export function AdminSlotRoster() {
       .then(([roster, rubrics]) => {
         if (!active) return
         setEvaluations(rubrics.evaluations)
-        setEvaluationId((current) => current || rubrics.evaluations[0]?.id || '')
+        // Open on the evaluation this slot was released for, so a Final slot
+        // never starts on Mid-Point and has its marks typed into the wrong
+        // columns. Older slots carry no evaluation and fall back to the first.
+        const slotEvaluationId = rubrics.evaluations.some((e) => e.id === roster.slot.evaluationId)
+          ? roster.slot.evaluationId
+          : null
+        setEvaluationId(
+          (current) => current || slotEvaluationId || rubrics.evaluations[0]?.id || '',
+        )
         setState({
           loading: false,
           slot: roster.slot,
