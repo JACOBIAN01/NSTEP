@@ -11,6 +11,7 @@ import { RosterSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { formatSlotRange, formatBookedAt, MINUTES_PER_STUDENT } from '../lib/format'
 import { useTicker } from '../lib/useTicker'
+import { loadMarksDraft, saveMarksDraft, browserStorage } from '../lib/marksDraft'
 import { statusesFor, statusTickIntervalFor, STATUS_LABELS } from '../lib/sessionStatus'
 
 // Blank rather than 0, so a criterion nobody has scored yet is distinguishable
@@ -323,9 +324,12 @@ export function AdminSlotRoster() {
         const slotEvaluationId = rubrics.evaluations.some((e) => e.id === roster.slot.evaluationId)
           ? roster.slot.evaluationId
           : null
-        setEvaluationId(
-          (current) => current || slotEvaluationId || rubrics.evaluations[0]?.id || '',
-        )
+        const openingEvaluationId = slotEvaluationId || rubrics.evaluations[0]?.id || ''
+        setEvaluationId(openingEvaluationId)
+        // Bring back anything typed here before a reload but not yet saved.
+        const draft = loadMarksDraft(browserStorage(), slotId, openingEvaluationId)
+        setEdits(draft.edits)
+        setAttendanceEdits(draft.attendanceEdits)
         setState({
           loading: false,
           slot: roster.slot,
@@ -369,8 +373,19 @@ export function AdminSlotRoster() {
     )
   }
 
+  // Every change is also written to this browser's draft, so a reload before
+  // Save does not lose it. The draft is cleared once a save succeeds.
+  function keepDraft(nextEdits, nextAttendanceEdits) {
+    saveMarksDraft(browserStorage(), slotId, evaluationId, {
+      edits: nextEdits,
+      attendanceEdits: nextAttendanceEdits,
+    })
+  }
+
   function updateScore(userId, key, value) {
-    setEdits((prev) => ({ ...prev, [`${userId}:${key}`]: value }))
+    const next = { ...edits, [`${userId}:${key}`]: value }
+    setEdits(next)
+    keepDraft(next, attendanceEdits)
   }
 
   // Derived like the scores are: whatever has been chosen wins, otherwise what
@@ -385,7 +400,9 @@ export function AdminSlotRoster() {
   }
 
   function updateAttendance(userId, value) {
-    setAttendanceEdits((prev) => ({ ...prev, [userId]: value }))
+    const next = { ...attendanceEdits, [userId]: value }
+    setAttendanceEdits(next)
+    keepDraft(edits, next)
   }
 
   // Updates the roster in place from the response rather than refetching the
@@ -491,6 +508,7 @@ export function AdminSlotRoster() {
     const roster = await api.get(`/admin/slots/${slotId}/roster`)
     setEdits({})
     setAttendanceEdits({})
+    keepDraft({}, {})
     setState((prev) => ({
       ...prev,
       students: roster.students,
@@ -609,8 +627,9 @@ export function AdminSlotRoster() {
                             name="evaluation"
                             checked={evaluationId === e.id}
                             onChange={() => {
-                              setEdits({})
-                              setAttendanceEdits({})
+                              const draft = loadMarksDraft(browserStorage(), slotId, e.id)
+                              setEdits(draft.edits)
+                              setAttendanceEdits(draft.attendanceEdits)
                               setEvaluationId(e.id)
                             }}
                           />
