@@ -9,6 +9,7 @@ import { AdminSessions } from './pages/AdminSessions'
 import { AdminCoverage } from './pages/AdminCoverage'
 import { AdminStudentProfile } from './pages/AdminStudentProfile'
 import { AdminSlotRoster } from './pages/AdminSlotRoster'
+import { AdminMarks } from './pages/AdminMarks'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RequireStudent } from './components/RequireStudent'
 
@@ -65,6 +66,14 @@ function App() {
           element={
             <RequireAdmin>
               <AdminCoverage />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/marks"
+          element={
+            <RequireAdmin>
+              <AdminMarks />
             </RequireAdmin>
           }
         />

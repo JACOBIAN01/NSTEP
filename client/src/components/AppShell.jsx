@@ -31,7 +31,7 @@ export function AppShell({ title, links, identity, banner, onLogout, children })
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
           <span className="text-sm font-semibold tracking-tight text-ink">{title}</span>
 
-          <nav aria-label={title} className="flex items-center gap-1">
+          <nav aria-label={title} className="flex flex-wrap items-center gap-1">
             {links.map((link) => (
               <NavLink key={link.to} to={link.to} className={linkClass}>
                 {link.label}

@@ -20,6 +20,7 @@ import {
   hasBookingUnderAdmin,
 } from '../services/bookingService.js'
 import { getCoverage } from '../services/coverageService.js'
+import { getMarksDistribution } from '../services/marksDistributionService.js'
 import { getSeatTotals, setSeatTotal, currentSeatEvaluationId } from '../services/seatTotalService.js'
 import { latestReleasedEvaluationId } from '../services/slotService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
@@ -137,6 +138,19 @@ router.get(
   adminGuard,
   asyncHandler(async (req, res) => {
     res.json(await getCoverage(req.query.evaluationId))
+  }),
+)
+
+// How marks are spread, as counts per 10-mark range. Like Coverage, any admin
+// may view another mentor's spread, but only counts are returned — never a
+// name or an individual mark (backend.md rule 8). Defaults to the caller.
+router.get(
+  '/marks-distribution',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const { evaluationId, mentor, date } = req.query
+    res.json(await getMarksDistribution(req.user.username, { evaluationId, mentor, date }))
   }),
 )
 

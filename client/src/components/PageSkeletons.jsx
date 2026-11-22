@@ -211,6 +211,24 @@ export function CoverageSkeleton() {
   )
 }
 
+export function MarksSkeleton() {
+  return (
+    <PageSkeleton label="Loading marks..." width="max-w-5xl" withAction>
+      <div className="space-y-6">
+        {range(2).map((i) => (
+          <Card key={i}>
+            <div className="space-y-4">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-72 max-w-full" />
+              <Skeleton className="h-72 w-full" />
+            </div>
+          </Card>
+        ))}
+      </div>
+    </PageSkeleton>
+  )
+}
+
 // The role is not known yet, so this shows only the bar every shell shares.
 export function SessionSkeleton() {
   return (

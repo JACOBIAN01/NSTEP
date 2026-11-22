@@ -239,7 +239,8 @@ Student
 Admin
 ├── Release/Manage Slots
 ├── Sessions
-└── Coverage
+├── Coverage
+└── Marks
 ```
 
 Both roles use `AppShell`, configured by `StudentShell` and `AdminShell`. Never mix student and admin navigation in one shell — the two are separate products that happen to share a token layer.
@@ -248,7 +249,7 @@ The active page is a filled pill: `bg-surface-subtle font-semibold text-brand`. 
 
 The bar shows who is signed in — the username for a student (from `GET /auth/me`, already fetched by the route guard), and the admin's own name for an admin (from `GET /admin/me`, sourced from the Admin sheet's Name column and carried in the JWT — see `backend.md` rule 6). It hides below `sm` to protect the nav links.
 
-Avoid unnecessary navigation **depth** — there is no third level, and nothing is reached only through a submenu. Breadth is a weaker constraint: the admin has three links because Coverage answers a question neither of the others can (who has *not* booked, which a list of bookings cannot show). Add a fourth only for a question that is genuinely unanswerable from the existing pages, not for a different view of the same data.
+Avoid unnecessary navigation **depth** — there is no third level, and nothing is reached only through a submenu. Breadth is a weaker constraint: the admin has three links because Coverage answers a question neither of the others can (who has *not* booked, which a list of bookings cannot show). Marks is the fourth, for the same reason: how marks are *spread* — per mentor, per day, and across Mid-Point and Final together — is not answerable from Sessions or Coverage, which list students and states rather than score distributions. The bar's links wrap on a narrow screen rather than overflowing it. Add a fifth only for a question that is genuinely unanswerable from the existing pages, not for a different view of the same data.
 
 ---
 
@@ -333,6 +334,8 @@ For example:
 
 * Slot occupancy across a date range
 * Slot release history
+
+The one chart in the app is the Marks tab's distribution: student counts per 10-mark range as bars, with a smooth monotone curve through their tops. It is a hand-built SVG (geometry in `lib/distributionChart.js`, no charting library), coloured from tokens, carries its own title so a copied image explains itself, and has a visually hidden table of the same counts. Copy image / Download PNG (`lib/chartExport.js`) inline the computed styles before rasterising, because a pasted image cannot see Tailwind classes.
 
 Do not add charts merely to make the dashboard look sophisticated.
 
