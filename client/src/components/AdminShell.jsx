@@ -6,6 +6,7 @@ const links = [
   { to: '/admin/slots', label: 'Release/Manage Slots' },
   { to: '/admin/sessions', label: 'Sessions' },
   { to: '/admin/coverage', label: 'Coverage' },
+  { to: '/admin/marks', label: 'Marks' },
 ]
 
 export function AdminShell({ name, children }) {
