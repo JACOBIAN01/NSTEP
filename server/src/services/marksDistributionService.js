@@ -192,6 +192,8 @@ export async function getMarksDistribution(adminUsername, query = {}) {
 
   return {
     evaluation: { id: evaluation.id, label: evaluation.label, maxTotal: totalMarksFor(evaluation) },
+    evaluations: EVALUATIONS.map((e) => ({ id: e.id, label: e.label, maxTotal: totalMarksFor(e) })),
+    requester: adminUsername,
     mentor,
     date,
     mentors,
