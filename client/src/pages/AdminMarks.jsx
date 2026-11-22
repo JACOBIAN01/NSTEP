@@ -7,13 +7,13 @@ import { EmptyState } from '../components/EmptyState'
 import { MarksSkeleton } from '../components/PageSkeletons'
 import { Alert } from '../components/Alert'
 import { formatDate, formatShortDate } from '../lib/format'
-import { chartLayout, curvePath } from '../lib/distributionChart'
+import { chartLayout, curvePath, areaPath, columnPath } from '../lib/distributionChart'
 import { copyChartImage, downloadChartImage, chartFileName } from '../lib/chartExport'
 
 const ALL = 'all'
 
 const SELECT_CLASS =
-  'rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none'
+  'w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink transition duration-200 ease-smooth hover:border-border-strong focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none disabled:opacity-60'
 
 // "Final Review Presentation" → "Final", for chart titles and file names.
 function shortLabel(evaluation) {
@@ -37,12 +37,22 @@ function distributionQuery({ evaluationId, mentor, date }) {
   return `/admin/marks-distribution${query ? `?${query}` : ''}`
 }
 
-function DistributionChart({ svgRef, title, subtitle, xTitle, bins }) {
-  const layout = chartLayout({ bins })
+function percentOf(count, total) {
+  return total ? Math.round((count / total) * 100) : 0
+}
+
+function DistributionChart({ svgRef, title, subtitle, xTitle, bins, mean }) {
+  const [hovered, setHovered] = useState(null)
+  const layout = chartLayout({ bins, mean })
   const { plot } = layout
+  const total = bins.reduce((sum, b) => sum + b.count, 0)
+  const active = hovered === null ? null : layout.bars[hovered]
+  // Keep the average's label inside the plot even when it sits near an edge.
+  const meanLabelX =
+    layout.meanX === null ? null : Math.min(Math.max(layout.meanX, plot.left + 40), plot.right - 40)
 
   return (
-    <>
+    <div className="relative" onMouseLeave={() => setHovered(null)}>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -53,10 +63,10 @@ function DistributionChart({ svgRef, title, subtitle, xTitle, bins }) {
         aria-label={`${title}. ${subtitle}`}
       >
         <rect width={layout.width} height={layout.height} className="fill-surface" />
-        <text x={plot.left} y={24} className="fill-ink text-[15px] font-semibold">
+        <text x={plot.left} y={26} className="fill-ink text-[15px] font-semibold">
           {title}
         </text>
-        <text x={plot.left} y={44} className="fill-ink-muted text-[12px]">
+        <text x={plot.left} y={46} className="fill-ink-muted text-[12px]">
           {subtitle}
         </text>
 
@@ -71,59 +81,86 @@ function DistributionChart({ svgRef, title, subtitle, xTitle, bins }) {
               strokeWidth={1}
             />
             <text
-              x={plot.left - 8}
+              x={plot.left - 10}
               y={tick.y + 4}
               textAnchor="end"
-              className="fill-ink-muted text-[11px]"
+              className="fill-ink-muted text-[11px] tabular-nums"
             >
               {tick.value}
             </text>
           </g>
         ))}
 
-        {layout.bars.map((bar) => (
-          <g key={bar.label}>
-            <rect
-              x={bar.x}
-              y={bar.y}
-              width={bar.width}
-              height={bar.height}
-              rx={3}
-              className="fill-brand"
-              fillOpacity={0.18}
+        <path d={areaPath(layout.points, plot.bottom)} className="fill-brand" fillOpacity={0.06} />
+
+        {layout.bars.map((bar, i) => (
+          <path
+            key={bar.label}
+            d={columnPath(bar)}
+            className="fill-brand-hover"
+            fillOpacity={hovered === i ? 0.5 : 0.28}
+          />
+        ))}
+
+        {layout.meanX !== null && (
+          <g>
+            <line
+              x1={layout.meanX}
+              x2={layout.meanX}
+              y1={plot.top - 22}
+              y2={plot.bottom}
+              className="stroke-ink-muted"
+              strokeOpacity={0.55}
+              strokeWidth={1}
             />
-            {bar.count > 0 && (
+            <text
+              x={meanLabelX}
+              y={plot.top - 28}
+              textAnchor="middle"
+              className="fill-ink-muted text-[11px] font-medium"
+            >
+              Average {mean}
+            </text>
+          </g>
+        )}
+
+        <path
+          d={curvePath(layout.points)}
+          fill="none"
+          className="stroke-brand"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Dots mark only ranges that hold students; the curve alone carries zero. */}
+        {layout.points.map(
+          (point, i) =>
+            layout.bars[i].count > 0 && (
+              <circle
+                key={i}
+                cx={point.x}
+                cy={point.y}
+                r={hovered === i ? 5 : 4}
+                className="fill-brand stroke-surface"
+                strokeWidth={2}
+              />
+            ),
+        )}
+
+        {layout.bars.map(
+          (bar) =>
+            bar.count > 0 && (
               <text
+                key={bar.label}
                 x={bar.centerX}
-                y={bar.y - 10}
+                y={bar.y - 12}
                 textAnchor="middle"
-                className="fill-ink text-[12px] font-medium"
+                className="fill-ink text-[12px] font-semibold tabular-nums"
               >
                 {bar.count}
               </text>
-            )}
-            <text
-              x={bar.centerX}
-              y={plot.bottom + 18}
-              textAnchor="middle"
-              className="fill-ink-muted text-[11px]"
-            >
-              {bar.label}
-            </text>
-          </g>
-        ))}
-
-        <path d={curvePath(layout.points)} fill="none" className="stroke-brand" strokeWidth={2.5} />
-        {layout.points.map((point, i) => (
-          <circle
-            key={i}
-            cx={point.x}
-            cy={point.y}
-            r={3.5}
-            className="fill-surface stroke-brand"
-            strokeWidth={2}
-          />
-        ))}
+            ),
+        )}
 
         <line
           x1={plot.left}
@@ -133,22 +170,62 @@ function DistributionChart({ svgRef, title, subtitle, xTitle, bins }) {
           className="stroke-border-strong"
           strokeWidth={1}
         />
+        {layout.bars.map((bar) => (
+          <text
+            key={bar.label}
+            x={bar.centerX}
+            y={plot.bottom + 20}
+            textAnchor="middle"
+            className="fill-ink-muted text-[11px] tabular-nums"
+          >
+            {bar.axisLabel}
+          </text>
+        ))}
         <text
           x={(plot.left + plot.right) / 2}
-          y={layout.height - 14}
+          y={layout.height - 12}
           textAnchor="middle"
           className="fill-ink-muted text-[12px] font-medium"
         >
           {xTitle}
         </text>
         <text
-          transform={`translate(16 ${(plot.top + plot.bottom) / 2}) rotate(-90)`}
+          transform={`translate(18 ${(plot.top + plot.bottom) / 2}) rotate(-90)`}
           textAnchor="middle"
           className="fill-ink-muted text-[12px] font-medium"
         >
           Students
         </text>
+
+        {/* Whole-band hit areas, so a short column is as easy to hover as a tall one. */}
+        {layout.bars.map((bar, i) => (
+          <rect
+            key={bar.label}
+            x={bar.band.x}
+            y={plot.top}
+            width={bar.band.width}
+            height={plot.bottom - plot.top}
+            fill="transparent"
+            onMouseEnter={() => setHovered(i)}
+          />
+        ))}
       </svg>
+
+      {active && (
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-control border border-border bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-raised"
+          style={{
+            left: `${(active.centerX / layout.width) * 100}%`,
+            top: `calc(${(active.y / layout.height) * 100}% - 28px)`,
+          }}
+        >
+          <p className="font-medium text-ink">{active.label} marks</p>
+          <p className="text-ink-muted">
+            {active.count} {active.count === 1 ? 'student' : 'students'} ·{' '}
+            {percentOf(active.count, total)}%
+          </p>
+        </div>
+      )}
 
       <table className="sr-only">
         <caption>{title}</caption>
@@ -167,13 +244,29 @@ function DistributionChart({ svgRef, title, subtitle, xTitle, bins }) {
           ))}
         </tbody>
       </table>
-    </>
+    </div>
   )
 }
 
-// One chart's card: summary, chart (or why there is none), and the two export
-// actions, which report their own outcome next to the buttons.
-function ChartCard({ heading, summary, chart, empty, fileName, children }) {
+// A number and what it is, laid out the way Coverage shows its headline figures.
+function Stat({ label, value, suffix, tone = 'text-ink' }) {
+  return (
+    <div className="rounded-control bg-canvas px-3 py-2.5">
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className={`mt-0.5 text-title font-semibold ${tone}`}>
+        {value ?? '–'}
+        {suffix && value !== null && value !== undefined && (
+          <span className="ml-1 text-xs font-medium text-ink-muted">{suffix}</span>
+        )}
+      </dd>
+    </div>
+  )
+}
+
+// One chart's card: heading and export actions, any filters, the headline
+// figures, then the chart (or why there is none). Export outcomes are reported
+// right beside the buttons that caused them.
+function ChartCard({ heading, description, stats, chart, empty, fileName, children }) {
   const svgRef = useRef(null)
   const [busy, setBusy] = useState(null)
   const [message, setMessage] = useState(null)
@@ -201,11 +294,11 @@ function ChartCard({ heading, summary, chart, empty, fileName, children }) {
 
   return (
     <Card>
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-ink">{heading}</h2>
-            <p className="mt-1 text-xs text-ink-muted">{summary}</p>
+            <h2 className="text-title font-semibold text-ink">{heading}</h2>
+            <p className="mt-1 text-sm text-ink-muted">{description}</p>
           </div>
           {!empty && (
             <div className="flex flex-wrap gap-2">
@@ -233,19 +326,42 @@ function ChartCard({ heading, summary, chart, empty, fileName, children }) {
           )}
         </div>
 
+        {message && <Alert tone={message.tone}>{message.text}</Alert>}
+
         {children}
 
-        {message && <Alert tone={message.tone}>{message.text}</Alert>}
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {stats.map((stat) => (
+            <Stat key={stat.label} {...stat} />
+          ))}
+        </dl>
 
         {empty ? (
           <EmptyState title={empty.title} description={empty.description} />
         ) : (
-          <div className="overflow-x-auto">
-            <DistributionChart svgRef={svgRef} {...chart} />
-          </div>
+          <DistributionChart svgRef={svgRef} {...chart} />
         )}
       </div>
     </Card>
+  )
+}
+
+function FilterSelect({ id, label, value, onChange, disabled, children }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-ink-muted">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        className={SELECT_CLASS}
+      >
+        {children}
+      </select>
+    </div>
   )
 }
 
@@ -326,7 +442,6 @@ export function AdminMarks() {
   const evaluationName = shortLabel(data.evaluation)
   const dayName = data.date === ALL ? 'All days' : formatShortDate(data.date)
   const { distribution, combined } = data
-  const distributionMarked = distribution.present + distribution.absent
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -334,8 +449,8 @@ export function AdminMarks() {
         title="Marks"
         description={
           syncedAt
-            ? `Last synced ${syncedLabel(syncedAt)} IST. Marks are read live from the sheet.`
-            : 'Marks are read live from the sheet.'
+            ? `How total marks are spread across students. Last synced ${syncedLabel(syncedAt)} IST.`
+            : 'How total marks are spread across students.'
         }
         actions={
           <Button onClick={() => load(current)} loading={syncing} loadingLabel="Syncing...">
@@ -349,14 +464,14 @@ export function AdminMarks() {
 
         <ChartCard
           heading="Marks distribution"
-          summary={
-            distributionMarked + distribution.unmarked === 0
-              ? 'No students booked for this selection.'
-              : `${distribution.present} present · ${distribution.absent} absent · ${distribution.unmarked} not marked yet` +
-                (distribution.mean !== null
-                  ? ` · average ${distribution.mean} / ${distribution.maxTotal} · median ${distribution.median}`
-                  : '')
-          }
+          description={`${evaluationName} viva, out of ${distribution.maxTotal}. Opens on your own students.`}
+          stats={[
+            { label: 'Present', value: distribution.present },
+            { label: 'Absent', value: distribution.absent },
+            { label: 'Not marked yet', value: distribution.unmarked },
+            { label: 'Average', value: distribution.mean, suffix: `/ ${distribution.maxTotal}` },
+            { label: 'Median', value: distribution.median, suffix: `/ ${distribution.maxTotal}` },
+          ]}
           empty={
             distribution.present === 0
               ? {
@@ -368,86 +483,70 @@ export function AdminMarks() {
           }
           chart={{
             title: `${evaluationName} Viva · ${mentorName(data.mentor)} · ${dayName}`,
-            subtitle: `${distribution.present} present · average ${distribution.mean} / ${distribution.maxTotal} · median ${distribution.median}`,
+            subtitle: `${distribution.present} present · ${distribution.absent} absent · median ${distribution.median} / ${distribution.maxTotal}`,
             xTitle: `Total marks (out of ${distribution.maxTotal})`,
             bins: distribution.bins,
+            mean: distribution.mean,
           }}
           fileName={chartFileName(['marks', evaluationName, mentorName(data.mentor), dayName])}
         >
-          <div className="flex flex-wrap items-end gap-4">
-            <div>
-              <label
-                htmlFor="marks-evaluation"
-                className="mb-1.5 block text-sm font-medium text-ink"
-              >
-                Evaluation
-              </label>
-              <select
-                id="marks-evaluation"
-                value={data.evaluation.id}
-                onChange={(e) => changeFilter({ evaluationId: e.target.value })}
-                disabled={syncing}
-                className={SELECT_CLASS}
-              >
-                {data.evaluations.map((evaluation) => (
-                  <option key={evaluation.id} value={evaluation.id}>
-                    {shortLabel(evaluation)} (out of {evaluation.maxTotal})
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="grid gap-3 rounded-control bg-canvas p-3 sm:grid-cols-3">
+            <FilterSelect
+              id="marks-evaluation"
+              label="Evaluation"
+              value={data.evaluation.id}
+              onChange={(e) => changeFilter({ evaluationId: e.target.value })}
+              disabled={syncing}
+            >
+              {data.evaluations.map((evaluation) => (
+                <option key={evaluation.id} value={evaluation.id}>
+                  {shortLabel(evaluation)} (out of {evaluation.maxTotal})
+                </option>
+              ))}
+            </FilterSelect>
 
-            <div>
-              <label htmlFor="marks-mentor" className="mb-1.5 block text-sm font-medium text-ink">
-                Mentor
-              </label>
-              <select
-                id="marks-mentor"
-                value={data.mentor}
-                onChange={(e) => changeFilter({ mentor: e.target.value })}
-                disabled={syncing}
-                className={SELECT_CLASS}
-              >
-                {mentorOptions.map((m) => (
-                  <option key={m.username} value={m.username}>
-                    {m.username === data.requester && m.name !== 'You' ? `You (${m.name})` : m.name}
-                  </option>
-                ))}
-                <option value={ALL}>All mentors</option>
-              </select>
-            </div>
+            <FilterSelect
+              id="marks-mentor"
+              label="Mentor"
+              value={data.mentor}
+              onChange={(e) => changeFilter({ mentor: e.target.value })}
+              disabled={syncing}
+            >
+              {mentorOptions.map((m) => (
+                <option key={m.username} value={m.username}>
+                  {m.username === data.requester && m.name !== 'You' ? `You (${m.name})` : m.name}
+                </option>
+              ))}
+              <option value={ALL}>All mentors</option>
+            </FilterSelect>
 
-            <div>
-              <label htmlFor="marks-date" className="mb-1.5 block text-sm font-medium text-ink">
-                Day
-              </label>
-              <select
-                id="marks-date"
-                value={data.date}
-                onChange={(e) => changeFilter({ date: e.target.value })}
-                disabled={syncing}
-                className={SELECT_CLASS}
-              >
-                <option value={ALL}>All days</option>
-                {data.dates.map((d) => (
-                  <option key={d} value={d}>
-                    {formatDate(d)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FilterSelect
+              id="marks-date"
+              label="Day"
+              value={data.date}
+              onChange={(e) => changeFilter({ date: e.target.value })}
+              disabled={syncing}
+            >
+              <option value={ALL}>All days</option>
+              {data.dates.map((d) => (
+                <option key={d} value={d}>
+                  {formatDate(d)}
+                </option>
+              ))}
+            </FilterSelect>
           </div>
         </ChartCard>
 
         <ChartCard
-          heading="All students: Mid-Point + Final"
-          summary={
-            `${combined.count} with both marked` +
-            (combined.mean !== null
-              ? ` · average ${combined.mean} / ${combined.maxTotal} · median ${combined.median}`
-              : '') +
-            ` · ${combined.missingOne} waiting for one evaluation · ${combined.absentInOne} absent in one`
-          }
+          heading="All students"
+          description={`Mid-Point + Final, out of ${combined.maxTotal}. Only students marked present in both are charted.`}
+          stats={[
+            { label: 'Charted', value: combined.count },
+            { label: 'Waiting for one', value: combined.missingOne },
+            { label: 'Absent in one', value: combined.absentInOne },
+            { label: 'Average', value: combined.mean, suffix: `/ ${combined.maxTotal}` },
+            { label: 'Median', value: combined.median, suffix: `/ ${combined.maxTotal}` },
+          ]}
           empty={
             combined.count === 0
               ? {
@@ -459,9 +558,10 @@ export function AdminMarks() {
           }
           chart={{
             title: 'All students · Mid-Point + Final',
-            subtitle: `${combined.count} students · average ${combined.mean} / ${combined.maxTotal} · median ${combined.median}`,
+            subtitle: `${combined.count} students · median ${combined.median} / ${combined.maxTotal}`,
             xTitle: `Combined total marks (out of ${combined.maxTotal})`,
             bins: combined.bins,
+            mean: combined.mean,
           }}
           fileName={chartFileName(['marks', 'combined'])}
         />
