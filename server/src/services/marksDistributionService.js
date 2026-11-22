@@ -175,10 +175,11 @@ export async function getMarksDistribution(adminUsername, query = {}) {
   const slots = await Slot.find({ evaluationId }, 'date adminUsername adminName').lean()
 
   const mentors = mentorsFor(slots, adminUsername)
-  const mentor = query.mentor ?? adminUsername
-  if (mentor !== ALL && mentor !== adminUsername && !mentors.some((m) => m.username === mentor)) {
-    throw validationError('Unknown mentor.')
-  }
+  // A mentor with no slots in this evaluation (say, after switching from Final
+  // to Mid-Point) falls back to the caller's own students rather than failing.
+  const requested = query.mentor ?? adminUsername
+  const mentor =
+    requested === ALL || mentors.some((m) => m.username === requested) ? requested : adminUsername
   const date = query.date ?? ALL
 
   // One live sheet read feeds both charts; nothing here is cached.
