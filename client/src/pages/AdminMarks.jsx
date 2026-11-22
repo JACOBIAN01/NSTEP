@@ -301,10 +301,13 @@ function ChartCard({ heading, description, stats, chart, empty, fileName, childr
             <p className="mt-0.5 text-xs text-ink-muted">{description}</p>
           </div>
           {!empty && (
-            <div className="flex flex-wrap gap-2">
+            // Utilities, not the point of the card: quiet text buttons that only
+            // gain a fill on hover, so the chart stays the loudest thing here.
+            <div className="flex flex-wrap gap-1">
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="sm"
+                className="text-xs"
                 onClick={() => run('copy')}
                 loading={busy === 'copy'}
                 loadingLabel="Copying..."
@@ -315,6 +318,7 @@ function ChartCard({ heading, description, stats, chart, empty, fileName, childr
               <Button
                 variant="ghost"
                 size="sm"
+                className="text-xs"
                 onClick={() => run('download')}
                 loading={busy === 'download'}
                 loadingLabel="Preparing..."
