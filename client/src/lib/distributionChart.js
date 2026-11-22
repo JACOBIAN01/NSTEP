@@ -2,9 +2,9 @@
 // the arithmetic is testable and the component only draws what it is given.
 
 export const CHART = {
-  width: 640,
-  height: 360,
-  padding: { top: 92, right: 24, bottom: 64, left: 56 },
+  width: 760,
+  height: 300,
+  padding: { top: 88, right: 20, bottom: 56, left: 52 },
   // Columns are capped so a few bins never turn into slabs; the leftover band
   // is air, and the curve carries the shape between them.
   maxBarWidth: 28,

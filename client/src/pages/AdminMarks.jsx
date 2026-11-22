@@ -52,7 +52,7 @@ function DistributionChart({ svgRef, title, subtitle, xTitle, bins, mean }) {
     layout.meanX === null ? null : Math.min(Math.max(layout.meanX, plot.left + 40), plot.right - 40)
 
   return (
-    <div className="relative" onMouseLeave={() => setHovered(null)}>
+    <div className="relative mx-auto max-w-3xl" onMouseLeave={() => setHovered(null)}>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -251,9 +251,9 @@ function DistributionChart({ svgRef, title, subtitle, xTitle, bins, mean }) {
 // A number and what it is, laid out the way Coverage shows its headline figures.
 function Stat({ label, value, suffix, tone = 'text-ink' }) {
   return (
-    <div className="rounded-control bg-canvas px-3 py-2.5">
+    <div className="rounded-control bg-canvas px-3 py-2">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className={`mt-0.5 text-title font-semibold ${tone}`}>
+      <dd className={`text-lg font-semibold ${tone}`}>
         {value ?? '–'}
         {suffix && value !== null && value !== undefined && (
           <span className="ml-1 text-xs font-medium text-ink-muted">{suffix}</span>
@@ -294,11 +294,11 @@ function ChartCard({ heading, description, stats, chart, empty, fileName, childr
 
   return (
     <Card>
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-title font-semibold text-ink">{heading}</h2>
-            <p className="mt-1 text-sm text-ink-muted">{description}</p>
+            <h2 className="text-base font-semibold text-ink">{heading}</h2>
+            <p className="mt-0.5 text-xs text-ink-muted">{description}</p>
           </div>
           {!empty && (
             <div className="flex flex-wrap gap-2">
@@ -490,7 +490,7 @@ export function AdminMarks() {
           }}
           fileName={chartFileName(['marks', evaluationName, mentorName(data.mentor), dayName])}
         >
-          <div className="grid gap-3 rounded-control bg-canvas p-3 sm:grid-cols-3">
+          <div className="grid gap-2.5 rounded-control bg-canvas p-2.5 sm:grid-cols-3">
             <FilterSelect
               id="marks-evaluation"
               label="Evaluation"
