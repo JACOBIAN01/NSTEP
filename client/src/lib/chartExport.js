@@ -89,7 +89,13 @@ export async function copyChartImage(svg) {
   if (!canCopyImages()) {
     throw new Error('This browser cannot copy images. Use Download PNG instead.')
   }
-  await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': svgToPngBlob(svg) })])
+  try {
+    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': svgToPngBlob(svg) })])
+  } catch {
+    // The browser's own reasons ("Document is not focused", a denied
+    // permission) mean nothing to an examiner; what to do next does.
+    throw new Error("Couldn't copy the chart. Click the page and try again, or use Download PNG.")
+  }
 }
 
 export async function downloadChartImage(svg, fileName) {
