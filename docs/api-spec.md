@@ -505,6 +505,46 @@ Success — `200`: `{ "success": true, "slotId": "...", "evaluationId": "midPoin
 
 Errors: `VALIDATION_ERROR` (400, an unrecognised `evaluationId`, or `released` not a boolean) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot doesn't exist).
 
+### `GET /api/admin/marks-distribution`
+How marks are spread, as student counts per 10-mark range, for the Marks tab. Like Coverage, any admin may view another mentor's spread — but only counts are returned, never a name or an individual mark (see `backend.md` rule 8). Marks are read live from the `Students` tab on every request; nothing is cached.
+
+Auth: admin role required.
+
+Query (all optional):
+- `evaluationId`: `midPoint` or `final`. Defaults to the evaluation of the most recently created slot.
+- `mentor`: an admin username, or `all`. Defaults to the caller. A mentor with no slots in the chosen evaluation falls back to the caller.
+- `date`: `YYYY-MM-DD`, or `all` (default).
+
+Success — `200`:
+```json
+{
+  "evaluation": { "id": "final", "label": "Final Review Presentation", "maxTotal": 70 },
+  "evaluations": [{ "id": "midPoint", "label": "Mid-Point Review Presentation", "maxTotal": 50 }, { "id": "final", "label": "Final Review Presentation", "maxTotal": 70 }],
+  "requester": "admin_a",
+  "mentor": "admin_a",
+  "date": "all",
+  "mentors": [{ "username": "admin_a", "name": "Mentor 1" }, { "username": "admin_b", "name": "Mentor 2" }],
+  "dates": ["2026-11-21", "2026-11-22"],
+  "distribution": {
+    "maxTotal": 70,
+    "bins": [{ "from": 0, "to": 9, "count": 0 }, { "from": 60, "to": 70, "count": 4 }],
+    "present": 17, "absent": 0, "unmarked": 2, "mean": 52.9, "median": 53
+  },
+  "combined": {
+    "maxTotal": 120,
+    "bins": [{ "from": 110, "to": 120, "count": 1 }],
+    "count": 28, "mean": 96.4, "median": 97, "missingOne": 9, "absentInOne": 4
+  }
+}
+```
+(`bins` abbreviated.) Ranges are 10 marks wide, and the last one closes at the maximum (`40–50`, `60–70`, `110–120`).
+
+- `distribution` covers one evaluation, narrowed by `mentor` and `date`. Each student counts once, under their latest booking for that evaluation, and only a recorded **Present** with a total is charted; `absent` and `unmarked` are counted beside it.
+- `combined` sums each student's Mid-Point and Final totals over the whole directory, charting only students present in both. `missingOne` have only one evaluation marked so far; `absentInOne` were absent from either.
+- `mentors` lists every admin with slots in the evaluation, the caller first. `dates` lists the selected mentor's slot dates (every slot's, for `all`).
+
+Errors: `VALIDATION_ERROR` (400, an unrecognised `evaluationId` or a malformed `date`) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie) · `500` when the `Students` tab cannot be read (the page keeps its last charts and offers Sync again).
+
 ### `GET /api/admin/coverage`
 One evaluation's coverage across **every admin**: who still needs a slot, whether enough seats remain, and how the evaluation went. Summing across admins is a deliberate exception to the usual per-admin scoping (see `backend.md` rule 8).
 

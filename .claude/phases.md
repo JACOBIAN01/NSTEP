@@ -664,3 +664,9 @@ Coverage summed every slot and booking ever made, so finished Mid-Point data wou
 |---|---|---|---|
 | 161 | Done | New `evaluation_settings` collection and `seatTotalService`; admins set an evaluation's promised seat total on Release/Manage Slots; `GET /api/slots` returns `seats`, shown to students as an app-bar pill | Students see "N of 295 seats left" fall as bookings happen, a makeup release for another evaluation does not hide it, and nothing shows until a total is set |
 | 162 | Done | `GET /api/admin/sessions` returns each slot's `evaluationId` and students' `attendance`; the Sessions page shows one evaluation at a time, opens on today, adds a status summary and filter, shows each student's recorded state, and styles links as buttons without nesting | A finished Final session with only Mid-Point marks reads Marks pending, not Done |
+
+### Marks distribution
+
+| Phase | Status | What it does | Done when |
+|---|---|---|---|
+| 163 | Done | `GET /api/admin/marks-distribution` counts totals per 10-mark range for one evaluation (by mentor, own by default, and by day) and for Mid-Point + Final combined (students present in both); a Marks tab after Coverage draws both as bar-and-curve SVG charts with Copy image / Download PNG, refreshed by a single Sync button | An admin sees their own students' spread, can switch mentor and day, sees the cohort's combined spread, and a mark saved on a roster appears after Sync |
