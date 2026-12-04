@@ -49,14 +49,17 @@ function Figure({ label, value, tone = 'text-ink', note }) {
 
 // Shared shape for the two small summary tables below (daily rollup, by
 // admin) — same Card/table markup, different columns.
-function SimpleTable({ title, headers, rows, renderRow }) {
+function SimpleTable({ title, headers, rows, renderRow, actions, footer }) {
   if (rows.length === 0) {
     return null
   }
 
   return (
     <section>
-      <h2 className="mb-2 px-1 text-sm font-semibold text-ink-muted">{title}</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+        <h2 className="text-sm font-semibold text-ink-muted">{title}</h2>
+        {actions}
+      </div>
       <Card padded={false} className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -70,10 +73,134 @@ function SimpleTable({ title, headers, rows, renderRow }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">{rows.map(renderRow)}</tbody>
+            {footer && (
+              <tfoot className="border-t border-border bg-surface-subtle/60">{footer}</tfoot>
+            )}
           </table>
         </div>
       </Card>
     </section>
+  )
+}
+
+const SELECT_CLASS =
+  'rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none'
+
+const MENTOR_COLUMNS = ['slotCount', 'evaluatedCount', 'presentCount', 'absentCount']
+
+// Each mentor's complete record for one evaluation, with its own Mid-Point /
+// Final filter so it can be read independently of the page's picker above.
+function MentorHistory({ evaluations, initialEvaluationId }) {
+  const [evaluationId, setEvaluationId] = useState(initialEvaluationId)
+  const [history, setHistory] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    api
+      .get(`/admin/coverage/mentors?evaluationId=${encodeURIComponent(evaluationId)}`)
+      .then((data) => {
+        if (!active) return
+        setHistory(data)
+        setError('')
+      })
+      .catch((err) => {
+        if (active) setError(err.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [evaluationId])
+
+  const filter = (
+    <div className="flex items-center gap-2">
+      <label htmlFor="mentor-history-evaluation" className="text-sm text-ink-muted">
+        Show
+      </label>
+      <select
+        id="mentor-history-evaluation"
+        value={evaluationId}
+        onChange={(event) => {
+          setLoading(true)
+          setEvaluationId(event.target.value)
+        }}
+        disabled={loading}
+        className={SELECT_CLASS}
+      >
+        {evaluations.map((evaluation) => (
+          <option key={evaluation.id} value={evaluation.id}>
+            {evaluation.label} history
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+
+  const cells = (row) =>
+    MENTOR_COLUMNS.map((column) => (
+      <td key={column} className="px-4 py-3 text-ink">
+        {row[column]}
+      </td>
+    ))
+
+  let body
+  if (error) {
+    body = <Alert>{error}</Alert>
+  } else if (loading || !history) {
+    body = (
+      <p role="status" className="px-1 text-sm text-ink-muted">
+        Loading mentor history...
+      </p>
+    )
+  } else if (history.mentors.length === 0) {
+    body = (
+      <EmptyState
+        title="No slots released for this evaluation yet"
+        description="Each mentor's history appears here once they release slots."
+      />
+    )
+  }
+
+  if (body) {
+    return (
+      <section>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+          <h2 className="text-sm font-semibold text-ink-muted">Mentor history</h2>
+          {filter}
+        </div>
+        {body}
+      </section>
+    )
+  }
+
+  return (
+    <SimpleTable
+      title="Mentor history"
+      actions={filter}
+      headers={['Mentor', 'Slots given', 'Evaluated', 'Present', 'Absent']}
+      rows={history.mentors}
+      renderRow={(mentor) => (
+        <tr
+          key={mentor.adminUsername}
+          className="transition duration-200 ease-smooth hover:bg-surface-subtle/40"
+        >
+          <td className="px-4 py-3 font-medium whitespace-nowrap text-ink">{mentor.adminName}</td>
+          {cells(mentor)}
+        </tr>
+      )}
+      footer={
+        <tr className="font-medium">
+          <td className="px-4 py-3 text-ink">Total</td>
+          {cells(history.totals)}
+        </tr>
+      }
+    />
   )
 }
 
@@ -147,8 +274,6 @@ export function AdminCoverage() {
   const dayScope = coverage?.finished ? 'All days' : 'Upcoming days'
   const adminScope = coverage?.finished ? 'By admin' : 'By admin, upcoming'
   const freeHeading = coverage?.finished ? 'Unused' : 'Free'
-  const selectClass =
-    'rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none'
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -173,7 +298,7 @@ export function AdminCoverage() {
               value={selectedEvaluationId ?? coverage.evaluationId}
               onChange={handleEvaluationChange}
               disabled={loading}
-              className={selectClass}
+              className={SELECT_CLASS}
             >
               {coverage.evaluations.map((evaluation) => (
                 <option key={evaluation.id} value={evaluation.id}>
@@ -285,6 +410,11 @@ export function AdminCoverage() {
                 )}
               />
 
+              <MentorHistory
+                evaluations={coverage.evaluations}
+                initialEvaluationId={coverage.evaluationId}
+              />
+
               <Card>
                 <div className="flex flex-wrap items-end gap-4">
                   <div className="min-w-56 flex-1">
@@ -315,7 +445,7 @@ export function AdminCoverage() {
                       id="coverage-status"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className={selectClass}
+                      className={SELECT_CLASS}
                     >
                       {STUDENT_STATUSES.map((status) => (
                         <option key={status.id} value={status.id}>
