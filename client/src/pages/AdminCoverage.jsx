@@ -49,7 +49,7 @@ function Figure({ label, value, tone = 'text-ink', note }) {
 
 // Shared shape for the two small summary tables below (daily rollup, by
 // admin) — same Card/table markup, different columns.
-function SimpleTable({ title, headers, rows, renderRow, actions, footer }) {
+function SimpleTable({ title, description, headers, rows, renderRow, actions, footer }) {
   if (rows.length === 0) {
     return null
   }
@@ -57,7 +57,10 @@ function SimpleTable({ title, headers, rows, renderRow, actions, footer }) {
   return (
     <section>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <h2 className="text-sm font-semibold text-ink-muted">{title}</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-ink-muted">{title}</h2>
+          {description && <p className="mt-0.5 text-xs text-ink-muted">{description}</p>}
+        </div>
         {actions}
       </div>
       <Card padded={false} className="overflow-hidden">
@@ -86,7 +89,10 @@ function SimpleTable({ title, headers, rows, renderRow, actions, footer }) {
 const SELECT_CLASS =
   'rounded-control border border-border bg-surface px-3 py-2 text-ink transition duration-200 ease-smooth focus:border-brand-hover focus:ring-2 focus:ring-brand-hover/30 focus:outline-none'
 
-const MENTOR_COLUMNS = ['slotCount', 'evaluatedCount', 'presentCount', 'absentCount']
+const MENTOR_COLUMNS = ['slotsGiven', 'slotsUpcoming', 'totalSlots', 'presentCount', 'absentCount']
+const MENTOR_HISTORY_NOTE = 'Each slot is one hour and seats up to 4 students.'
+// The full evaluation names are long for a filter that already sits under "history".
+const SHORT_EVALUATION_LABELS = { midPoint: 'Mid-Point', final: 'Final' }
 
 // Each mentor's complete record for one evaluation, with its own Mid-Point /
 // Final filter so it can be read independently of the page's picker above.
@@ -135,7 +141,7 @@ function MentorHistory({ evaluations, initialEvaluationId }) {
       >
         {evaluations.map((evaluation) => (
           <option key={evaluation.id} value={evaluation.id}>
-            {evaluation.label} history
+            {SHORT_EVALUATION_LABELS[evaluation.id] ?? evaluation.label}
           </option>
         ))}
       </select>
@@ -171,7 +177,10 @@ function MentorHistory({ evaluations, initialEvaluationId }) {
     return (
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-          <h2 className="text-sm font-semibold text-ink-muted">Mentor history</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-ink-muted">Mentor history</h2>
+            <p className="mt-0.5 text-xs text-ink-muted">{MENTOR_HISTORY_NOTE}</p>
+          </div>
           {filter}
         </div>
         {body}
@@ -182,8 +191,16 @@ function MentorHistory({ evaluations, initialEvaluationId }) {
   return (
     <SimpleTable
       title="Mentor history"
+      description={MENTOR_HISTORY_NOTE}
       actions={filter}
-      headers={['Mentor', 'Slots given', 'Evaluated', 'Present', 'Absent']}
+      headers={[
+        'Mentor',
+        'Slots given',
+        'Slots upcoming',
+        'Total slots',
+        'Students attended',
+        'Students absent',
+      ]}
       rows={history.mentors}
       renderRow={(mentor) => (
         <tr

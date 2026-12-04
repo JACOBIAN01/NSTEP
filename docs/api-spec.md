@@ -604,7 +604,7 @@ Errors: `VALIDATION_ERROR` (400, an unknown `evaluationId`) · `UNAUTHENTICATED`
 ---
 
 ### `GET /api/admin/coverage/mentors`
-Each mentor's complete record for one evaluation: every slot they released (past and upcoming) and how many of their students were evaluated, split into present and absent. Cross-admin, like Coverage. A student counts towards the mentor of their latest active slot for that evaluation.
+Each mentor's complete record for one evaluation: the slots they released, split into `slotsGiven` (finished) and `slotsUpcoming` (not finished yet, including one running now), with `totalSlots` the sum, and how many of their students were marked present or absent. Cross-admin, like Coverage. A student counts towards the mentor of their latest active slot for that evaluation.
 
 Auth: admin role required.
 
@@ -618,13 +618,20 @@ Success — `200`:
     {
       "adminUsername": "mentor1",
       "adminName": "Mentor One",
-      "slotCount": 6,
-      "evaluatedCount": 20,
+      "slotsGiven": 5,
+      "slotsUpcoming": 1,
+      "totalSlots": 6,
       "presentCount": 18,
       "absentCount": 2
     }
   ],
-  "totals": { "slotCount": 6, "evaluatedCount": 20, "presentCount": 18, "absentCount": 2 }
+  "totals": {
+    "slotsGiven": 5,
+    "slotsUpcoming": 1,
+    "totalSlots": 6,
+    "presentCount": 18,
+    "absentCount": 2
+  }
 }
 ```
 

@@ -184,12 +184,18 @@ export function buildCoverage({
 }
 
 /**
- * Each mentor's complete record for one evaluation: every slot they released,
- * past and upcoming, and how many of their students were marked present or
+ * Each mentor's complete record for one evaluation: the slots they released,
+ * split into finished ("given") and upcoming, and how many of their students were marked present or
  * absent. A student counts towards the mentor of their latest active slot, the
  * same slot Coverage shows for them.
  */
-export function buildMentorHistory({ slots, bookings, attendance, freedBookingIds }) {
+export function buildMentorHistory({
+  slots,
+  bookings,
+  attendance,
+  freedBookingIds,
+  now = new Date(),
+}) {
   const slotById = new Map(slots.map((slot) => [String(slot._id), slot]))
   const ownBookings = bookings.filter((booking) => slotById.has(String(booking.slotId)))
   const activeSlotsByStudent = groupActiveSlotsByStudent(slotById, ownBookings, freedBookingIds)
@@ -211,11 +217,14 @@ export function buildMentorHistory({ slots, bookings, attendance, freedBookingId
         presentCount: 0,
         absentCount: 0,
       }
+      // A slot is "given" once it has finished: an hour the mentor actually spent.
+      const slotsGiven = adminSlots.filter((slot) => slotEnd(slot) <= now).length
       return {
         adminUsername,
         adminName: adminSlots[0].adminName,
-        slotCount: adminSlots.length,
-        evaluatedCount: presentCount + absentCount,
+        slotsGiven,
+        slotsUpcoming: adminSlots.length - slotsGiven,
+        totalSlots: adminSlots.length,
         presentCount,
         absentCount,
       }
@@ -227,8 +236,9 @@ export function buildMentorHistory({ slots, bookings, attendance, freedBookingId
   return {
     mentors,
     totals: {
-      slotCount: sum('slotCount'),
-      evaluatedCount: sum('evaluatedCount'),
+      slotsGiven: sum('slotsGiven'),
+      slotsUpcoming: sum('slotsUpcoming'),
+      totalSlots: sum('totalSlots'),
       presentCount: sum('presentCount'),
       absentCount: sum('absentCount'),
     },
