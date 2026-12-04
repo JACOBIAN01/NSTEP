@@ -603,6 +603,35 @@ Errors: `VALIDATION_ERROR` (400, an unknown `evaluationId`) · `UNAUTHENTICATED`
 
 ---
 
+### `GET /api/admin/coverage/mentors`
+Each mentor's complete record for one evaluation: every slot they released (past and upcoming) and how many of their students were evaluated, split into present and absent. Cross-admin, like Coverage. A student counts towards the mentor of their latest active slot for that evaluation.
+
+Auth: admin role required.
+
+Query: `evaluationId` (required) is `midPoint` or `final`.
+
+Success — `200`:
+```json
+{
+  "evaluationId": "midPoint",
+  "mentors": [
+    {
+      "adminUsername": "mentor1",
+      "adminName": "Mentor One",
+      "slotCount": 6,
+      "evaluatedCount": 20,
+      "presentCount": 18,
+      "absentCount": 2
+    }
+  ],
+  "totals": { "slotCount": 6, "evaluatedCount": 20, "presentCount": 18, "absentCount": 2 }
+}
+```
+
+Errors: `VALIDATION_ERROR` (400, a missing or unknown `evaluationId`) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403).
+
+---
+
 ### `GET /api/admin/sessions`
 Every slot with bookings that belongs to the calling admin, with the students in it — scoped the same way as `GET /api/admin/slots`.
 
