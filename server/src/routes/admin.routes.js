@@ -19,9 +19,13 @@ import {
   freeEvaluationBooking,
   hasBookingUnderAdmin,
 } from '../services/bookingService.js'
-import { getCoverage } from '../services/coverageService.js'
+import { getCoverage, getMentorHistory } from '../services/coverageService.js'
 import { getMarksDistribution } from '../services/marksDistributionService.js'
-import { getSeatTotals, setSeatTotal, currentSeatEvaluationId } from '../services/seatTotalService.js'
+import {
+  getSeatTotals,
+  setSeatTotal,
+  currentSeatEvaluationId,
+} from '../services/seatTotalService.js'
 import { latestReleasedEvaluationId } from '../services/slotService.js'
 import { assertNotLocked, recordFailure, clearFailures } from '../services/loginThrottle.js'
 import { verifyAdminCredentials } from '../services/sheetsSyncService.js'
@@ -141,6 +145,17 @@ router.get(
   }),
 )
 
+// Each mentor's complete record for one evaluation — slots released, students
+// evaluated, present and absent. Cross-admin, like Coverage above.
+router.get(
+  '/coverage/mentors',
+  authGuard,
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    res.json(await getMentorHistory(req.query.evaluationId))
+  }),
+)
+
 // How marks are spread, as counts per 10-mark range. Like Coverage, any admin
 // may view another mentor's spread, but only counts are returned — never a
 // name or an individual mark (backend.md rule 8). Defaults to the caller.
@@ -189,7 +204,8 @@ router.get(
   asyncHandler(async (req, res) => {
     // The form opens on the evaluation students are already counting against,
     // or the latest release when no total is set yet.
-    const currentEvaluationId = (await currentSeatEvaluationId()) ?? (await latestReleasedEvaluationId())
+    const currentEvaluationId =
+      (await currentSeatEvaluationId()) ?? (await latestReleasedEvaluationId())
     res.json({ seatTotals: await getSeatTotals(), currentEvaluationId })
   }),
 )
@@ -209,7 +225,10 @@ router.get(
   authGuard,
   adminGuard,
   asyncHandler(async (req, res) => {
-    res.json({ now: new Date().toISOString(), ...(await getSlotRoster(req.params.id, req.user.username)) })
+    res.json({
+      now: new Date().toISOString(),
+      ...(await getSlotRoster(req.params.id, req.user.username)),
+    })
   }),
 )
 

@@ -1,6 +1,12 @@
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { startTestServer, apiRequest, disconnectTestDb, TEST_ADMIN, signAdminCookie } from '../helpers.js'
+import {
+  startTestServer,
+  apiRequest,
+  disconnectTestDb,
+  TEST_ADMIN,
+  signAdminCookie,
+} from '../helpers.js'
 
 const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
@@ -121,13 +127,13 @@ test('coverage reports a per-admin breakdown alongside the combined totals', asy
   const mine = res.data.byAdmin.find((a) => a.adminUsername === TEST_ADMIN.username)
   const theirs = res.data.byAdmin.find((a) => a.adminUsername === 'otheradmin')
 
-  assert.ok(mine, 'the caller\'s own contribution appears in byAdmin')
+  assert.ok(mine, "the caller's own contribution appears in byAdmin")
   assert.equal(mine.slotCount, 2)
   assert.equal(mine.seatCount, 8)
   assert.equal(mine.bookedCount, 1)
   assert.equal(mine.seatsFree, 7)
 
-  assert.ok(theirs, 'another admin\'s contribution appears in byAdmin too')
+  assert.ok(theirs, "another admin's contribution appears in byAdmin too")
   assert.equal(theirs.slotCount, 1)
   assert.equal(theirs.seatCount, 4)
   assert.equal(theirs.bookedCount, 0)
@@ -147,7 +153,7 @@ test('coverage sums slots and seats per upcoming date across every admin', async
   const day7 = res.data.days.find((d) => d.date === '2027-11-07')
   const day8 = res.data.days.find((d) => d.date === '2027-11-08')
 
-  assert.equal(day7.slotCount, 3, 'both admins\' releases on the same date are combined')
+  assert.equal(day7.slotCount, 3, "both admins' releases on the same date are combined")
   assert.equal(day7.seatCount, 12)
   assert.equal(day7.bookedCount, 0)
   assert.equal(day7.seatsFree, 12)
@@ -181,7 +187,12 @@ test('coverage is separate for each evaluation and opens on the latest release',
   assert.equal(opened.data.evaluationId, 'final')
   assert.equal(opened.data.slotCount, 2)
 
-  const midPoint = await apiRequest(server.baseUrl, '/admin/coverage?evaluationId=midPoint', {}, adminCookie)
+  const midPoint = await apiRequest(
+    server.baseUrl,
+    '/admin/coverage?evaluationId=midPoint',
+    {},
+    adminCookie,
+  )
   assert.equal(midPoint.data.evaluationId, 'midPoint')
   assert.equal(midPoint.data.slotCount, 1)
 })
@@ -191,4 +202,55 @@ test('an unknown evaluation is rejected', async () => {
 
   assert.equal(res.status, 400)
   assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+})
+
+test("mentor history lists every mentor's slots for the chosen evaluation only", async () => {
+  await release('2027-11-09', [11], adminCookie, 'midPoint')
+  await release('2027-11-10', [11, 12], adminCookie, 'final')
+  await release('2027-11-10', [14], otherAdminCookie, 'final')
+
+  const final = await apiRequest(
+    server.baseUrl,
+    '/admin/coverage/mentors?evaluationId=final',
+    {},
+    otherAdminCookie,
+  )
+  assert.equal(final.status, 200)
+  assert.equal(final.data.evaluationId, 'final')
+  const byMentor = Object.fromEntries(
+    final.data.mentors.map((m) => [m.adminUsername, [m.slotCount, m.evaluatedCount]]),
+  )
+  assert.deepEqual(byMentor, { [TEST_ADMIN.username]: [2, 0], otheradmin: [1, 0] })
+  assert.equal(final.data.totals.slotCount, 3)
+
+  const midPoint = await apiRequest(
+    server.baseUrl,
+    '/admin/coverage/mentors?evaluationId=midPoint',
+    {},
+    adminCookie,
+  )
+  assert.equal(midPoint.data.totals.slotCount, 1)
+})
+
+test('mentor history rejects a missing or unknown evaluation', async () => {
+  for (const search of ['', '?evaluationId=nope']) {
+    const res = await apiRequest(
+      server.baseUrl,
+      `/admin/coverage/mentors${search}`,
+      {},
+      adminCookie,
+    )
+    assert.equal(res.status, 400)
+    assert.equal(res.data.error.code, 'VALIDATION_ERROR')
+  }
+})
+
+test('a student cannot read mentor history', async () => {
+  const res = await apiRequest(
+    server.baseUrl,
+    '/admin/coverage/mentors?evaluationId=final',
+    {},
+    studentCookie,
+  )
+  assert.equal(res.status, 403)
 })
