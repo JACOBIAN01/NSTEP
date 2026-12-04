@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildCoverage } from '../../src/services/coverageService.js'
+import { buildCoverage, buildMentorHistory } from '../../src/services/coverageService.js'
 import { SLOT_CAPACITY } from '../../src/services/vivaSchedule.js'
 
 // 12:00 IST on 10 June 2027.
@@ -197,4 +197,84 @@ test('a booked account missing from the directory is reported', () => {
   const coverage = build({ slots: [held], bookings: [booking(held, 'ghost')], students: [] })
 
   assert.deepEqual(coverage.unknownBooked, ['ghost'])
+})
+
+function history({ slots = [], bookings = [], attendance = {}, freed = [] }) {
+  return buildMentorHistory({
+    slots,
+    bookings,
+    attendance: new Map(Object.entries(attendance)),
+    freedBookingIds: new Set(freed),
+  })
+}
+
+test("mentor history counts every slot and each mentor's present and absent students", () => {
+  const pastA = slot({ date: PAST })
+  const upcomingA = slot()
+  const pastB = slot({ date: PAST, adminUsername: 'b', adminName: 'Admin B' })
+
+  const result = history({
+    slots: [pastA, upcomingA, pastB],
+    bookings: [
+      booking(pastA, 's1'),
+      booking(pastA, 's2'),
+      booking(pastB, 's3'),
+      booking(upcomingA, 's4'),
+    ],
+    attendance: { s1: 'Present', s2: 'Absent', s3: 'Present' },
+  })
+
+  assert.deepEqual(result.mentors, [
+    {
+      adminUsername: 'a',
+      adminName: 'Admin A',
+      slotCount: 2,
+      evaluatedCount: 2,
+      presentCount: 1,
+      absentCount: 1,
+    },
+    {
+      adminUsername: 'b',
+      adminName: 'Admin B',
+      slotCount: 1,
+      evaluatedCount: 1,
+      presentCount: 1,
+      absentCount: 0,
+    },
+  ])
+  assert.deepEqual(result.totals, {
+    slotCount: 3,
+    evaluatedCount: 3,
+    presentCount: 2,
+    absentCount: 1,
+  })
+})
+
+test('mentor history credits a student to the mentor of their latest active slot', () => {
+  const early = slot({ date: PAST })
+  const later = slot({ date: '2027-06-05', adminUsername: 'b', adminName: 'Admin B' })
+  const freedLater = booking(later, 's1')
+
+  const credited = history({
+    slots: [early, later],
+    bookings: [booking(early, 's1'), freedLater],
+    attendance: { s1: 'Present' },
+  })
+  assert.equal(credited.mentors.find((m) => m.adminUsername === 'b').presentCount, 1)
+  assert.equal(credited.mentors.find((m) => m.adminUsername === 'a').presentCount, 0)
+
+  const afterFreeing = history({
+    slots: [early, later],
+    bookings: [booking(early, 's1'), freedLater],
+    attendance: { s1: 'Present' },
+    freed: [freedLater._id],
+  })
+  assert.equal(afterFreeing.mentors.find((m) => m.adminUsername === 'a').presentCount, 1)
+})
+
+test('mentor history is empty when no slots were released', () => {
+  assert.deepEqual(history({}), {
+    mentors: [],
+    totals: { slotCount: 0, evaluatedCount: 0, presentCount: 0, absentCount: 0 },
+  })
 })

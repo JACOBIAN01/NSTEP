@@ -81,6 +81,21 @@ function latestSlot(slots) {
   )
 }
 
+// A freed booking stays on the record but no longer gives its student a place.
+function groupActiveSlotsByStudent(slotById, bookings, freedBookingIds) {
+  const activeSlotsByStudent = new Map()
+  for (const booking of bookings) {
+    if (!freedBookingIds.has(String(booking._id))) {
+      const held = activeSlotsByStudent.get(booking.studentUsername) ?? []
+      activeSlotsByStudent.set(booking.studentUsername, [
+        ...held,
+        slotById.get(String(booking.slotId)),
+      ])
+    }
+  }
+  return activeSlotsByStudent
+}
+
 /**
  * One evaluation's coverage from data already loaded. Slots decide which
  * evaluation a booking belongs to, because older bookings carry no evaluationId
@@ -105,17 +120,7 @@ export function buildCoverage({
   const today = todayIST(now)
   const slotsInView = finished ? slots : slots.filter((slot) => slot.date >= today)
 
-  // A freed booking stays on the record but no longer gives its student a place.
-  const activeSlotsByStudent = new Map()
-  for (const booking of ownBookings) {
-    if (!freedBookingIds.has(String(booking._id))) {
-      const held = activeSlotsByStudent.get(booking.studentUsername) ?? []
-      activeSlotsByStudent.set(booking.studentUsername, [
-        ...held,
-        slotById.get(String(booking.slotId)),
-      ])
-    }
-  }
+  const activeSlotsByStudent = groupActiveSlotsByStudent(slotById, ownBookings, freedBookingIds)
 
   const students = [...profiles].map(([userId, profile]) => {
     const held = activeSlotsByStudent.get(userId) ?? []
@@ -179,6 +184,58 @@ export function buildCoverage({
 }
 
 /**
+ * Each mentor's complete record for one evaluation: every slot they released,
+ * past and upcoming, and how many of their students were marked present or
+ * absent. A student counts towards the mentor of their latest active slot, the
+ * same slot Coverage shows for them.
+ */
+export function buildMentorHistory({ slots, bookings, attendance, freedBookingIds }) {
+  const slotById = new Map(slots.map((slot) => [String(slot._id), slot]))
+  const ownBookings = bookings.filter((booking) => slotById.has(String(booking.slotId)))
+  const activeSlotsByStudent = groupActiveSlotsByStudent(slotById, ownBookings, freedBookingIds)
+
+  const attendanceByAdmin = new Map()
+  for (const [username, held] of activeSlotsByStudent) {
+    const mark = attendance.get(username)
+    if (mark !== ATTENDANCE.present && mark !== ATTENDANCE.absent) continue
+
+    const { adminUsername } = latestSlot(held)
+    const counts = attendanceByAdmin.get(adminUsername) ?? { presentCount: 0, absentCount: 0 }
+    counts[mark === ATTENDANCE.present ? 'presentCount' : 'absentCount'] += 1
+    attendanceByAdmin.set(adminUsername, counts)
+  }
+
+  const mentors = groupBy(slots, (slot) => slot.adminUsername).map(
+    ([adminUsername, adminSlots]) => {
+      const { presentCount, absentCount } = attendanceByAdmin.get(adminUsername) ?? {
+        presentCount: 0,
+        absentCount: 0,
+      }
+      return {
+        adminUsername,
+        adminName: adminSlots[0].adminName,
+        slotCount: adminSlots.length,
+        evaluatedCount: presentCount + absentCount,
+        presentCount,
+        absentCount,
+      }
+    },
+  )
+
+  const sum = (field) => mentors.reduce((total, mentor) => total + mentor[field], 0)
+
+  return {
+    mentors,
+    totals: {
+      slotCount: sum('slotCount'),
+      evaluatedCount: sum('evaluatedCount'),
+      presentCount: sum('presentCount'),
+      absentCount: sum('absentCount'),
+    },
+  }
+}
+
+/**
  * Coverage for one evaluation, summed across every admin. Deliberately global,
  * not admin-scoped — see backend.md rule 8's Coverage exception. With no
  * evaluation requested it uses the most recently released one.
@@ -217,4 +274,39 @@ export async function getCoverage(requestedEvaluationId) {
     attendance,
     freedBookingIds: new Set(freed.map((entry) => String(entry.data.bookingId))),
   })
+}
+
+/**
+ * The mentor history for one evaluation, across every admin — the same
+ * cross-admin exception as Coverage (backend.md rule 8).
+ */
+export async function getMentorHistory(evaluationId) {
+  if (!getEvaluation(evaluationId)) {
+    throw new AppError('Unknown evaluation.', 400, 'VALIDATION_ERROR')
+  }
+
+  const slots = await Slot.find({ evaluationId }).lean()
+  await refreshAttendanceMirror()
+
+  const [bookings, attendance, freed] = await Promise.all([
+    Booking.find(
+      { slotId: { $in: slots.map((slot) => slot._id) } },
+      'slotId studentUsername',
+    ).lean(),
+    getMirroredAttendanceForEvaluation(evaluationId),
+    AdminConfig.find(
+      { type: 'booking_evaluation_freed', 'data.evaluationId': evaluationId },
+      'data.bookingId',
+    ).lean(),
+  ])
+
+  return {
+    evaluationId,
+    ...buildMentorHistory({
+      slots,
+      bookings,
+      attendance,
+      freedBookingIds: new Set(freed.map((entry) => String(entry.data.bookingId))),
+    }),
+  }
 }
