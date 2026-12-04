@@ -205,6 +205,7 @@ function history({ slots = [], bookings = [], attendance = {}, freed = [] }) {
     bookings,
     attendance: new Map(Object.entries(attendance)),
     freedBookingIds: new Set(freed),
+    now: NOW,
   })
 }
 
@@ -228,23 +229,26 @@ test("mentor history counts every slot and each mentor's present and absent stud
     {
       adminUsername: 'a',
       adminName: 'Admin A',
-      slotCount: 2,
-      evaluatedCount: 2,
+      slotsGiven: 1,
+      slotsUpcoming: 1,
+      totalSlots: 2,
       presentCount: 1,
       absentCount: 1,
     },
     {
       adminUsername: 'b',
       adminName: 'Admin B',
-      slotCount: 1,
-      evaluatedCount: 1,
+      slotsGiven: 1,
+      slotsUpcoming: 0,
+      totalSlots: 1,
       presentCount: 1,
       absentCount: 0,
     },
   ])
   assert.deepEqual(result.totals, {
-    slotCount: 3,
-    evaluatedCount: 3,
+    slotsGiven: 2,
+    slotsUpcoming: 1,
+    totalSlots: 3,
     presentCount: 2,
     absentCount: 1,
   })
@@ -275,6 +279,22 @@ test('mentor history credits a student to the mentor of their latest active slot
 test('mentor history is empty when no slots were released', () => {
   assert.deepEqual(history({}), {
     mentors: [],
-    totals: { slotCount: 0, evaluatedCount: 0, presentCount: 0, absentCount: 0 },
+    totals: { slotsGiven: 0, slotsUpcoming: 0, totalSlots: 0, presentCount: 0, absentCount: 0 },
   })
+})
+
+test('a slot running right now is upcoming until it finishes', () => {
+  // NOW is 12:00 IST on 10 June 2027.
+  const running = slot({
+    date: '2027-06-10',
+    startHour: 11,
+    endHour: 12,
+    startMinute: 30,
+    endMinute: 30,
+  })
+  const finished = slot({ date: '2027-06-10', startHour: 10, endHour: 11 })
+
+  const [mentor] = history({ slots: [running, finished] }).mentors
+  assert.equal(mentor.slotsGiven, 1)
+  assert.equal(mentor.slotsUpcoming, 1)
 })
