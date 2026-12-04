@@ -218,10 +218,10 @@ test("mentor history lists every mentor's slots for the chosen evaluation only",
   assert.equal(final.status, 200)
   assert.equal(final.data.evaluationId, 'final')
   const byMentor = Object.fromEntries(
-    final.data.mentors.map((m) => [m.adminUsername, [m.slotCount, m.evaluatedCount]]),
+    final.data.mentors.map((m) => [m.adminUsername, [m.totalSlots, m.slotsUpcoming, m.slotsGiven]]),
   )
-  assert.deepEqual(byMentor, { [TEST_ADMIN.username]: [2, 0], otheradmin: [1, 0] })
-  assert.equal(final.data.totals.slotCount, 3)
+  assert.deepEqual(byMentor, { [TEST_ADMIN.username]: [2, 2, 0], otheradmin: [1, 1, 0] })
+  assert.equal(final.data.totals.totalSlots, 3)
 
   const midPoint = await apiRequest(
     server.baseUrl,
@@ -229,7 +229,7 @@ test("mentor history lists every mentor's slots for the chosen evaluation only",
     {},
     adminCookie,
   )
-  assert.equal(midPoint.data.totals.slotCount, 1)
+  assert.equal(midPoint.data.totals.totalSlots, 1)
 })
 
 test('mentor history rejects a missing or unknown evaluation', async () => {
