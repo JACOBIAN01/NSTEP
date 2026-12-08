@@ -71,9 +71,9 @@ Written inside the delete transaction, before the bookings are removed. It exist
 
 `booking_evaluation_freed` — one booking's `evaluationId` cleared back to `null`, the booking itself untouched:
 ```
-{ bookingId, slotId, studentUsername, evaluationId }
+{ bookingId, slotId, studentUsername, evaluationId, previousAttendance }
 ```
-`evaluationId` here is the value the booking held *before* being cleared. Unlike `booking_removal`, nothing is deleted: the booking, its roster entry and its recorded marks all survive exactly as they were — only the `(studentUsername, evaluationId)` uniqueness key is released, so the student can hold a new booking for that evaluation again. This is a deliberate, separate admin action (`PATCH /admin/bookings/:id/free-evaluation`), never an automatic side effect of marking a student's attendance — see "Evaluation-gated makeup batches" below for why marking attendance alone is not enough to free it.
+`evaluationId` here is the value the booking held *before* being cleared. `previousAttendance` is the student's attendance for that evaluation at the moment they were freed (`Present`, `Absent` or `null`; absent on entries written before re-vivas existed). An entry with `previousAttendance: 'Absent'` is the record that the student is a **re-viva** — see "Re-vivas" below. Unlike `booking_removal`, nothing is deleted: the booking, its roster entry and its recorded marks all survive exactly as they were — only the `(studentUsername, evaluationId)` uniqueness key is released, so the student can hold a new booking for that evaluation again. This is a deliberate, separate admin action (`PATCH /admin/bookings/:id/free-evaluation`), never an automatic side effect of marking a student's attendance — see "Evaluation-gated makeup batches" below for why marking attendance alone is not enough to free it.
 
 `changedBy` already records the acting admin's username on every document here, which every admin-scoped read (Sessions, the Slot Grid, rosters, marks) filters on directly — no separate ownership field was needed for multi-admin support. Coverage reporting is the one deliberate exception: `getCoverage` reads one evaluation's `Slot`/`Booking` documents across every admin rather than filtering by `changedBy`, since Coverage answers an institution-wide question (see `backend.md` rule 8).
 
@@ -182,12 +182,21 @@ One document per shared mirror, recording when a refresh was last claimed. The c
 ### Evaluation-gated makeup batches
 Every slot release must tag `evaluationId` (`midPoint` or `final`), making every slot it creates belong to that evaluation. Booking one of those slots (`POST /api/bookings` → `bookingService.bookSlot`) first checks the student's attendance cell for that evaluation, live:
 
-- **Any recorded value** (`Present` *or* `Absent`) blocks the booking with `409 ALREADY_EVALUATED`.
-- **Blank/unrecorded (`null`)** is the only eligible state.
+- **Blank/unrecorded (`null`)** is eligible.
+- **`Absent` with a re-viva** (see below) is eligible.
+- **Any other recorded value** (`Present`, or `Absent` without a re-viva) blocks the booking with `409 ALREADY_EVALUATED`.
 
-There is deliberately no in-app action that clears the Sheet's attendance cell itself — re-admitting a student for the Sheet gate is still an admin manually clearing that cell back to blank directly in the Sheet, the same out-of-band edit as any other attendance correction. `GET /api/slots` (the student's open-slots list) previews the same gate per slot as an `alreadyEvaluated` status, computed from the mirror, so it can lag the sheet by up to a minute; the booking itself still checks the sheet.
+`GET /api/slots` (the student's open-slots list) previews the same gate per slot as an `alreadyEvaluated` status, computed from the mirror, so it can lag the sheet by up to a minute; the booking itself still checks the sheet.
 
-Clearing the Sheet cell alone is not sufficient to let the student book again, though: their original `Booking` document for that evaluation still holds the `(studentUsername, evaluationId)` key below, and nothing about marking or unmarking attendance touches it (`writeMarks` only ever writes to the Sheet). `PATCH /admin/bookings/:id/free-evaluation` (`bookingService.freeEvaluationBooking`) is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null` without deleting the booking, so the roster and recorded marks for that session stay intact. Both steps — clearing the Sheet cell *and* freeing the booking — are required before a re-eligible student can actually book again; neither one triggers the other automatically.
+A student's original `Booking` for that evaluation also holds the `(studentUsername, evaluationId)` key below, and nothing about marking attendance touches it (`writeMarks` only ever writes to the Sheet). `PATCH /admin/bookings/:id/free-evaluation` (`bookingService.freeEvaluationBooking`) is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null` without deleting the booking, so the roster and recorded marks for that session stay intact.
+
+### Re-vivas
+A **re-viva** is a student who was marked `Absent` and then freed for rebooking. Freeing reads the student's attendance first and records it as `previousAttendance` on the `booking_evaluation_freed` audit entry; that entry is the whole record — there is no separate collection, and the Sheet is not touched. Its first-attempt `Absent` stays in the Sheet until the re-viva's marks overwrite it.
+
+- **Booking:** the attendance gate lets a re-viva through (above). The `(studentUsername, evaluationId)` index still allows one new booking only; a re-viva absent again needs freeing again. A freed booking keeps its `batchId` and `schedule_locks`, so the new slot must be in a different, non-overlapping release.
+- **Marks:** the rubric is unchanged, but the total is capped at the evaluation's full marks less its `revivaDeduction` (`rubrics.js`): Final is `70 − 20 = 50`; Mid-Point has no deduction. `POST /admin/slots/:id/marks` rejects a re-viva total above the cap, and rejects any marks for the booking a student was freed from, so re-saving that old roster can't overwrite the re-viva.
+- **Display:** the roster and both profile views tag a re-viva "Previously absent · Rebooked" and show the reduced total. Coverage and the Marks tab are unchanged.
+- Students freed before `previousAttendance` existed are not re-vivas.
 
 This requirement applies only going forward: slots created before it existed keep `evaluationId: null` and stay bookable exactly as before, with no gate and no extra Sheets read — `listOpenSlots` only checks Sheets attendance at all when at least one visible slot actually carries an `evaluationId`.
 

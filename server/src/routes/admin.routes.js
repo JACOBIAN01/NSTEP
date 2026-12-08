@@ -36,7 +36,8 @@ import {
   setReleaseStateForUsernames,
 } from '../services/marksReleaseService.js'
 import { getMeetLinkFor, setMeetLinkFor } from '../services/settingsService.js'
-import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
+import { EVALUATIONS, ATTENDANCE, getEvaluation, isAttendance } from '../config/rubrics.js'
+import { withRevivaLimits } from '../services/revivaService.js'
 
 const router = Router()
 
@@ -242,7 +243,7 @@ router.post(
     // The roster is the authority on who may be marked here: it stops a request
     // writing marks for a student who is not actually in this slot.
     const { students } = await getSlotRoster(req.params.id, req.user.username)
-    const inSlot = new Set(students.map((s) => s.userId))
+    const inSlot = new Map(students.map((s) => [s.userId, s]))
 
     if (!Array.isArray(marks) || marks.length === 0) {
       throw new AppError('marks must be a non-empty array.', 400, 'VALIDATION_ERROR')
@@ -257,6 +258,16 @@ router.post(
         )
       }
 
+      // A booking freed for rebooking is marked on the student's new slot.
+      // Re-saving this old roster must not overwrite that result.
+      if (inSlot.get(String(entry.userId)).freedFor === evaluationId) {
+        throw new AppError(
+          `"${entry.userId}" was freed for rebooking. Mark them on their new slot.`,
+          409,
+          'FREED_FOR_REBOOKING',
+        )
+      }
+
       // Absent is the only value that changes what gets written, and the
       // service replaces an absent student's scores with zeros itself. An
       // omitted attendance means present, so an existing client still works.
@@ -266,6 +277,24 @@ router.post(
           400,
           'VALIDATION_ERROR',
         )
+      }
+
+      // A re-viva is marked on the same criteria, but its total is capped at
+      // the full marks less the evaluation's deduction (out of 50 for Final).
+      const reviva = inSlot.get(String(entry.userId)).reviva
+      if (reviva?.evaluationId === evaluationId && entry.attendance !== ATTENDANCE.absent) {
+        const total = getEvaluation(evaluationId).criteria.reduce(
+          (sum, criterion) => sum + (Number(entry.scores?.[criterion.key]) || 0),
+          0,
+        )
+
+        if (total > reviva.maxTotal) {
+          throw new AppError(
+            `"${entry.userId}" is a re-viva, marked out of ${reviva.maxTotal}. Their total is ${total}.`,
+            400,
+            'VALIDATION_ERROR',
+          )
+        }
       }
     }
 
@@ -330,7 +359,7 @@ router.get(
     // to release it.
     const released = (await getReleaseMap([req.params.userId])).get(req.params.userId)
 
-    res.json({ profile: { ...profile, released } })
+    res.json({ profile: { ...(await withRevivaLimits(profile)), released } })
   }),
 )
 

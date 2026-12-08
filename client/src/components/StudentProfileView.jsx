@@ -43,7 +43,8 @@ export function StudentProfileView({ profile, editable = false }) {
           <EvaluationCard
             title={review.title}
             evaluation={profile.evaluations?.[review.id] ?? null}
-            maxTotal={review.maxTotal}
+            maxTotal={profile.revivas?.[review.id]?.maxTotal ?? review.maxTotal}
+            reviva={Boolean(profile.revivas?.[review.id])}
             submissionLink={links[review.id] ?? null}
           />
           {editable && (

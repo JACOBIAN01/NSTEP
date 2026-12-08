@@ -140,3 +140,16 @@ test('listOpenSlots never touches Sheets when nothing in view is gated', async (
   assert.equal(groups[0].slots[0].status, 'open')
   assert.equal(await MirrorRefresh.countDocuments(), 0, 'no refresh is even claimed')
 })
+
+test('listOpenSlots lets a re-viva (absent, then freed) book that evaluation again', async () => {
+  const final = await createSlot({ evaluationId: 'final' })
+  await EvaluationAttendance.create({ studentUsername: 'alice', evaluationId: 'final', attendance: 'Absent' })
+  await AdminConfig.create({
+    type: 'booking_evaluation_freed',
+    data: { studentUsername: 'alice', evaluationId: 'final', previousAttendance: 'Absent' },
+    changedBy: TEST_ADMIN.username,
+  })
+
+  const [{ slots }] = await listOpenSlots('alice')
+  assert.equal(slots.find((s) => s.id.toString() === final._id.toString()).status, 'open')
+})

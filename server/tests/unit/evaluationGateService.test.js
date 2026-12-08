@@ -13,11 +13,12 @@ const { SyncFailure } = await import('../../src/models/SyncFailure.js')
 const { EvaluationAttendance } = await import('../../src/models/EvaluationAttendance.js')
 const { bookSlot } = await import('../../src/services/bookingService.js')
 const { MirrorRefresh } = await import('../../src/models/MirrorRefresh.js')
+const { AdminConfig } = await import('../../src/models/AdminConfig.js')
 const { getMirroredAttendance, claimMirrorRefresh, attendanceMirrorWrites, refreshAttendanceMirror, MIRROR_REFRESH_INTERVAL_MS } =
   await import('../../src/services/evaluationGateService.js')
 
 async function clean() {
-  await Promise.all([Slot, Booking, ScheduleLock, SyncFailure, EvaluationAttendance, MirrorRefresh].map((m) => m.deleteMany({})))
+  await Promise.all([Slot, Booking, ScheduleLock, SyncFailure, EvaluationAttendance, MirrorRefresh, AdminConfig].map((m) => m.deleteMany({})))
 }
 
 before(connectTestDb)
@@ -108,4 +109,36 @@ test('only attendance that differs from the mirror is written', () => {
     ['newlyMarked', 'midPoint', 'Absent'],
     ['cleared', 'midPoint', null],
   ])
+})
+
+// The audit entry the free action writes; previousAttendance is what makes it a re-viva.
+const freed = (studentUsername, previousAttendance) =>
+  AdminConfig.create({
+    type: 'booking_evaluation_freed',
+    data: { studentUsername, evaluationId: 'midPoint', previousAttendance },
+    changedBy: 'some-admin',
+  })
+
+test('an absent student freed for rebooking (a re-viva) may book again', async () => {
+  const slot = await createSlotWith(Slot, { evaluationId: 'midPoint' })
+  await mirror('alice', 'Absent')
+  await freed('alice', 'Absent')
+
+  assert.ok(await bookSlot(slot._id.toString(), 'alice'))
+})
+
+test('a re-viva of another student does not let this one through', async () => {
+  const slot = await createSlotWith(Slot, { evaluationId: 'midPoint' })
+  await mirror('alice', 'Absent')
+  await freed('bob', 'Absent')
+
+  await assert.rejects(() => bookSlot(slot._id.toString(), 'alice'), { code: 'ALREADY_EVALUATED' })
+})
+
+test('a present student stays blocked even after being freed', async () => {
+  const slot = await createSlotWith(Slot, { evaluationId: 'midPoint' })
+  await mirror('alice', 'Present')
+  await freed('alice', 'Present')
+
+  await assert.rejects(() => bookSlot(slot._id.toString(), 'alice'), { code: 'ALREADY_EVALUATED' })
 })

@@ -1,8 +1,9 @@
 import { EvaluationAttendance } from '../models/EvaluationAttendance.js'
 import { MirrorRefresh } from '../models/MirrorRefresh.js'
-import { EVALUATIONS } from '../config/rubrics.js'
+import { EVALUATIONS, ATTENDANCE } from '../config/rubrics.js'
 import { getStudentProfile, listAllStudentProfiles } from './studentDirectoryService.js'
 import { AppError } from '../utils/AppError.js'
+import { findRevivas } from './revivaService.js'
 
 // A booking waits on this read, so it gives up well before the general Sheets
 // timeout: a slow sheet should cost a student seconds, not their place.
@@ -130,29 +131,42 @@ export async function refreshAttendanceMirror() {
   }
 }
 
+/**
+ * One student's attendance for one evaluation: the Sheet when it can be read,
+ * otherwise the last mirrored value, so a Sheets outage never blocks anyone.
+ */
+export async function currentAttendance(studentUsername, evaluationId) {
+  try {
+    return (await getAttendanceMap(studentUsername))[evaluationId]
+  } catch (err) {
+    console.error('Live attendance check failed, using the mirror:', err.message)
+    return (await getMirroredAttendance(studentUsername))[evaluationId] ?? null
+  }
+}
+
 // Any recorded attendance (Present or Absent) blocks a further booking for
-// that evaluation — only a blank cell is eligible. Re-admitting a student is
-// an out-of-band Sheet edit (clearing the cell), never an in-app action.
+// that evaluation — only a blank cell is eligible. The one exception is a
+// re-viva: an Absent student an admin has freed for rebooking. The unique
+// (studentUsername, evaluationId) booking index still lets them hold only one.
 //
 // The Sheet decides whenever it can be read. When it cannot, the last mirrored
 // value decides instead, because a Sheets failure must never block a booking.
 // A marked student who slips past a stale mirror is still normally stopped by
 // the (studentUsername, evaluationId) unique index on the booking they hold.
 export async function assertEligibleForEvaluation(studentUsername, evaluationId) {
-  let attendance
+  const attendance = await currentAttendance(studentUsername, evaluationId)
 
-  try {
-    attendance = (await getAttendanceMap(studentUsername))[evaluationId]
-  } catch (err) {
-    console.error('Live attendance check failed, using the mirror:', err.message)
-    attendance = (await getMirroredAttendance(studentUsername))[evaluationId] ?? null
+  if (attendance === null) {
+    return
   }
 
-  if (attendance !== null) {
-    throw new AppError(
-      'You have already been evaluated and are not eligible to book another slot.',
-      409,
-      'ALREADY_EVALUATED',
-    )
+  if (attendance === ATTENDANCE.absent && (await findRevivas([studentUsername], evaluationId)).size > 0) {
+    return
   }
+
+  throw new AppError(
+    'You have already been evaluated and are not eligible to book another slot.',
+    409,
+    'ALREADY_EVALUATED',
+  )
 }
