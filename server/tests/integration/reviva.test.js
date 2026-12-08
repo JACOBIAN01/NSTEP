@@ -118,3 +118,22 @@ test('marks cannot be saved against the booking a student was freed from', async
   assert.equal(res.status, 409)
   assert.equal(res.data.error.code, 'FREED_FOR_REBOOKING')
 })
+
+// 15 + 10 + 15 + 15 + 15 = 70 is full marks; these sum to 51 and 50.
+const SCORES_51 = { presentationContent: 11, communication: 10, workValidation: 10, learningProgress: 10, contribution: 10 }
+const SCORES_50 = { ...SCORES_51, presentationContent: 10 }
+
+test('a re-viva total above the cap is refused, and one at the cap is saved', async () => {
+  const { secondSlot } = await seedReviva()
+
+  const over = await submitMarks(secondSlot, { userId: STUDENT, attendance: 'Present', scores: SCORES_51 })
+  assert.equal(over.status, 400)
+  assert.equal(over.data.error.code, 'VALIDATION_ERROR')
+  assert.match(over.data.error.message, /out of 50/)
+
+  // The cap is checked before the Sheet is touched. Whether the write then
+  // lands depends on the test student's Students row existing, so this only
+  // asserts that the cap let a total of exactly 50 through.
+  const atCap = await submitMarks(secondSlot, { userId: STUDENT, attendance: 'Present', scores: SCORES_50 })
+  assert.notEqual(atCap.data.error?.code, 'VALIDATION_ERROR', JSON.stringify(atCap.data))
+})

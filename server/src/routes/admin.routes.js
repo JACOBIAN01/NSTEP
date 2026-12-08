@@ -36,7 +36,7 @@ import {
   setReleaseStateForUsernames,
 } from '../services/marksReleaseService.js'
 import { getMeetLinkFor, setMeetLinkFor } from '../services/settingsService.js'
-import { EVALUATIONS, isAttendance } from '../config/rubrics.js'
+import { EVALUATIONS, ATTENDANCE, getEvaluation, isAttendance } from '../config/rubrics.js'
 
 const router = Router()
 
@@ -276,6 +276,24 @@ router.post(
           400,
           'VALIDATION_ERROR',
         )
+      }
+
+      // A re-viva is marked on the same criteria, but its total is capped at
+      // the full marks less the evaluation's deduction (out of 50 for Final).
+      const reviva = inSlot.get(String(entry.userId)).reviva
+      if (reviva?.evaluationId === evaluationId && entry.attendance !== ATTENDANCE.absent) {
+        const total = getEvaluation(evaluationId).criteria.reduce(
+          (sum, criterion) => sum + (Number(entry.scores?.[criterion.key]) || 0),
+          0,
+        )
+
+        if (total > reviva.maxTotal) {
+          throw new AppError(
+            `"${entry.userId}" is a re-viva, marked out of ${reviva.maxTotal}. Their total is ${total}.`,
+            400,
+            'VALIDATION_ERROR',
+          )
+        }
       }
     }
 
