@@ -13,7 +13,7 @@ import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
 import { getMirroredAttendance, refreshAttendanceMirror } from './evaluationGateService.js'
 import { getEvaluation, EVALUATIONS, ATTENDANCE } from '../config/rubrics.js'
-import { findRevivas, revivaKey } from './revivaService.js'
+import { findRevivas, revivaKey, revivaMaxTotal } from './revivaService.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
 // doesn't exist at all — the caller is expected to have already tried (and
@@ -468,15 +468,24 @@ export async function getSlotRoster(slotId, adminUsername) {
   const bookings = await Booking.find({ slotId }, 'studentUsername bookedAt evaluationId')
   const ordered = assignVivaWindows(slotStartMinutes(slot), bookings)
   const usernames = ordered.map(({ booking }) => booking.studentUsername)
-  const [profiles, releaseMap] = await Promise.all([
+  const [profiles, releaseMap, revivas, freedEntries] = await Promise.all([
     listStudentProfiles(usernames),
     getReleaseMap(usernames),
+    findRevivas(usernames),
+    AdminConfig.find(
+      { type: 'booking_evaluation_freed', 'data.bookingId': { $in: bookings.map((b) => b._id) } },
+      'data.bookingId data.evaluationId',
+    ).lean(),
   ])
+  const freedFor = new Map(freedEntries.map((entry) => [String(entry.data.bookingId), entry.data.evaluationId]))
 
   return {
     slot: toSlotDTO(slot),
     students: ordered.map(({ booking, viva }) => {
       const profile = profiles.get(booking.studentUsername) ?? null
+      // Only the student's new booking (still holding the evaluation) is the
+      // re-viva; the booking they were freed from carries freedFor instead.
+      const freedAt = booking.evaluationId && revivas.get(revivaKey(booking.studentUsername, booking.evaluationId))
 
       return {
         bookingId: booking._id,
@@ -504,6 +513,14 @@ export async function getSlotRoster(slotId, adminUsername) {
         evaluations: profile?.evaluations ?? null,
         submissionLinks: profile?.submissionLinks ?? null,
         released: releaseMap.get(booking.studentUsername),
+        reviva: freedAt
+          ? {
+              evaluationId: booking.evaluationId,
+              maxTotal: revivaMaxTotal(getEvaluation(booking.evaluationId)),
+              freedAt,
+            }
+          : null,
+        freedFor: freedFor.get(String(booking._id)) ?? null,
       }
     }),
   }
