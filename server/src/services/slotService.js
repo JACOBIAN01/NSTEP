@@ -12,7 +12,8 @@ import { assignVivaWindows, SLOT_CAPACITY, slotStartMinutes, ticksForSlot, insta
 import { listStudentProfiles } from './studentDirectoryService.js'
 import { getReleaseMap } from './marksReleaseService.js'
 import { getMirroredAttendance, refreshAttendanceMirror } from './evaluationGateService.js'
-import { getEvaluation, EVALUATIONS } from '../config/rubrics.js'
+import { getEvaluation, EVALUATIONS, ATTENDANCE } from '../config/rubrics.js'
+import { findRevivas, revivaKey } from './revivaService.js'
 
 // Each admin manages only their own slots. Deliberately silent when the slot
 // doesn't exist at all — the caller is expected to have already tried (and
@@ -306,6 +307,7 @@ export async function listOpenSlots(studentUsername) {
   }
 
   const attendance = await getMirroredAttendance(studentUsername)
+  const revivas = await findRevivas([studentUsername])
 
   const byDate = new Map()
 
@@ -315,7 +317,10 @@ export async function listOpenSlots(studentUsername) {
     }
 
     const overlapsExistingBooking = ticksForSlot(slot).some((tick) => occupiedTicks.has(`${slot.date}|${tick}`))
-    const alreadyEvaluated = Boolean(slot.evaluationId) && (attendance[slot.evaluationId] ?? null) !== null
+    const recorded = slot.evaluationId ? (attendance[slot.evaluationId] ?? null) : null
+    // A re-viva (Absent, then freed by an admin) may book again, as bookSlot allows.
+    const isReviva = recorded === ATTENDANCE.absent && revivas.has(revivaKey(studentUsername, slot.evaluationId))
+    const alreadyEvaluated = recorded !== null && !isReviva
 
     let status
     if (bookedSlotIds.has(slot._id.toString())) {

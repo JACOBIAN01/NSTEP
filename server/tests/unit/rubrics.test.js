@@ -113,3 +113,10 @@ test('an unknown evaluation id resolves to null rather than throwing', () => {
   assert.equal(getEvaluation('nope'), null)
   assert.equal(getEvaluation(undefined), null)
 })
+
+test('a Final re-viva is out of 50; Mid-Point has no deduction', async () => {
+  const { revivaMaxTotal } = await import('../../src/services/revivaService.js')
+
+  assert.equal(revivaMaxTotal(getEvaluation('final')), 50)
+  assert.equal(revivaMaxTotal(getEvaluation('midPoint')), 50)
+})

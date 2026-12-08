@@ -46,6 +46,9 @@ export const EVALUATIONS = [
     label: 'Final Review Presentation',
     criteria: withMaxima([15, 10, 15, 15, 15]),
     columns: { attendance: 'M', firstCriterion: 'N', total: 'S', markedAt: 'T', link: 'V' },
+    // Marks taken off a re-viva (a student absent the first time and freed to
+    // rebook): 70 − 20 = out of 50. Mid-Point has no deduction.
+    revivaDeduction: 20,
   },
 ]
 
