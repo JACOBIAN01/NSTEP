@@ -212,6 +212,8 @@ Success — `200`:
 
 Each criterion carries its own label and max, so a consumer renders a full breakdown from the profile alone without also fetching the rubric. An evaluation reads `null` until someone has been marked — distinguishable from a genuine zero — and reads `null` just the same while it's been marked but not yet released (see `marks_release` in `docs/data-model.md`). Marks are held from the student by default; there's no way to tell the two `null` cases apart from here, by design.
 
+For a re-viva, `profile.revivas` names the evaluation and its reduced total (`{ "final": { "maxTotal": 50 } }`, `{}` otherwise), and that evaluation, once marked, carries `reviva: true` and the reduced `maxTotal`. `GET /api/admin/students/:userId` adds the same fields.
+
 `submissionLinks` is independent of `evaluations` — a student can submit their presentation link before, during, or after their evaluation is entered, so it is never hidden behind a `null` evaluation and is not subject to `marks_release`.
 
 Errors: `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, an admin cookie — admins have no student profile) · `NOT_FOUND` (404, the username has no row in the `Students` tab).
@@ -376,11 +378,11 @@ Frees one booking for rebooking without deleting it.
 
 Auth: admin role required.
 
-Clearing a student's attendance in the Sheet is not, by itself, enough to let them book again for that evaluation: their original booking still holds the `(studentUsername, evaluationId)` key (see [data-model.md](data-model.md#bookings)), and nothing about marking attendance touches it. This endpoint is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null`, leaving the booking, its roster entry and its recorded marks exactly as they were. Unlike `DELETE /api/admin/bookings/:id`, nothing is removed and `bookedCount`/`schedule_locks` are untouched.
+Their original booking still holds the `(studentUsername, evaluationId)` key (see [data-model.md](data-model.md#bookings)), and nothing about marking attendance touches it. This endpoint is the explicit, separate action that releases that key — it clears the booking's `evaluationId` back to `null`, leaving the booking, its roster entry and its recorded marks exactly as they were. Unlike `DELETE /api/admin/bookings/:id`, nothing is removed and `bookedCount`/`schedule_locks` are untouched.
 
-The audit doc (`booking_evaluation_freed`) and the `evaluationId` clear commit in one transaction.
+The student's attendance for that evaluation is read first (live, falling back to the mirror) and saved on the audit doc as `previousAttendance`. Freeing an `Absent` student makes them a **re-viva**: they may book that evaluation once more, marked out of a reduced total (see "Re-vivas" in [data-model.md](data-model.md)). The audit doc (`booking_evaluation_freed`) and the `evaluationId` clear commit in one transaction.
 
-Success — `200`: `{ "success": true, "bookingId": "...", "studentUsername": "1777481", "evaluationId": "midPoint" }` — `evaluationId` here is the value the booking held *before* being cleared.
+Success — `200`: `{ "success": true, "bookingId": "...", "studentUsername": "1777481", "evaluationId": "midPoint", "reviva": true }` — `evaluationId` here is the value the booking held *before* being cleared; `reviva` is `true` when the student was marked `Absent`.
 
 Errors: `VALIDATION_ERROR` (400, `:id` is not a valid ObjectId) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie whose slot doesn't own this booking) · `NOT_FOUND` (404, no booking with this id) · `NOT_EVALUATION_GATED` (400, the booking's `evaluationId` is already `null` — nothing to free) · `FREE_EVALUATION_CONTENTION_TIMEOUT` (503, safe to retry).
 
@@ -454,6 +456,8 @@ Success — `200`:
 
 `evaluationId` is the booking's own field (`null` for an ungated booking) — non-null is what the admin UI uses to decide whether "Free for Rebooking" (`PATCH /api/admin/bookings/:id/free-evaluation`, above) applies to that student.
 
+`reviva` is `{ "evaluationId": "final", "maxTotal": 50, "freedAt": "..." }` on a re-viva's new booking, otherwise `null`. `freedFor` is the evaluation this booking was freed from (`null` if it never was); those students are marked on their new slot, not here.
+
 `evaluations` here is the true, unfiltered record — same as `GET /api/admin/students/:userId` — and `released` is what the marks-entry screen renders its release/hold control from. `submissionLinks` is read-only here, set only by the student themselves via `PATCH /api/students/me/submission`.
 
 The directory is read once for the whole roster, so the response costs a fixed two round trips regardless of how many students are booked. A booking whose student has no directory row still appears, with `inDirectory: false` and empty identity fields — the booking is the authoritative record, not the sheet row.
@@ -492,7 +496,9 @@ After the write, the server reads back the user ID of every row it just wrote. R
 
 Success — `200`: `{ "success": true, "updated": 2, "evaluationId": "midPoint", "markedAt": "2026-01-01T00:00:00.000Z" }`.
 
-Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, or a student not booked into the slot) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row) · `DIRECTORY_CHANGED` (409, a written row no longer holds the intended student when read back).
+A re-viva marked present may not total more than its `reviva.maxTotal` from the roster (50 for Final).
+
+Errors: `VALIDATION_ERROR` (400, an invalid score, an unknown `evaluationId`, an empty `marks` array, a duplicate student, a student not booked into the slot, or a re-viva total above its cap) · `UNAUTHENTICATED` (401) · `FORBIDDEN` (403, a student cookie, or an admin cookie for a slot belonging to another admin) · `NOT_FOUND` (404, the slot, or a student with no directory row) · `FREED_FOR_REBOOKING` (409, a student whose booking here was freed for this evaluation — mark them on their new slot) · `DIRECTORY_CHANGED` (409, a written row no longer holds the intended student when read back).
 
 ### `PATCH /api/admin/slots/:id/marks-release`
 The bulk form of `PATCH /api/admin/students/:userId/marks-release`: release or hold one evaluation for **every** student on this slot's roster who has a directory row, in one call — the "Release all"/"Hold all" action on the roster page.
