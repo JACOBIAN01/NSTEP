@@ -37,6 +37,7 @@ import {
 } from '../services/marksReleaseService.js'
 import { getMeetLinkFor, setMeetLinkFor } from '../services/settingsService.js'
 import { EVALUATIONS, ATTENDANCE, getEvaluation, isAttendance } from '../config/rubrics.js'
+import { withRevivaLimits } from '../services/revivaService.js'
 
 const router = Router()
 
@@ -358,7 +359,7 @@ router.get(
     // to release it.
     const released = (await getReleaseMap([req.params.userId])).get(req.params.userId)
 
-    res.json({ profile: { ...profile, released } })
+    res.json({ profile: { ...(await withRevivaLimits(profile)), released } })
   }),
 )
 

@@ -1,5 +1,5 @@
 import { AdminConfig } from '../models/AdminConfig.js'
-import { ATTENDANCE, totalMarksFor } from '../config/rubrics.js'
+import { ATTENDANCE, EVALUATIONS, totalMarksFor } from '../config/rubrics.js'
 
 // A re-viva is a student who was marked Absent and then freed for rebooking.
 // The free action's audit entry records the absence, so it is the record —
@@ -37,4 +37,27 @@ export async function findRevivas(usernames, evaluationId) {
 // deduction for the missed viva (only Final has one).
 export function revivaMaxTotal(evaluation) {
   return totalMarksFor(evaluation) - (evaluation.revivaDeduction ?? 0)
+}
+
+/**
+ * A student's profile with each re-viva evaluation marked as one and given its
+ * reduced total. `revivas` names them even when no marks are recorded (or they
+ * are held), so a card can still say what the evaluation will be out of.
+ */
+export async function withRevivaLimits(profile) {
+  const revivas = await findRevivas([profile.userId])
+  const limits = Object.fromEntries(
+    EVALUATIONS.filter((evaluation) => revivas.has(revivaKey(profile.userId, evaluation.id))).map(
+      (evaluation) => [evaluation.id, { maxTotal: revivaMaxTotal(evaluation) }],
+    ),
+  )
+
+  const evaluations = Object.fromEntries(
+    Object.entries(profile.evaluations ?? {}).map(([id, evaluation]) => [
+      id,
+      evaluation && limits[id] ? { ...evaluation, maxTotal: limits[id].maxTotal, reviva: true } : evaluation,
+    ]),
+  )
+
+  return { ...profile, evaluations, revivas: limits }
 }

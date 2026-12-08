@@ -11,6 +11,7 @@ import { instantFor } from '../services/vivaSchedule.js'
 import { getStudentProfile, writeSubmissionLink } from '../services/studentDirectoryService.js'
 import { getReleaseMap, filterReleasedEvaluations } from '../services/marksReleaseService.js'
 import { getMeetLinksFor } from '../services/settingsService.js'
+import { withRevivaLimits } from '../services/revivaService.js'
 import { signToken } from '../auth/jwt.js'
 import { setAuthCookie, clearAuthCookie } from '../auth/cookies.js'
 import { authGuard } from '../middleware/authGuard.js'
@@ -38,7 +39,7 @@ router.get(
     const releaseState = (await getReleaseMap([req.user.username])).get(req.user.username)
     profile.evaluations = filterReleasedEvaluations(profile.evaluations, releaseState)
 
-    res.json({ profile })
+    res.json({ profile: await withRevivaLimits(profile) })
   }),
 )
 
