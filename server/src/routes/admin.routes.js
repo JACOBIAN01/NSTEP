@@ -242,7 +242,7 @@ router.post(
     // The roster is the authority on who may be marked here: it stops a request
     // writing marks for a student who is not actually in this slot.
     const { students } = await getSlotRoster(req.params.id, req.user.username)
-    const inSlot = new Set(students.map((s) => s.userId))
+    const inSlot = new Map(students.map((s) => [s.userId, s]))
 
     if (!Array.isArray(marks) || marks.length === 0) {
       throw new AppError('marks must be a non-empty array.', 400, 'VALIDATION_ERROR')
@@ -254,6 +254,16 @@ router.post(
           `"${entry?.userId}" is not booked into this slot.`,
           400,
           'VALIDATION_ERROR',
+        )
+      }
+
+      // A booking freed for rebooking is marked on the student's new slot.
+      // Re-saving this old roster must not overwrite that result.
+      if (inSlot.get(String(entry.userId)).freedFor === evaluationId) {
+        throw new AppError(
+          `"${entry.userId}" was freed for rebooking. Mark them on their new slot.`,
+          409,
+          'FREED_FOR_REBOOKING',
         )
       }
 

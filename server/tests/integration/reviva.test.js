@@ -100,3 +100,21 @@ test('a Mid-Point re-viva is flagged with no deduction', async () => {
   const res = await roster(secondSlot)
   assert.equal(res.data.students[0].reviva.maxTotal, 50)
 })
+
+function submitMarks(slot, entry, evaluationId = 'final') {
+  return apiRequest(
+    server.baseUrl,
+    `/admin/slots/${slot._id}/marks`,
+    { method: 'POST', body: JSON.stringify({ evaluationId, marks: [entry] }) },
+    adminCookie,
+  )
+}
+
+test('marks cannot be saved against the booking a student was freed from', async () => {
+  const { firstSlot } = await seedReviva()
+
+  const res = await submitMarks(firstSlot, { userId: STUDENT, attendance: 'Absent' })
+
+  assert.equal(res.status, 409)
+  assert.equal(res.data.error.code, 'FREED_FOR_REBOOKING')
+})
