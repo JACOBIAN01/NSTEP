@@ -13,6 +13,7 @@ import { formatSlotRange, formatBookedAt, MINUTES_PER_STUDENT } from '../lib/for
 import { useTicker } from '../lib/useTicker'
 import { loadMarksDraft, saveMarksDraft, browserStorage } from '../lib/marksDraft'
 import { statusesFor, statusTickIntervalFor, STATUS_LABELS } from '../lib/sessionStatus'
+import { evaluationToMark } from '../lib/reviva'
 
 // Blank rather than 0, so a criterion nobody has scored yet is distinguishable
 // from one deliberately awarded nothing. Submit stays blocked until all are set.
@@ -129,11 +130,17 @@ function StudentMarksCard({
   onToggleRelease,
   onFreeEvaluation,
   freeingEvaluation,
+  reviva,
+  freed,
   disabled,
 }) {
   const complete = absent || criteria.every((c) => scores[c.key] !== '' && scores[c.key] !== undefined)
   const total = absent ? 0 : criteria.reduce((sum, c) => sum + (Number(scores[c.key]) || 0), 0)
-  const maxTotal = criteria.reduce((sum, c) => sum + c.max, 0)
+  const fullTotal = criteria.reduce((sum, c) => sum + c.max, 0)
+  const maxTotal = reviva?.maxTotal ?? fullTotal
+  const overCap = Boolean(reviva) && total > maxTotal
+  // A freed booking is marked on the student's new slot, never here.
+  const inputsDisabled = disabled || freed
 
   return (
     <Card className={EDGE_CLASS[status]}>
@@ -147,6 +154,16 @@ function StudentMarksCard({
             {student.enrollmentNo && ` · ${student.enrollmentNo}`} · booked{' '}
             {formatBookedAt(student.bookedAt)}
           </p>
+          {reviva && maxTotal < fullTotal && (
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Marked out of {maxTotal} ({fullTotal - maxTotal}-mark deduction for the missed viva).
+            </p>
+          )}
+          {freed && (
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Freed for rebooking. Mark this student on their new slot.
+            </p>
+          )}
         </div>
         <div className="ml-auto flex items-center gap-2">
           {/* One pill, not two: the window and its status read as a single
@@ -155,6 +172,8 @@ function StudentMarksCard({
             {student.viva.startLabel} - {student.viva.endLabel}
             {STATUS_LABELS[status] && ` · ${STATUS_LABELS[status]}`}
           </Badge>
+          {reviva && <Badge tone="full">Previously absent · Rebooked</Badge>}
+          {freed && <Badge tone="closed">Freed for rebooking</Badge>}
           {absent && <Badge tone="danger">Absent</Badge>}
           {student.inDirectory && (
             <>
@@ -224,7 +243,7 @@ function StudentMarksCard({
                   name={`${student.userId}-attendance`}
                   value={option.value}
                   checked={absent === (option.value === 'Absent')}
-                  disabled={disabled}
+                  disabled={inputsDisabled}
                   onChange={() => onAttendanceChange(option.value)}
                   className="accent-brand"
                 />
@@ -249,7 +268,7 @@ function StudentMarksCard({
                   max={criterion.max}
                   step="1"
                   inputMode="numeric"
-                  disabled={disabled || absent}
+                  disabled={inputsDisabled || absent}
                   // Shows the zeros the server will write for an absent
                   // student, rather than leaving the row looking unfilled.
                   value={absent ? 0 : (scores[criterion.key] ?? '')}
@@ -268,6 +287,12 @@ function StudentMarksCard({
               <span className="text-ink-muted"> / {maxTotal}</span>
             </span>
           </div>
+          {overCap && (
+            <p className="mt-2 text-sm text-warning">
+              A re-viva is marked out of {maxTotal}. Lower a criterion so the total is {maxTotal} or
+              less.
+            </p>
+          )}
         </>
       ) : (
         <p className="text-sm text-ink-muted">
@@ -357,16 +382,26 @@ export function AdminSlotRoster() {
 
   const evaluation = evaluations.find((e) => e.id === evaluationId) ?? null
 
+  // The re-viva that applies to the evaluation being marked, if any.
+  function revivaFor(student) {
+    return evaluation && student.reviva?.evaluationId === evaluation.id ? student.reviva : null
+  }
+
+  function isFreed(student) {
+    return Boolean(evaluation) && student.freedFor === evaluation.id
+  }
+
+  function storedEvaluation(student) {
+    return evaluationToMark((evaluation && student.evaluations?.[evaluation.id]) ?? null, revivaFor(student))
+  }
+
   // Derived, not stored: whatever has been typed wins, otherwise fall back to
   // what is already recorded — so correcting one criterion does not mean
   // retyping the other four.
   function scoresFor(student) {
     if (!evaluation) return {}
 
-    const stored = scoresFromEvaluation(
-      student.evaluations?.[evaluation.id] ?? null,
-      evaluation.criteria,
-    )
+    const stored = scoresFromEvaluation(storedEvaluation(student), evaluation.criteria)
 
     return Object.fromEntries(
       evaluation.criteria.map((c) => [c.key, edits[`${student.userId}:${c.key}`] ?? stored[c.key]]),
@@ -396,7 +431,7 @@ export function AdminSlotRoster() {
     if (chosen !== undefined) {
       return chosen === 'Absent'
     }
-    return Boolean(evaluation && student.evaluations?.[evaluation.id]?.absent)
+    return Boolean(storedEvaluation(student)?.absent)
   }
 
   function updateAttendance(userId, value) {
@@ -441,14 +476,21 @@ export function AdminSlotRoster() {
     setFreeingUserId(student.userId)
     setSubmitError('')
     try {
-      await api.patch(`/admin/bookings/${student.bookingId}/free-evaluation`)
+      const result = await api.patch(`/admin/bookings/${student.bookingId}/free-evaluation`)
       setState((prev) => ({
         ...prev,
         students: prev.students.map((s) =>
-          s.userId === student.userId ? { ...s, evaluationId: null } : s,
+          s.userId === student.userId
+            ? { ...s, evaluationId: null, freedFor: result.evaluationId }
+            : s,
         ),
       }))
-      setNotice(`${student.name || student.userId} can now book a new slot for this evaluation.`)
+      const name = student.name || student.userId
+      setNotice(
+        result.reviva
+          ? `${name} was absent, so they can now book a new slot as a re-viva.`
+          : `${name} can now book a new slot for this evaluation.`,
+      )
     } catch (err) {
       setSubmitError(err.message)
     } finally {
@@ -534,11 +576,24 @@ export function AdminSlotRoster() {
   }
 
   const markable = state.students.filter((s) => s.inDirectory)
+  // Freed bookings are marked on the student's new slot, so Submit leaves them out.
+  const toMark = markable.filter((s) => !isFreed(s))
+
+  function overRevivaCap(student) {
+    const reviva = revivaFor(student)
+    if (!reviva || isAbsent(student)) return false
+
+    const scores = scoresFor(student)
+    return evaluation.criteria.reduce((sum, c) => sum + (Number(scores[c.key]) || 0), 0) > reviva.maxTotal
+  }
+
+  const anyOverCap = toMark.some(overRevivaCap)
 
   const allComplete =
     Boolean(evaluation) &&
-    markable.length > 0 &&
-    markable.every((student) => {
+    toMark.length > 0 &&
+    !anyOverCap &&
+    toMark.every((student) => {
       // An absent student needs no scores, so a session of no-shows can still
       // be submitted rather than blocking on inputs that will never be filled.
       if (isAbsent(student)) {
@@ -561,7 +616,7 @@ export function AdminSlotRoster() {
     try {
       const result = await api.post(`/admin/slots/${slotId}/marks`, {
         evaluationId,
-        marks: markable.map((student) => {
+        marks: toMark.map((student) => {
           if (isAbsent(student)) {
             // No scores sent at all: the server writes the zeros, so a client
             // cannot record marks while declaring the student absent.
@@ -684,6 +739,8 @@ export function AdminSlotRoster() {
                   onToggleRelease={() => toggleRelease(student)}
                   onFreeEvaluation={() => freeEvaluation(student)}
                   freeingEvaluation={freeingUserId === student.userId}
+                  reviva={revivaFor(student)}
+                  freed={isFreed(student)}
                   onRemove={() => {
                     setRemoveError('')
                     setStudentToRemove(student)
@@ -703,7 +760,9 @@ export function AdminSlotRoster() {
                 </Button>
                 {!allComplete && (
                   <span className="text-sm text-ink-muted">
-                    Enter every criterion for each student to submit.
+                    {anyOverCap
+                      ? 'A re-viva total is above its limit. Lower it to submit.'
+                      : 'Enter every criterion for each student to submit.'}
                   </span>
                 )}
               </div>
