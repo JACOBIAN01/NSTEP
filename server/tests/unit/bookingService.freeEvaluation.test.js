@@ -9,6 +9,7 @@ const { Slot } = await import('../../src/models/Slot.js')
 const { Booking } = await import('../../src/models/Booking.js')
 const { ScheduleLock } = await import('../../src/models/ScheduleLock.js')
 const { AdminConfig } = await import('../../src/models/AdminConfig.js')
+const { EvaluationAttendance } = await import('../../src/models/EvaluationAttendance.js')
 const { freeEvaluationBooking } = await import('../../src/services/bookingService.js')
 const { AppError } = await import('../../src/utils/AppError.js')
 
@@ -19,6 +20,7 @@ beforeEach(async () => {
   await Booking.deleteMany({})
   await ScheduleLock.deleteMany({})
   await AdminConfig.deleteMany({})
+  await EvaluationAttendance.deleteMany({})
 })
 
 after(async () => {
@@ -26,6 +28,7 @@ after(async () => {
   await Booking.deleteMany({})
   await ScheduleLock.deleteMany({})
   await AdminConfig.deleteMany({})
+  await EvaluationAttendance.deleteMany({})
   await disconnectTestDb()
 })
 
@@ -143,4 +146,31 @@ test('under concurrent calls, exactly one free succeeds and the booking ends up 
   )
 
   assert.equal((await Booking.findById(booking._id)).evaluationId, null)
+})
+
+// Sheets reads fail in these tests (disableSheetsWrites), so the attendance
+// mirror is what the free action sees.
+test('freeing an absent student records the absence and makes them a re-viva', async () => {
+  const slot = await createSlot({ evaluationId: 'final' })
+  const booking = await createGatedBooking(slot)
+  await EvaluationAttendance.create({ studentUsername: 'alice', evaluationId: 'final', attendance: 'Absent' })
+
+  const result = await freeEvaluationBooking(booking._id.toString(), slot.adminUsername)
+
+  assert.equal(result.reviva, true)
+  const audit = await AdminConfig.findOne({ type: 'booking_evaluation_freed' })
+  assert.equal(audit.data.previousAttendance, 'Absent')
+})
+
+test('freeing a present or unmarked student is not a re-viva', async () => {
+  const slot = await createSlot({ evaluationId: 'final' })
+  const present = await createGatedBooking(slot)
+  const unmarked = await createGatedBooking(slot, { studentUsername: 'bob' })
+  await EvaluationAttendance.create({ studentUsername: 'alice', evaluationId: 'final', attendance: 'Present' })
+
+  assert.equal((await freeEvaluationBooking(present._id.toString(), slot.adminUsername)).reviva, false)
+  assert.equal((await freeEvaluationBooking(unmarked._id.toString(), slot.adminUsername)).reviva, false)
+
+  const audits = await AdminConfig.find({ type: 'booking_evaluation_freed' }).sort({ 'data.studentUsername': 1 })
+  assert.deepEqual(audits.map((a) => a.data.previousAttendance), ['Present', null])
 })

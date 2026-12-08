@@ -17,9 +17,9 @@ import {
   instantFor,
   hasSlotStarted,
 } from './vivaSchedule.js'
-import { EVALUATIONS } from '../config/rubrics.js'
+import { EVALUATIONS, ATTENDANCE } from '../config/rubrics.js'
 import { listStudentProfiles } from './studentDirectoryService.js'
-import { assertEligibleForEvaluation } from './evaluationGateService.js'
+import { assertEligibleForEvaluation, currentAttendance } from './evaluationGateService.js'
 
 // Same bound and reason as removeBooking's below: a losing request under real
 // contention should fail fast with a typed error, not hang for up to 2 minutes.
@@ -265,6 +265,21 @@ const FREE_EVALUATION_TRANSACTION_TIMEOUT_MS = 5000
 export async function freeEvaluationBooking(bookingId, changedBy) {
   assertValidObjectId(bookingId, 'booking')
 
+  // Attendance lives in the Sheet, so it is read before the transaction rather
+  // than inside it. Recording it is what makes a freed absentee a re-viva. The
+  // checks here are repeated inside the transaction, which is what decides.
+  let previousAttendance = null
+  const preview = await Booking.findById(bookingId, 'slotId studentUsername evaluationId').lean()
+
+  if (preview?.evaluationId) {
+    assertOwnsSlot(
+      await Slot.findById(preview.slotId, 'adminUsername').lean(),
+      changedBy,
+      'This booking belongs to another admin.',
+    )
+    previousAttendance = await currentAttendance(preview.studentUsername, preview.evaluationId)
+  }
+
   return runTransaction(
     async (session) => {
       const booking = await Booking.findById(bookingId).session(session)
@@ -294,6 +309,7 @@ export async function freeEvaluationBooking(bookingId, changedBy) {
               slotId: booking.slotId,
               studentUsername: booking.studentUsername,
               evaluationId: previousEvaluationId,
+              previousAttendance,
             },
             changedBy,
           },
@@ -307,6 +323,7 @@ export async function freeEvaluationBooking(bookingId, changedBy) {
         bookingId: booking._id.toString(),
         studentUsername: booking.studentUsername,
         evaluationId: previousEvaluationId,
+        reviva: previousAttendance === ATTENDANCE.absent,
       }
     },
     {

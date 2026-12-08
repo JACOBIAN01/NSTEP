@@ -130,6 +130,19 @@ export async function refreshAttendanceMirror() {
   }
 }
 
+/**
+ * One student's attendance for one evaluation: the Sheet when it can be read,
+ * otherwise the last mirrored value, so a Sheets outage never blocks anyone.
+ */
+export async function currentAttendance(studentUsername, evaluationId) {
+  try {
+    return (await getAttendanceMap(studentUsername))[evaluationId]
+  } catch (err) {
+    console.error('Live attendance check failed, using the mirror:', err.message)
+    return (await getMirroredAttendance(studentUsername))[evaluationId] ?? null
+  }
+}
+
 // Any recorded attendance (Present or Absent) blocks a further booking for
 // that evaluation — only a blank cell is eligible. Re-admitting a student is
 // an out-of-band Sheet edit (clearing the cell), never an in-app action.
@@ -139,14 +152,7 @@ export async function refreshAttendanceMirror() {
 // A marked student who slips past a stale mirror is still normally stopped by
 // the (studentUsername, evaluationId) unique index on the booking they hold.
 export async function assertEligibleForEvaluation(studentUsername, evaluationId) {
-  let attendance
-
-  try {
-    attendance = (await getAttendanceMap(studentUsername))[evaluationId]
-  } catch (err) {
-    console.error('Live attendance check failed, using the mirror:', err.message)
-    attendance = (await getMirroredAttendance(studentUsername))[evaluationId] ?? null
-  }
+  const attendance = await currentAttendance(studentUsername, evaluationId)
 
   if (attendance !== null) {
     throw new AppError(
