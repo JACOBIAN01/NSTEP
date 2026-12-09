@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatOccupancy, MINUTES_PER_STUDENT, SLOT_CAPACITY, seatsLeftLabel } from '../src/lib/format.js'
+import {
+  formatOccupancy,
+  MINUTES_PER_STUDENT,
+  SLOT_CAPACITY,
+  seatsLeftLabel,
+  START_TIME_OPTIONS,
+} from '../src/lib/format.js'
 
 test('occupancy reads against the slot capacity', () => {
   assert.equal(formatOccupancy(0), `0/${SLOT_CAPACITY}`)
@@ -24,4 +30,10 @@ test('seats left reads against the promised total', () => {
 
 test('no promised total means no seats label', () => {
   assert.equal(seatsLeftLabel(null), null)
+})
+
+test('admins can release slots starting from 8 AM to 7 PM, on the quarter hour', () => {
+  assert.equal(START_TIME_OPTIONS[0].label, '8:00 AM')
+  assert.equal(START_TIME_OPTIONS.at(-1).label, '7:00 PM')
+  assert.equal(START_TIME_OPTIONS[1].label, '8:15 AM')
 })

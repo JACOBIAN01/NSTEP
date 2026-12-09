@@ -88,17 +88,17 @@ function validateDayHourBlocks(hourBlocks) {
     const startMinute = block?.startMinute ?? 0
     const endMinute = block?.endMinute ?? 0
 
-    // Vivas run 10 AM to 7 PM — a 7 PM start still runs a full hour to 8 PM,
+    // Vivas run 8 AM to 7 PM — a 7 PM start still runs a full hour to 8 PM,
     // so 19 (not 18) is the last valid start hour.
     if (
       !Number.isInteger(startHour) ||
       !Number.isInteger(endHour) ||
-      startHour < 10 ||
+      startHour < 8 ||
       startHour > 19 ||
       endHour !== startHour + 1
     ) {
       throw new AppError(
-        'Each hour block must have an integer startHour (10-19) and endHour = startHour + 1.',
+        'Each hour block must have an integer startHour (8-19) and endHour = startHour + 1.',
         400,
         'VALIDATION_ERROR',
       )
