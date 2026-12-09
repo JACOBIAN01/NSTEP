@@ -64,10 +64,10 @@ export function seatsLeftLabel(seats) {
   return `${seats.left} of ${seats.total} seat${seats.total === 1 ? '' : 's'} left`
 }
 
-// Quarter-hour start times an admin can release. Vivas run 10 AM to 7 PM —
+// Quarter-hour start times an admin can release. Vivas run 8 AM to 7 PM —
 // 19:00 is the last valid start, still ending within the day at 8 PM — the
 // same bound the server enforces.
-const FIRST_START_MINUTES = 10 * 60
+const FIRST_START_MINUTES = 8 * 60
 const LAST_START_MINUTES = 19 * 60
 
 export const START_TIME_OPTIONS = Array.from(

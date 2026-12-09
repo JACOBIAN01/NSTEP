@@ -145,13 +145,13 @@ test('release rejects an invalid hour block partway through and writes nothing a
 })
 
 test('release accepts the viva-day boundary hours and rejects outside them', async () => {
-  const earliest = await release([{ date: '2027-06-03', hourBlocks: [{ startHour: 10, endHour: 11 }] }])
-  assert.equal(earliest.status, 200, 'the earliest valid start, 10 AM, must be accepted')
+  const earliest = await release([{ date: '2027-06-03', hourBlocks: [{ startHour: 8, endHour: 9 }] }])
+  assert.equal(earliest.status, 200, 'the earliest valid start, 8 AM, must be accepted')
 
   const latest = await release([{ date: '2027-06-04', hourBlocks: [{ startHour: 19, endHour: 20 }] }])
   assert.equal(latest.status, 200, 'the latest valid start, 7 PM, must be accepted')
 
-  const tooEarly = await release([{ date: '2027-06-05', hourBlocks: [{ startHour: 9, endHour: 10 }] }])
+  const tooEarly = await release([{ date: '2027-06-05', hourBlocks: [{ startHour: 7, endHour: 8 }] }])
   assert.equal(tooEarly.status, 400)
   assert.equal(tooEarly.data.error.code, 'VALIDATION_ERROR')
 
