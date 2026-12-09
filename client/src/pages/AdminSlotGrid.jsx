@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { buttonClassName } from '../components/buttonStyles'
 import { Field } from '../components/Field'
 import { EmptyState } from '../components/EmptyState'
 import { SlotGridSkeleton } from '../components/PageSkeletons'
@@ -349,6 +350,8 @@ export function AdminSlotGrid() {
   const [evaluationsLoading, setEvaluationsLoading] = useState(true)
 
   const [meetLinkInput, setMeetLinkInput] = useState('')
+  // What Join opens: the link as last saved, never unsaved typing in the field.
+  const [savedMeetLink, setSavedMeetLink] = useState('')
   const [meetLinkLoading, setMeetLinkLoading] = useState(true)
   const [savingMeetLink, setSavingMeetLink] = useState(false)
   const [meetLinkError, setMeetLinkError] = useState('')
@@ -369,6 +372,7 @@ export function AdminSlotGrid() {
     try {
       const data = await api.get('/admin/settings/meet-link')
       setMeetLinkInput(data.meetLink)
+      setSavedMeetLink(data.meetLink)
     } catch (err) {
       setMeetLinkError(err.message)
     } finally {
@@ -408,6 +412,7 @@ export function AdminSlotGrid() {
     try {
       const data = await api.put('/admin/settings/meet-link', { url: meetLinkInput })
       setMeetLinkInput(data.meetLink)
+      setSavedMeetLink(data.meetLink)
       setMeetLinkNotice(data.meetLink ? 'Meet link saved.' : 'Meet link cleared.')
     } catch (err) {
       setMeetLinkError(err.message)
@@ -641,15 +646,27 @@ export function AdminSlotGrid() {
             {/* Pinned to the same baseline as "Release Slots" regardless of how
                 tall the release form grows, so the two actions read as a pair. */}
             <div className="mt-auto space-y-2 pt-4">
-              <Button
-                type="submit"
-                variant="secondary"
-                loading={savingMeetLink}
-                loadingLabel="Saving..."
-                disabled={meetLinkLoading}
-              >
-                Save
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  loading={savingMeetLink}
+                  loadingLabel="Saving..."
+                  disabled={meetLinkLoading}
+                >
+                  Save
+                </Button>
+                {savedMeetLink && (
+                  <a
+                    href={savedMeetLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonClassName({ variant: 'secondary' })}
+                  >
+                    Join
+                  </a>
+                )}
+              </div>
               {meetLinkError && <Alert>{meetLinkError}</Alert>}
               {meetLinkNotice && <Alert tone="success">{meetLinkNotice}</Alert>}
             </div>
